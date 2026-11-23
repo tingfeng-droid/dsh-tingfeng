@@ -191,6 +191,28 @@ dsh plugin --profile web add dsh-compaction-vcc
 
 This plugin works without it — but compaction then still goes through the official summarizer, and rules and memory still get rewritten in long sessions.
 
+## The three projects, and why they stay verbatim
+
+Three standalone projects, each installable on its own. They share exactly one principle: **generate nothing, rewrite nothing — move original text only.**
+
+```
+compaction   dsh-compaction-vcc   No model call, not one word rewritten; every elision keeps a (seq N) pointer
+     ↓                            → shorter context, but everything cut is still readable
+memory       dsh-tingfeng        Re-injects rules and memory verbatim after compaction
+     ↓                            → the context was compacted; the rules were not rewritten
+recall       dsh-tingfeng2       Finds original text across past sessions; credential-shaped values masked
+```
+
+| Project | What it settles | Without it |
+|---|---|---|
+| [`dsh-compaction-vcc`](https://github.com/tingfeng-droid/dsh-compaction-vcc) | Compaction never rewrites | Details get "summarized" into plausible-sounding wording nobody can spot |
+| **`dsh-tingfeng`** (this plugin) | Rules and memory survive compaction verbatim | Rules drift into a different meaning across a long session |
+| [`dsh-tingfeng2`](https://github.com/tingfeng-droid/dsh-tingfeng2) | Past sessions stay searchable | Past conclusions are only as good as memory |
+
+One concrete case: a session runs all day and gets compacted a dozen times. You ask what a decision last week actually said — the first keeps the cut text readable inside this session, this plugin keeps the rules unedited, and the third still finds last week's session in full.
+
+The verification method behind all of this (14 rounds of red-teaming, the probes, and how a release is honestly closed with known gaps) is written up in **[red-team-loop](https://github.com/tingfeng-droid/dsh-tingfeng2/tree/main/docs/red-team-loop)**.
+
 ## Official plugins
 
 The Starter pins a tested combination of independently versioned packages. One main strategy runs at a time; the enhancements are off until you turn them on.
