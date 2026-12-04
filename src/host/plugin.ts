@@ -128,9 +128,15 @@ function coldIndexSync(
           const { title } = describeEntry(entry)
           return { id: entry.id, store: entry.store, title }
         }))
-      } catch {
+      } catch (error) {
         // A damaged or unwritable table must not stop the index from being built:
         // the entries are still in the library, only their handles are missing.
+        // Say so anyway — silently skipped handles surface as a column of `—` in
+        // the index, and that is the only symptom a reader gets.
+        console.warn(
+          'dsh-tingfeng: short-id assignment failed; the index will show unnumbered rows:',
+          error instanceof Error ? error.message : error,
+        )
       }
     }
     return entries
@@ -182,6 +188,16 @@ function coldIndexSync(
       // so a rewritten entry loses its old handle here in the same run.
       ...(shortIds === undefined ? {} : { handles: shortIds.handles() }),
     }),
+    // Without this the schedule failed in total silence: `execute` swallows the
+    // error by design (a memory write must not fail over the index), and nothing
+    // else looked, so a file that never changed produced no line anywhere. The
+    // reason still stays out of the writer's way — it only stops being invisible.
+    onError: error => {
+      console.warn(
+        'dsh-tingfeng: cold-library index build failed; the previous index was kept:',
+        error instanceof Error ? error.message : error,
+      )
+    },
   })
 }
 

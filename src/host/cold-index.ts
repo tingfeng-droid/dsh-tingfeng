@@ -226,6 +226,19 @@ function fallbackDescription(title: string, content: string, max: number): strin
  */
 export const SUMMARY_LINE = '摘要：'
 
+/**
+ * Whether two cells say the same thing once trailing punctuation is ignored.
+ *
+ * A description that restates its title is the failure both guards below are
+ * about, and the two rarely match byte for byte: a model asked to restate
+ * answers with the title and a full stop. Comparing them raw left both inert —
+ * `describe` kept the useless text, and `blockProblem` then refused the whole
+ * block because of it.
+ */
+function sameText(left: string, right: string): boolean {
+  const strip = (value: string): string => value.replace(/[\s。．.！!？?、，,；;：:]+$/gu, '').trim()
+  return strip(left) === strip(right)
+}
 
 async function describe(entry: IndexEntry, options: RenderOptions): Promise<string> {
   const max = options.maxDescription ?? DEFAULT_MAX_DESCRIPTION
@@ -234,7 +247,14 @@ async function describe(entry: IndexEntry, options: RenderOptions): Promise<stri
     try {
       const summary = await options.summarize(entry.content.slice(0, SUMMARY_INPUT_CHARS))
       const cleaned = summary?.trim().replace(/\s+/gu, ' ') ?? ''
-      if (cleaned !== '') return cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned
+      // A model asked to restate an entry sometimes answers with the headline and
+      // nothing else. Keeping that would put the title in both columns and get the
+      // whole block refused, which costs every other row its update too: one lazy
+      // answer would freeze the index until the model happened to do better.
+      // Fall through to the heading-based fallback instead, which names a section.
+      if (cleaned !== '' && !sameText(cleaned, title)) {
+        return cleaned.length > max ? `${cleaned.slice(0, max)}…` : cleaned
+      }
     } catch {
       // A model that is down must not cost the index: the first line still says
       // what the entry is, less precisely.
@@ -367,7 +387,12 @@ export function blockProblem(block: string, entries: number): string | undefined
     const bareHandle = handle.replace(/^`|`$/gu, '').trim()
     if (bareHandle === '—' || bareHandle === '') duplicated.push(title)
     const bare = title.replace(/^\*\*|\*\*$/gu, '').trim()
-    if (description !== '' && bare !== '' && description === bare) duplicated.push(title)
+    // The same shape mismatch as the handle above, one punctuation mark wide. A
+    // model asked to restate the title answers with the title and a full stop, so
+    // `甲` against `甲。` read as different and every such row passed: the guard
+    // was there, matched nothing, and the column stayed uninformative. Compare
+    // with trailing punctuation and whitespace removed from both sides.
+    if (description !== '' && bare !== '' && sameText(description, bare)) duplicated.push(title)
   }
   if (duplicated.length > 0) {
     const sample = duplicated.slice(0, 3).join(' / ')

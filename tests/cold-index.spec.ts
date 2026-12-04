@@ -120,6 +120,27 @@ describe('renderBlock', () => {
     expect(block).toContain('正文第一行')
   })
 
+  // Measured on the real library: asked to restate, the model sometimes answers
+  // with the headline alone. Keeping that put the title in both columns, and
+  // `blockProblem` then refused the whole block — so one lazy answer froze every
+  // other row's update. The fallback names a section instead, which is still new
+  // information.
+  it('falls back when the model just restates the title', async () => {
+    const block = await renderBlock([entry('【甲· 总主题：组A】\n# 一、正文小标题\n正文')], {
+      markers,
+      summarize: async () => '甲',
+    })
+    expect(block).toContain('正文小标题')
+  })
+
+  it('falls back when the model restates the title with a full stop', async () => {
+    const block = await renderBlock([entry('【甲· 总主题：组A】\n# 一、正文小标题\n正文')], {
+      markers,
+      summarize: async () => '甲。',
+    })
+    expect(block).toContain('正文小标题')
+  })
+
   it('caps a summary that runs long', async () => {
     const block = await renderBlock([entry('【甲· 总主题：组A】\n正文')], {
       markers,
@@ -388,6 +409,27 @@ describe('blockProblem', () => {
   it('refuses a description that only repeats the title', () => {
     const block = good.replace('讲乙这件事', '乙')
     expect(blockProblem(block, 3)).toContain('repeats the title')
+  })
+
+  // The shape a model actually produces when it restates instead of summarising:
+  // the title with a terminating full stop. Comparing the cells byte for byte let
+  // every one of these through, so the guard matched nothing on real data while
+  // passing its own test. Trailing punctuation must not decide the verdict.
+  it('refuses a description that repeats the title plus a full stop', () => {
+    const block = good.replace('讲乙这件事', '乙。')
+    expect(blockProblem(block, 3)).toContain('repeats the title')
+  })
+
+  it('refuses a description that repeats the title with trailing whitespace', () => {
+    const block = good.replace('讲乙这件事', '乙  ')
+    expect(blockProblem(block, 3)).toContain('repeats the title')
+  })
+
+  it('accepts a description that starts with the title but says more', () => {
+    // The rule is "says nothing new", not "starts with the title": an entry whose
+    // one-liner opens with its own name and then explains it is informative.
+    const block = good.replace('讲乙这件事', '乙：讲的是乙这件事的判据')
+    expect(blockProblem(block, 3)).toBeUndefined()
   })
 
   it('says which rows failed, not just how many', () => {
