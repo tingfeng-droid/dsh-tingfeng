@@ -32,8 +32,9 @@ describe('external consumer of packed artifacts', () => {
         await runner.mount(runtime, { instanceId: id, config: { dataDir: join(directory, id) } })
       }
       expect(runner.inspect().evaluation).toMatchObject({ state: 'rejected', diagnostics: [{ message: expect.stringContaining('source.durable-evidence') }] })
-      await runner.mount(spaces, { instanceId: 'spaces', config: { dataDir: join(directory, 'spaces'),
-        providers: [{ use: 'dsh-tingfeng-provider-holographic', instanceId: 'local-account' }] } })
+      await runner.mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
+        await spaces.installMemorySpaces(ctx, [{ instanceId: 'local-account', module: provider, config: undefined }], { config: { dataDir: join(directory, 'spaces') } })
+      } }, { instanceId: 'spaces' })
       expect(runner.inspect().evaluation.state).toBe('ready')
       for (const id of ['global', 'project']) {
         await (await runner.managementClient('source:' + id)).mutate('mutate',
@@ -89,7 +90,7 @@ describe('external consumer of packed artifacts', () => {
   it('imports every declared Node entry from installed packages, not repository sources', async () => {
     const names: string[] = JSON.parse(readFileSync(new URL('../artifacts.json', import.meta.url), 'utf8'))
     const require = createRequire(import.meta.url)
-    expect(names).toHaveLength(19)
+    expect(names).toHaveLength(10)
     for (const name of names) {
       const manifest = JSON.parse(readFileSync(require.resolve(name + '/package.json'), 'utf8'))
       for (const subpath of Object.keys(manifest.exports)) {
@@ -183,8 +184,9 @@ describe('external consumer of packed artifacts', () => {
     const turns: MemoryTestTurn[] = []
     try {
       await runner.mount(focus, { instanceId: 'focus', config: { sourceKeys: ['source:spaces'], mode: 'routed' } })
-      await runner.mount(spaces, { instanceId: 'spaces', config: { dataDir: directory,
-        providers: [{ use: 'dsh-tingfeng-provider-holographic', instanceId: 'local-account' }] } })
+      await runner.mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
+        await spaces.installMemorySpaces(ctx, [{ instanceId: 'local-account', module: provider, config: undefined }], { config: { dataDir: directory } })
+      } }, { instanceId: 'spaces' })
       const management = await runner.managementClient('source:spaces')
       await management.mutate('provider-service-update', { providerId: 'local-account', settings: {}, enabled: true }, { confirmed: true })
       const turn = await runner.beginTurn()
