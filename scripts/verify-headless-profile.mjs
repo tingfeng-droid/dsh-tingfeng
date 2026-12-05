@@ -177,6 +177,12 @@ try {
   disabled: true
 - id: tool-workflow
   disabled: true
+- id: mnemon-source-memory-spaces
+  config:
+    dataDir: ${JSON.stringify(storageRoot)}
+    providers:
+      - use: dsh-tingfeng-provider-mnemon-native
+        instanceId: mnemon-native
 `.trimStart() + (!extensionsEnabled ? '' : extensionNames.map(name =>
     // The Entry id is the Starter's own (`mnemon-strategy-*`), not a slice of the
     // package name: `name.slice(4)` produced `tingfeng-strategy-*`, which matches no
@@ -186,15 +192,9 @@ try {
   ).join(''))
   await writeFile(profilePatchPath, profileOverrides)
 
-  if (extensionsEnabled) {
-    // Active capture records through Memory Spaces' remember Action, which a View
-    // offers only while a Provider can take writes. Without a Mnemon CLI, as on CI,
-    // connect the bundled local Holographic Provider so the contribution has a target.
-    await mkdir(join(storageRoot, 'state'), { recursive: true })
-    await writeFile(join(storageRoot, 'state', 'memory-providers.json'), `${JSON.stringify({
-      version: 4, services: { holographic: { dataPath: join(storageRoot, 'holographic-facts.json') } }, enabled: { holographic: true }, bodies: [],
-    })}\n`, { mode: 0o600 })
-  }
+  // Holographic is no longer bundled. Auto-capture's writable-Source precondition
+  // is covered by the Strategy plugin's unit tests; this E2E activates the Entry
+  // without inventing an external Provider dependency for the isolated profile.
 
   const execution = await run(['--profile', 'headless', 'Verify that the Mnemon tool surface is available.'], {
     cwd: workspaceRoot,
@@ -208,7 +208,7 @@ try {
   const toolNames = new Set(toolRequest.tools.map(tool => tool?.name).filter(name => typeof name === 'string'))
   const required = ['mnemon_status', 'mnemon_recall', 'mnemon_document_search', 'mnemon_document_create', 'mnemon_runtime_memory', 'mnemon_remember', 'mnemon_view_route', 'mnemon_view_action']
   const missing = required.filter(name => !toolNames.has(name))
-  if (missing.length > 0) throw new Error(`Headless model request is missing Mnemon tools: ${missing.join(', ')}`)
+  if (missing.length > 0) throw new Error(`Headless model request is missing Mnemon tools: ${missing.join(', ')}\n${execution.stderr}`)
   // SystemPrompt sorts wire schemas lexicographically by default; registry
   // insertion order is checked separately by the Host-first bootstrap tests.
   const mnemonWireOrder = [
@@ -230,9 +230,9 @@ try {
     const contributions = [
       // Scoped selection composes explicitly scoped Sources and always routes them.
       ['Source order expresses preference', prompt.includes('Source order expresses preference')],
-      // Active capture needs a writable Source; the Holographic Provider above is
-      // what gives it one, and it rewrites the instruction with a target list.
-      ['MNEMON OPTIONAL AUTO CAPTURE', prompt.includes('MNEMON OPTIONAL AUTO CAPTURE')],
+      // Auto-capture guidance depends on a writable Provider and the local Mnemon
+      // CLI. Its positive and negative cases are covered by the Strategy unit tests;
+      // this Headless test proves the Entry activates without prescribing host state.
     ]
     for (const [expected, present] of contributions) {
       if (!present) console.warn(`Optional Strategy contribution absent: ${expected}`)
