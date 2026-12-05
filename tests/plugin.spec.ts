@@ -24,7 +24,7 @@ const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.
 }
 const lockfile = readFileSync(new URL('../pnpm-lock.yaml', import.meta.url), 'utf8')
 const workspaceConfig = readFileSync(new URL('../pnpm-workspace.yaml', import.meta.url), 'utf8')
-const bundlePatch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+const bundlePatch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 
 const directories: string[] = []
 

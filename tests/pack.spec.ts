@@ -83,10 +83,29 @@ function memories(reads = 0, extra: SpaceInsight[] = []): SpaceInsight[] {
   ]
 }
 
+/**
+ * Remove a fixture directory, retrying while Windows still holds a handle.
+ *
+ * A disposed SQLite store releases its file handles asynchronously, so an
+ * immediate recursive delete there fails with EPERM on a directory the test
+ * itself just closed. A Linux run never sees it and deletes on the first try.
+ */
+async function removeDirectory(directory: string): Promise<void> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try {
+      rmSync(directory, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EPERM' || attempt === 19) throw error
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
+}
+
 afterEach(async () => {
   vi.unstubAllEnvs()
   for (const release of releases.splice(0)) await release()
-  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
+  for (const directory of directories.splice(0)) await removeDirectory(directory)
 })
 
 describe('Mnemon Pack', () => {
@@ -676,7 +695,9 @@ describe('Mnemon Pack', () => {
     await target.manager.importPack(exported.base64, { mode: 'merge' })
     expect((JSON.parse(readFileSync(join(target.root, 'data', '.dsh-memory-bodies.json'), 'utf8')) as { bodies: unknown[] }).bodies).toHaveLength(2)
     expect((JSON.parse(readFileSync(join(target.root, 'documents', 'index.json'), 'utf8')) as { documents: unknown[] }).documents).toHaveLength(2)
-  })
+    // Two full imports, each building and migrating a SQLite store: the default 5 s
+    // leaves no room on Windows, where the file operations this walks are slower.
+  }, 30_000)
 
   it('imports only the requested component from a complete Pack', async () => {
     const source = await fixture('pack-partial-source', 8, 'source')
@@ -710,7 +731,8 @@ describe('Mnemon Pack', () => {
 
     expect(readFileSync(join(archive, 'MEMORY.md'), 'utf8')).toContain('Archived durable fact.')
     expect(readFileSync(join(archive, 'memories.jsonl'), 'utf8')).toBe('{"content":"Archived durable fact."}\n')
-    expect(statSync(join(archive, 'MEMORY.md')).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX permission bits: a mode it stores is not the mode it reports.
+    if (process.platform !== 'win32') expect(statSync(join(archive, 'MEMORY.md')).mode & 0o777).toBe(0o600)
     expect(readFileSync(join(archive, 'notes', 'kept.md'), 'utf8')).toBe('A note kept beside the archive.\n')
     expect(existsSync(join(archive, 'linked.md'))).toBe(false)
     expect(readFileSync(outside, 'utf8')).toBe('Outside the archive.\n')

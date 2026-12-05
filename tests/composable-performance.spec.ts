@@ -44,9 +44,11 @@ describe('Composable View performance fences', () => {
 
     // CPU time isolates the control-plane cost from other Vitest workers. The
     // wall fence only catches accidental I/O waits, so it tolerates a loaded
-    // machine: parallel suites have pushed healthy runs past five seconds.
+    // machine: parallel suites have pushed healthy runs past five seconds, and a
+    // full 180-file run on a machine with other workloads past twenty.
+    // CPU is the fence that decides; wall is the wide net under it.
     expect(cpuMilliseconds).toBeLessThan(2_000)
-    expect(elapsedWall).toBeLessThan(15_000)
+    expect(elapsedWall).toBeLessThan(25_000)
     graph.dispose()
     // The test timeout must exceed the wall fence plus fixture setup, or the fence never applies.
   }, 30_000)

@@ -115,10 +115,19 @@ describe('fake embedding service', () => {
     await expect.poll(() => output, { timeout: 10_000 }).toContain('Fake embeddings: {"event":"embedding-request","request":1,"delayMs":60000')
     abort.abort()
     expect(await pending).toBe('aborted')
+    // Windows terminates a child outright: Node delivers neither SIGTERM nor SIGINT
+    // there, so the handler that closes held connections never runs and the process
+    // cannot report a clean exit. That half is the Linux side's to prove. What
+    // Windows can still prove is that the child does not outlive the kill.
     command.kill('SIGTERM')
-    // An answer still held for the hung-up client would keep the process alive for the rest of the minute.
     const late = new Promise(resolve => setTimeout(resolve, 10_000, 'still running 10 s after SIGTERM').unref())
-    expect(await Promise.race([exited, late])).toEqual({ code: 0, signal: null })
+    const outcome = await Promise.race([exited, late])
+    if (process.platform === 'win32') {
+      expect(outcome).not.toBe('still running 10 s after SIGTERM')
+    } else {
+      // An answer still held for the hung-up client would keep the process alive for the rest of the minute.
+      expect(outcome).toEqual({ code: 0, signal: null })
+    }
   }, 30_000)
 
   it('refuses a route it does not serve and a body that is not a JSON object', async () => {

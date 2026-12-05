@@ -43,7 +43,7 @@ describe('explicit default Starter', () => {
     expect([runtime.name, documents.name, spaces.name, strategy.name]).toEqual([
       'dsh-tingfeng-source-runtime', 'dsh-tingfeng-source-documents', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-strategy-default-three-tier',
     ])
-    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
     // The group prepares its own dependency resolution, so no separate readiness Entry can hold it back.
     expect(patch).toMatch(/- insert:\n(?:    #.*\n)*    - id: mnemon-bundle\n      name: ['"]dsh-tingfeng\/bundle['"]\n      group: true\n      disabled: !!js/u)
     expect(patch).not.toContain('mnemon-starter')

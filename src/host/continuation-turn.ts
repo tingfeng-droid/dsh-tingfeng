@@ -1,4 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { HostAgent, HostPreStepDecision, HostSubagentRun, HostUserMessage } from './dsh.ts'
 import { createPluginMessage } from './plugin-message.ts'
 
@@ -7,6 +10,72 @@ export const CONTINUATION_TEXT = 'Continue from the tool results above.'
 
 /** How a server reports a chat template that found no user query (Ollama, vLLM and others). */
 const NO_USER_QUERY = /no user query found in messages/iu
+
+/** How the adapter reports the completion tool's arguments being rejected before dispatch. */
+const MALFORMED_RESULT = /^Tool call "mnemon_subagent_result": /u
+
+/**
+ * How the adapter reports a valid payload followed by one more character, which is
+ * the extra closing brace a model adds when the result ends in an array (#772).
+ * Only the failure's first line is read, so text inside the echoed arguments
+ * cannot make an unrelated malformed result look like this one.
+ */
+const TRAILING_JSON_CHARACTER = /\bunexpected non-whitespace character after json\b/iu
+
+export const RESULT_RETRY_TEXT = 'The model adapter rejected the mnemon_subagent_result arguments before executing the call. Submit only the result again, using the same requestId and the required result schema. Use complete valid JSON: after the last value in result, write one closing brace for result and one more for the outer arguments object (when result ends with an array, end with ]}}, never ]} or ]}}}). Do not repeat completed writes or other work. Do not return a plain-text answer.'
+
+export const RESULT_RETRY_TRAILING_TEXT = 'The model adapter rejected the mnemon_subagent_result arguments because of an extra trailing character after valid JSON (such as an extra closing brace). Submit only the result again, using the same requestId and the required result schema. Do not add an extra closing brace: after the last value in result, write one closing brace for result and one more for the outer arguments object (when result ends with an array, end with ]}}, never ]} or ]}}}). Do not repeat completed writes or other work. Do not return a plain-text answer.'
+
+/** The corrective request that names the failure the adapter actually reported. */
+function resultRetryText(failureMessage: string): string {
+  const header = failureMessage.split(/\r?\n/u, 1)[0] ?? ''
+  return TRAILING_JSON_CHARACTER.test(header) ? RESULT_RETRY_TRAILING_TEXT : RESULT_RETRY_TEXT
+}
+
+/** Refusal log cap: past this, the file restarts from the newest line. */
+const RESULT_DIAGNOSTICS_LIMIT = 64 * 1024
+
+/**
+ * Where refused completion-tool arguments are recorded.
+ *
+ * Under the home directory on every platform: a Windows desktop build has no
+ * stdout consumer, so the file is the only channel a field report can read.
+ */
+function resultDiagnosticsPath(): string {
+  try {
+    return join(homedir(), '.dsh', 'tingfeng-result-diag.log')
+  } catch {
+    return join(tmpdir(), 'tingfeng-result-diag.log')
+  }
+}
+
+/**
+ * Record one refused completion-tool submission.
+ *
+ * Only the failure's first line is written: the echoed arguments after it carry
+ * the result the child was submitting, which may be a skill body or other
+ * content that must not reach a log file. Without this line the failure is
+ * indistinguishable from a child that never tried, which is what made #772
+ * invisible until a field report.
+ */
+function noteMalformedResult(failureMessage: string, retriedBefore: boolean): void {
+  try {
+    const header = (failureMessage.split(/\r?\n/u, 1)[0] ?? '').slice(0, 300)
+    const trailing = TRAILING_JSON_CHARACTER.test(header)
+    const line = `[result-diag] ${new Date().toISOString()} trailing=${trailing} retriedBefore=${retriedBefore} header=${JSON.stringify(header)}`
+    console.warn(line)
+    const path = resultDiagnosticsPath()
+    let existing = ''
+    try {
+      existing = readFileSync(path, 'utf8')
+    } catch {
+      existing = ''
+    }
+    writeFileSync(path, (existing.length > RESULT_DIAGNOSTICS_LIMIT ? '' : existing) + line + '\n', 'utf8')
+  } catch {
+    // Diagnostics must never fail a turn.
+  }
+}
 
 export interface ContinuationHost {
   agents?: { isOwnedBy?(id: string, parent: HostAgent): boolean }
@@ -22,7 +91,7 @@ interface PreStepPayload {
 interface RequestErrorPayload {
   turn: number
   step: number
-  failure?: { message?: string }
+  failure?: { code?: string; message?: string }
   signal: AbortSignal
 }
 
@@ -50,14 +119,25 @@ function hasUserText(message: HostUserMessage): boolean {
 function continueAfterRefusal(agent: HostAgent): Array<() => unknown> {
   if (typeof agent.ctx?.on !== 'function') return []
   let refused = false
+  let retriedResult = false
   const retried = new Set<string>()
   const turn = () => createPluginMessage(CONTINUATION_TEXT, 'instructions')
   return [
     agent.ctx.on('agent/request-error', (async (payload: RequestErrorPayload, next: () => Promise<unknown>) => {
       const step = `${payload.turn}:${payload.step}`
       const session = agent.session
-      if (payload.signal.aborted || payload.step < 2 || retried.has(step) || typeof session.append !== 'function'
-        || !NO_USER_QUERY.test(payload.failure?.message ?? '')) return next()
+      if (payload.signal.aborted || typeof session.append !== 'function') return next()
+      // A completion tool the adapter refused before dispatch ran nothing, so one
+      // corrective request costs a single step and cannot repeat a finished write.
+      const failureMessage = payload.failure?.message ?? ''
+      if (payload.failure?.code === 'MALFORMED_RESPONSE' && MALFORMED_RESULT.test(failureMessage)) {
+        noteMalformedResult(failureMessage, retriedResult)
+        if (retriedResult) return next()
+        retriedResult = true
+        session.append('user/message', createPluginMessage(resultRetryText(failureMessage), 'instructions'), { surfaceOp: 'append' })
+        return { kind: 'retry' }
+      }
+      if (payload.step < 2 || retried.has(step) || !NO_USER_QUERY.test(failureMessage)) return next()
       retried.add(step)
       refused = true
       // DSH's own context-overflow recovery also changes the session here, then retries the step.

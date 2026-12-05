@@ -252,7 +252,8 @@ describe('updateIndex', () => {
     fs.writeFileSync(file, document())
     fs.chmodSync(file, 0o644)
     await updateIndex(file, [entry('【甲· 总主题：组A】\n正文')], { markers })
-    expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX permission bits: a mode it stores is not the mode it reports.
+    if (process.platform !== 'win32') expect(fs.statSync(file).mode & 0o777).toBe(0o600)
   })
 
   it('reports why it could not run when the file is missing', async () => {

@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const workflow = readFileSync(new URL('../.github/workflows/issue-template-enforcer.yml', import.meta.url), 'utf8')
+// The pattern below spells the inline script with `\n`; a CRLF checkout of the
+// workflow would never match it, so the line endings are normalized first.
+const workflow = readFileSync(new URL('../.github/workflows/issue-template-enforcer.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const script = workflow.match(/^          script: \|\n((?: {12}.*\n|\n)*)/m)?.[1]
 if (!script) throw new Error('Issue template workflow must contain an inline script')
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor

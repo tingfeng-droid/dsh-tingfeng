@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HostAgent, HostPreStepDecision, HostSubagentRun, HostUserMessage } from '../src/host/dsh.ts'
-import { CONTINUATION_TEXT, startWithContinuationTurns } from '../src/host/continuation-turn.ts'
+import { CONTINUATION_TEXT, RESULT_RETRY_TEXT, RESULT_RETRY_TRAILING_TEXT, startWithContinuationTurns } from '../src/host/continuation-turn.ts'
 
 type PreStep = (payload: { messages: HostUserMessage[]; step: number; signal: AbortSignal }, next: () => Promise<HostPreStepDecision>) => Promise<HostPreStepDecision>
 type RequestError = (payload: { turn: number; step: number; failure: { message: string; code: string }; signal: AbortSignal }, next: () => Promise<unknown>) => Promise<unknown>
@@ -189,5 +189,70 @@ describe('continuation turns for delegated children', () => {
     expect(result.id).toBe('plain')
     await result.dispose()
     expect(plain.disposed).toHaveBeenCalledOnce()
+  })
+})
+
+describe('malformed completion-tool arguments (#772)', () => {
+  const trailing = {
+    code: 'MALFORMED_RESPONSE',
+    message: 'Tool call "mnemon_subagent_result": Unexpected non-whitespace character after JSON at position 24198 (line 1 column 24199)\n\nReceived arguments:\n{"requestId":"req-1","result":{"files":[{"path":"agents/openai.yaml","action":"upsert","content":"x"}]}}}',
+  }
+  const incomplete = {
+    code: 'MALFORMED_RESPONSE',
+    message: 'Tool call "mnemon_subagent_result": Expected comma or closing brace at position 647',
+  }
+
+  it('gives one corrective request naming the exact two-brace closing', async () => {
+    const { child } = await started()
+    const next = vi.fn(async () => undefined)
+    await expect(child.requestError()({ turn: 1, step: 1, failure: incomplete, signal: live }, next)).resolves.toEqual({ kind: 'retry' })
+    expect(next).not.toHaveBeenCalled()
+    expect(child.append).toHaveBeenCalledExactlyOnceWith('user/message', expect.objectContaining({
+      role: 'user', content: [{ type: 'text', text: RESULT_RETRY_TEXT }], source: { kind: 'dsh-mnemon', form: 'instructions' },
+    }), { surfaceOp: 'append' })
+    // The guidance names the brace shape rather than leaving it to the model.
+    expect(RESULT_RETRY_TEXT).toContain(']}}')
+    expect(RESULT_RETRY_TEXT).toContain('Do not repeat completed writes')
+    // A second malformed submission is the normal failure path.
+    await child.requestError()({ turn: 1, step: 1, failure: incomplete, signal: live }, next)
+    expect(next).toHaveBeenCalledOnce()
+    expect(child.append).toHaveBeenCalledOnce()
+  })
+
+  it('warns against the extra brace when the adapter reports a trailing character', async () => {
+    const { child } = await started()
+    const next = vi.fn(async () => undefined)
+    await expect(child.requestError()({ turn: 1, step: 1, failure: trailing, signal: live }, next)).resolves.toEqual({ kind: 'retry' })
+    expect(child.append).toHaveBeenCalledExactlyOnceWith('user/message', expect.objectContaining({
+      content: [{ type: 'text', text: RESULT_RETRY_TRAILING_TEXT }],
+    }), { surfaceOp: 'append' })
+    expect(RESULT_RETRY_TRAILING_TEXT).toContain('extra trailing character after valid JSON')
+    expect(RESULT_RETRY_TRAILING_TEXT).toContain('Do not add an extra closing brace')
+    // The echoed arguments never reach the corrective request.
+    const appended = child.append.mock.calls[0]![1] as HostUserMessage
+    expect(appended.content[0]!.type === 'text' ? appended.content[0]!.text : '').not.toContain('agents/openai.yaml')
+  })
+
+  it('does not read a trailing-character claim inside untrusted echoed arguments', async () => {
+    const { child } = await started()
+    const next = vi.fn(async () => undefined)
+    const echo = {
+      code: 'MALFORMED_RESPONSE',
+      message: 'Tool call "mnemon_subagent_result": Expected comma or closing brace at position 647\n\nReceived arguments:\n{"requestId":"req-1","result":{"notes":"Unexpected non-whitespace character after JSON"}}',
+    }
+    await expect(child.requestError()({ turn: 1, step: 1, failure: echo, signal: live }, next)).resolves.toEqual({ kind: 'retry' })
+    expect(child.append).toHaveBeenCalledExactlyOnceWith('user/message', expect.objectContaining({
+      content: [{ type: 'text', text: RESULT_RETRY_TEXT }],
+    }), { surfaceOp: 'append' })
+  })
+
+  it('leaves other tools and other failure codes to the next handler', async () => {
+    const { child } = await started()
+    const next = vi.fn(async () => undefined)
+    await child.requestError()({ turn: 1, step: 1, failure: { code: 'MALFORMED_RESPONSE', message: 'Tool call "mnemon_remember": Invalid JSON' }, signal: live }, next)
+    await child.requestError()({ turn: 1, step: 1, failure: { code: 'RATE_LIMITED', message: 'Tool call "mnemon_subagent_result": rate limit' }, signal: live }, next)
+    await child.requestError()({ turn: 1, step: 1, failure: incomplete, signal: AbortSignal.abort() }, next)
+    expect(next).toHaveBeenCalledTimes(3)
+    expect(child.append).not.toHaveBeenCalled()
   })
 })

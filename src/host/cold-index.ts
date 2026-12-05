@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 /**
  * The generated half of a cold-library index.
@@ -462,7 +462,10 @@ export async function updateIndex(file: string, entries: readonly IndexEntry[], 
   }
   const next = `${spliceBlock(current, block, options.markers)}`
   if (next === current) return { changed: false, entries: entries.length, digest }
-  const directory = file.slice(0, Math.max(file.lastIndexOf('/'), 0)) || '.'
+  // The temp file has to sit beside the target: rename cannot cross devices, and a
+  // path separator scan that misses a Windows `\` would place it in the working
+  // directory instead, where a different drive makes every write fail with EXDEV.
+  const directory = dirname(file)
   let lastError: unknown
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const temp = join(directory, `.${randomBytes(6).toString('hex')}.tmp`)

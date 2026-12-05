@@ -29,7 +29,8 @@ describe('component package metadata', () => {
 
   it('gives every component row the Starter declares a page of its own', () => {
     // Row ids and module names in the bundle patch, for the rows that name a memory component.
-    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    // Normalized so a CRLF checkout still matches the `\n` the patterns below spell.
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
     const rows = [...patch.matchAll(/- id: ([\w-]+)\n\s+name: (dsh-tingfeng-(?:source|strategy)-[\w-]+)/gu)]
     expect(rows.map(row => ({ rowId: row[1], packageName: row[2] }))).toEqual(STARTER_COMPONENT_ROWS)
     expect(rows.map(row => row[2]).sort()).toEqual(components.map(plugin => plugin.packageName).sort())
@@ -58,7 +59,7 @@ describe('component package metadata', () => {
   })
 
   it('names the shipped enhancements and the packages whose own bundle patch registers their row', () => {
-    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
     const enhancements = components.filter(plugin => plugin.roles.includes('strategy-extension')).map(plugin => plugin.packageName)
     expect([...STARTER_ENHANCEMENT_PACKAGES].sort()).toEqual(enhancements.sort())
     // Each ships switched off in the Starter's own patch.
@@ -69,7 +70,7 @@ describe('component package metadata', () => {
   })
 
   it('installs Mnemon Native under the id Memory Spaces knows it by', () => {
-    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+    const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
     expect(patch).toMatch(new RegExp(`- use: dsh-tingfeng-provider-mnemon-native\n\\s+instanceId: ${NATIVE_PROVIDER_ID}\n`, 'u'))
   })
 })

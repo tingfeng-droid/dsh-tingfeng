@@ -68,12 +68,22 @@ export function safeFailureDetail(value: string): string {
     .slice(0, 500)
 }
 
+/**
+ * Drop the echoed tool arguments an adapter appends to a malformed-JSON failure.
+ * They carry the result the child was submitting, which may hold a skill body or
+ * other content the failure detail must not surface (#772).
+ */
+function stripReceivedArguments(value: string): string {
+  const index = value.search(/\r?\n\r?\nReceived arguments:\r?\n/u)
+  return index < 0 ? value : value.slice(0, index)
+}
+
 /** Recover the contained DSH model/transport error without exposing the child transcript. */
 export function subagentFailureDetail(run: HostSubagentRun, result: HostSubagentResult): string | undefined {
   // Prefer a provider's bounded diagnostic. In-process children publish none,
   // so fall back to the local Agent's last turn error.
   if (typeof result.diagnostic === 'string') {
-    const diagnostic = safeFailureDetail(result.diagnostic)
+    const diagnostic = safeFailureDetail(stripReceivedArguments(result.diagnostic))
     if (diagnostic !== '') return diagnostic
   }
   const events = run.localAgent === undefined ? [] : run.localAgent.session.snapshotEvents()
@@ -85,7 +95,7 @@ export function subagentFailureDetail(run: HostSubagentRun, result: HostSubagent
     const error = (reason as Record<string, unknown>).error
     if (typeof error !== 'object' || error === null || Array.isArray(error)) continue
     const code = typeof (error as Record<string, unknown>).code === 'string' ? String((error as Record<string, unknown>).code) : ''
-    const message = typeof (error as Record<string, unknown>).message === 'string' ? String((error as Record<string, unknown>).message) : ''
+    const message = typeof (error as Record<string, unknown>).message === 'string' ? stripReceivedArguments(String((error as Record<string, unknown>).message)) : ''
     const detail = safeFailureDetail([code, message].filter(Boolean).join(': '))
     if (detail !== '') return detail
   }

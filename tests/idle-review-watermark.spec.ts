@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { IdleReviewWatermarkStore } from '../src/host/idle-review-watermark.ts'
 
 const roots: string[] = []
@@ -104,7 +104,8 @@ describe('persistent idle-review admission', () => {
     vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw Object.assign(new Error('private-path sk-secret'), { code: 'EACCES' }) })
     expect(() => f.store.reserve({ ...policy, now: 15_000 })).toThrow(/EACCES/)
     expect(fs.readFileSync(f.path, 'utf8')).toBe(previous)
-    expect(fs.readdirSync(f.directory)).toEqual([f.path.split('/').at(-1)])
+    // The directory holds the file's own name, whatever separator the platform spells it with.
+    expect(fs.readdirSync(f.directory)).toEqual([basename(f.path)])
   })
 
   it('redacts lock cleanup failures after retaining the consumed reservation', () => {

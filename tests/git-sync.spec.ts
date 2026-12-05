@@ -738,7 +738,9 @@ describe.skipIf(!available)('Mnemon Git sync', { timeout: 90_000 }, () => {
     // A global ignore file, as many machines have one, that matches every Memory Space database.
     const home = temporary('sync-ignored-home')
     writeFileSync(join(home, 'ignore'), '*.db\n')
-    writeFileSync(join(home, 'gitconfig'), '[core]\n\texcludesFile = ' + join(home, 'ignore') + '\n')
+    // Git config treats a backslash as an escape, so a Windows path has to be spelled
+    // with forward slashes here or git refuses the whole file with "bad config line".
+    writeFileSync(join(home, 'gitconfig'), '[core]\n\texcludesFile = ' + join(home, 'ignore').replaceAll('\\', '/') + '\n')
     await withEnvironment({ GIT_CONFIG_GLOBAL: join(home, 'gitconfig') }, async () => {
       await machineA.sync.push({ message: 'Publish' })
       expect(await git(['ls-tree', '-r', '--name-only', 'mnemon-sync'], origin)).toContain('mnemon/payload/data/default/mnemon.db')

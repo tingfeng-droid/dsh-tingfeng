@@ -2,15 +2,20 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MEMORY_SETTINGS_CLASS_NAMES } from '../src/client/settings-controls.tsx'
 
-const sidebarCss = readFileSync(new URL('../src/client/MnemonSidebarView.module.css', import.meta.url), 'utf8')
-const workspaceCss = readFileSync(new URL('../src/client/MnemonWorkspace.module.css', import.meta.url), 'utf8')
-const viewCss = readFileSync(new URL('../src/client/MnemonView.module.css', import.meta.url), 'utf8')
-const runtimeCss = readFileSync(new URL('../plugins/dsh-tingfeng-source-runtime/presentation/sidebar.module.css', import.meta.url), 'utf8')
-const spacesCss = readFileSync(new URL('../plugins/dsh-tingfeng-source-memory-spaces/presentation/sidebar.module.css', import.meta.url), 'utf8')
+// These invariants are about the rules a stylesheet carries, not about which line
+// ending a checkout wrote. A Windows clone with core.autocrlf=true stores the same
+// rules with CRLF, so the multi-line snippets below would never match.
+const css = (relative: string) => readFileSync(new URL(relative, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+
+const sidebarCss = css('../src/client/MnemonSidebarView.module.css')
+const workspaceCss = css('../src/client/MnemonWorkspace.module.css')
+const viewCss = css('../src/client/MnemonView.module.css')
+const runtimeCss = css('../plugins/dsh-tingfeng-source-runtime/presentation/sidebar.module.css')
+const spacesCss = css('../plugins/dsh-tingfeng-source-memory-spaces/presentation/sidebar.module.css')
 
 const sidebarSurface = 'var(--dsw-alias-bg-overlay, var(--dsw-alias-bg-base))'
 // The pinned DSH sidebar; 0.2.0-rc.2 ships the same panel row rules.
-const dshSidebar = readFileSync(new URL('../node_modules/@deepseek-ai/dsh-client-ui-sidebar/lib/client.js', import.meta.url), 'utf8')
+const dshSidebar = css('../node_modules/@deepseek-ai/dsh-client-ui-sidebar/lib/client.js')
 
 /** One rule's declarations, with minifier spellings normalized. */
 function declarations(rule: string): Map<string, string> {

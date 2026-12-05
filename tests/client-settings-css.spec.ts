@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-const settingsCss = readFileSync(new URL('../src/client/MnemonSettingsCard.module.css', import.meta.url), 'utf8')
+// These invariants are about the rules a stylesheet carries, not about which line
+// ending a checkout wrote. A Windows clone with core.autocrlf=true stores the same
+// rules with CRLF, so the multi-line snippets below would never match.
+const settingsCss = readFileSync(new URL('../src/client/MnemonSettingsCard.module.css', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 
 describe('Settings layout invariants', () => {
   it('anchors the remaining visually hidden radios to their visible segments', () => {

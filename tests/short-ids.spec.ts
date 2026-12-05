@@ -177,22 +177,26 @@ describe('writing', () => {
   it('keeps the previous table when a write cannot complete', () => {
     const s = store()
     s.assign('uuid-a', 'default', '第一条')
-    const before = fs.readFileSync(join(directory, 'short-ids.json'), 'utf8')
-    // Make the directory unwritable so the temp file cannot be created: the
-    // existing table must still be the one a reader sees afterwards.
-    fs.chmodSync(directory, 0o500)
+    const table = join(directory, 'short-ids.json')
+    const before = fs.readFileSync(table, 'utf8')
+    // Make the table itself read-only so the rename that commits a write cannot
+    // replace it: the existing table must still be the one a reader sees afterwards.
+    // A directory mode bit refuses nothing on Windows, which authorizes through
+    // ACLs, but a read-only target does refuse the rename on both platforms.
+    fs.chmodSync(table, 0o444)
     try {
       expect(() => s.assign('uuid-b', 'default', '第二条')).toThrow(/Short id store could not be written/u)
     } finally {
-      fs.chmodSync(directory, 0o700)
+      fs.chmodSync(table, 0o600)
     }
-    expect(fs.readFileSync(join(directory, 'short-ids.json'), 'utf8')).toBe(before)
+    expect(fs.readFileSync(table, 'utf8')).toBe(before)
   })
 
   it('writes the file readable only by its owner', () => {
     store().assign('uuid-a', 'default', '第一条')
     const mode = fs.statSync(join(directory, 'short-ids.json')).mode & 0o777
-    expect(mode).toBe(0o600)
+    // Windows has no POSIX permission bits: a mode it stores is not the mode it reports.
+    if (process.platform !== 'win32') expect(mode).toBe(0o600)
   })
 
   it('replaces the table wholesale and keeps the highest ordinal', () => {

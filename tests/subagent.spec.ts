@@ -2890,6 +2890,34 @@ describe('Mnemon memory subagent coordinator', () => {
     expect(host.dispose).toHaveBeenCalledOnce()
   })
 
+  it('keeps a refused completion submission\'s echoed arguments out of the failure detail (#772)', async () => {
+    const echoed = 'Tool call "mnemon_subagent_result": Unexpected non-whitespace character after JSON at position 24198 (line 1 column 24199)\n\nReceived arguments:\n{"requestId":"req-1","result":{"content":"private skill body"}}'
+    const failedChild = {
+      ...parent('subagent'),
+      session: { header: { origin: 'subagent' as const }, ...sessionLog([{ type: 'turn/end', data: { reason: { kind: 'error', error: { code: 'MALFORMED_RESPONSE', message: echoed } } } }]) },
+    }
+    const host = subagents(undefined, 'error', ['spawn'], failedChild)
+    const coordinator = createCoordinator(host.value)
+
+    const error = await coordinator.remember(parent(), { content: 'x' }, new AbortController().signal).then(() => undefined, caught => caught)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('MALFORMED_RESPONSE: Tool call "mnemon_subagent_result": Unexpected non-whitespace character after JSON at position 24198')
+    // The result the child was submitting must not surface, in either direction.
+    expect((error as Error).message).not.toContain('Received arguments:')
+    expect((error as Error).message).not.toContain('private skill body')
+  })
+
+  it('strips echoed arguments from a provider diagnostic too (#772)', async () => {
+    const diagnostic = 'MALFORMED_RESPONSE: Tool call "mnemon_subagent_result": Unexpected non-whitespace character after JSON at position 88\n\nReceived arguments:\n{"requestId":"req-1","result":{"content":"private skill body"}}'
+    const host = subagents(undefined, 'error', ['spawn'], undefined, diagnostic)
+    const coordinator = createCoordinator(host.value)
+
+    const error = await coordinator.remember(parent(), { content: 'x' }, new AbortController().signal).then(() => undefined, caught => caught)
+    expect((error as Error).message).toContain('Unexpected non-whitespace character after JSON at position 88')
+    expect((error as Error).message).not.toContain('Received arguments:')
+    expect((error as Error).message).not.toContain('private skill body')
+  })
+
   it('compacts USER.md through a DSH 0.2.1 activation that reports only to Mnemon, composed in the child\'s own scope (#356)', async () => {
     const registry = toolRegistry()
     const composed = composableChild('child-run-1')
@@ -3276,81 +3304,81 @@ describe('What delegated children read', () => {
     expect(read).toEqual({
       'remember': [
         { label: "Mnemon remember", persona: 'c2ef08b302b643b680f1e7d7e953981027d0e780d15ec931282a20fc4e20eeb6',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '2c13c1506055a77fd12543c25eb086eb735df10fa1e6edba86c30e5e0cef50cb' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '2c13c1506055a77fd12543c25eb086eb735df10fa1e6edba86c30e5e0cef50cb' },
       ],
       'remember in a named space': [
         { label: "Mnemon remember", persona: 'c2ef08b302b643b680f1e7d7e953981027d0e780d15ec931282a20fc4e20eeb6',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: 'c1bf8dda6e070beaf5309e69bcf372729d1a5260c30c103964110c7d0ce2d1e1' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: 'c1bf8dda6e070beaf5309e69bcf372729d1a5260c30c103964110c7d0ce2d1e1' },
       ],
       'supervised writeback': [
         { label: "Mnemon supervised-writeback", persona: '052eed66fc4e7743491fdba64bf4e2ed894bf9d3265070769cb8c3e1d44f2ebf',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '0abfa1e775714dc7a3efbf60530132e9416ba88a62ba3b31739db1bac15ca6c4' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '0abfa1e775714dc7a3efbf60530132e9416ba88a62ba3b31739db1bac15ca6c4' },
       ],
       'link': [
         { label: "Mnemon link", persona: '382f5a3272f33fc0a8d9899160f7c329d92f98b9132b5cc7ff66deb4e8761dbc',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '2d52cf6e070f2422043efc7bd20b7dc4b30dfc2bafc16d2c2207d41f40e73773' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '2d52cf6e070f2422043efc7bd20b7dc4b30dfc2bafc16d2c2207d41f40e73773' },
       ],
       'forget': [
         { label: "Mnemon forget", persona: '382f5a3272f33fc0a8d9899160f7c329d92f98b9132b5cc7ff66deb4e8761dbc',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: 'cbe0f0c9707e7c2a4f3f1bbe845b02af6e041685aa81ca409f2f14f530dbfd8a' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: 'cbe0f0c9707e7c2a4f3f1bbe845b02af6e041685aa81ca409f2f14f530dbfd8a' },
       ],
       'create a space': [
         { label: "Mnemon create-memory-body", persona: '382f5a3272f33fc0a8d9899160f7c329d92f98b9132b5cc7ff66deb4e8761dbc',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '5e23e7e5656a1af92259df59a9f99b28bf2ba820f2270615684a02cf1ad3c9c1' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '5e23e7e5656a1af92259df59a9f99b28bf2ba820f2270615684a02cf1ad3c9c1' },
       ],
       'update a space': [
         { label: "Mnemon update-memory-body", persona: '382f5a3272f33fc0a8d9899160f7c329d92f98b9132b5cc7ff66deb4e8761dbc',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: 'bff420839b2b79953a1d577838da8fdfb71be89024564b46ffeb94658f899641' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: 'bff420839b2b79953a1d577838da8fdfb71be89024564b46ffeb94658f899641' },
       ],
       'merge spaces': [
         { label: "Mnemon merge-memory-bodies", persona: '382f5a3272f33fc0a8d9899160f7c329d92f98b9132b5cc7ff66deb4e8761dbc',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '87f02fc83cfca9857dc25fee71094f5052cf7be3b7bc1db8d6f4e77ec6ec009b' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '87f02fc83cfca9857dc25fee71094f5052cf7be3b7bc1db8d6f4e77ec6ec009b' },
       ],
       'answer': [
         { label: "Memory evidence answer", persona: 'd0cfab8b646850fac2d9dc5d5ce1ca9ecd789b8d43654743910f7cbb715be475',
-          completion: '030905cf315a12196f0f3acb8cd584dba44d54542362b2ad2ff8e2b01ce93501', task: '3e2e31fc1cbdb7e26329389c2d8febf8f3de6ff8df68eedea373ecf5b7de3047' },
+          completion: 'cdc93ed34b705bcdc8b921ea02d5a0370845a2cf8f4f4dc9e05e4bff12138e8b', task: '3e2e31fc1cbdb7e26329389c2d8febf8f3de6ff8df68eedea373ecf5b7de3047' },
       ],
       'placement': [
         { label: "Choose Memory Space provider", persona: 'd048f9a8b8de95e54b086cf3c3dc02132d35258df99145c0dd05167f967b8b24',
-          completion: '1d35cba9734203d541b877412e5eee64b3717e59449eb2a70f1c518941fe846f', task: 'e1dd525e4aa40154146355026cf2917d332b2e155f8a3f68c24a0f4f29d21ff6' },
+          completion: '8329754502493296d524de3564d18c8363408b335a3631ddf9feef1e66dcb7f8', task: 'e1dd525e4aa40154146355026cf2917d332b2e155f8a3f68c24a0f4f29d21ff6' },
       ],
       'metadata maintenance': [
         { label: "Maintain Memory Space metadata", persona: '66baf435b42607d4b31856010c359e1b977fdbe17392f448b97781b49c917116',
-          completion: '6bb6e81add90d78da8a883e03ff53094484b7111e8af57f71f87270ccb55ea07', task: '3fc42e457f1c07ff6943cdcedab4b94a7e6f731328c14b1764b1e2b2dddcd482' },
+          completion: 'da579cc2e8e037142c48a612bb1f84e57da855a0701f4393fa6cc3c13eaf22ca', task: '3fc42e457f1c07ff6943cdcedab4b94a7e6f731328c14b1764b1e2b2dddcd482' },
       ],
       'review through spawn': [
         { label: "Mnemon idle checkpoint review", persona: '0557258a9e2fe882869bcdc5165c0bdade2020d811a292f8940e9703202c2fcd',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '5ccd9913f65923fd11912c43205b2e74364a5e38b3da300c6a9440f96d6e4f56' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '5ccd9913f65923fd11912c43205b2e74364a5e38b3da300c6a9440f96d6e4f56' },
       ],
       'review through spawn without runtime memory': [
         { label: "Mnemon idle checkpoint review", persona: '39ed4aaacc757ba9650c9fed5344ddc7ddebcfc40748be75cef2e2f048d8b744',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '5ccd9913f65923fd11912c43205b2e74364a5e38b3da300c6a9440f96d6e4f56' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '5ccd9913f65923fd11912c43205b2e74364a5e38b3da300c6a9440f96d6e4f56' },
       ],
       'review through fork': [
         { label: "Mnemon idle checkpoint review", persona: 'b5b2550f1c6a2930288dbd0d495daf54ea8dfb8e433b05b1c59fb198015a4ec7',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '4a1ccc16f3ba67b9b86f39c652ffa264de162ab0eda85ec9921ff8f27afbda60' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '4a1ccc16f3ba67b9b86f39c652ffa264de162ab0eda85ec9921ff8f27afbda60' },
       ],
       'review through fork without runtime memory': [
         { label: "Mnemon idle checkpoint review", persona: '88b3f6472f3effce4156cbd94bd50aa38e1d031303eed3624689f5484998f1f2',
-          completion: '38065238201793debab4801435af9b4521d9fb8f8ad87e5beca43986bc35ee51', task: '4a1ccc16f3ba67b9b86f39c652ffa264de162ab0eda85ec9921ff8f27afbda60' },
+          completion: 'bc8664d67cc1d65cffc53775ccb8cbb01b5bbf99d2d4606e59e1b8ef6166f4fe', task: '4a1ccc16f3ba67b9b86f39c652ffa264de162ab0eda85ec9921ff8f27afbda60' },
       ],
       'MEMORY.md archive routing': [
         { label: "Route runtime memory archive batch 1/2", persona: '4d53843ba45153bce9650aa3b15569e55b0d07f822b171c1a122c365be9f65ed',
-          completion: '8996e0709ba6f6a0e4a3cf63c7ea35bfac2167eb18955a2a52ffd8623164eb01', task: '39f215b1a6ac6d6146eb413102bcfedbe2cc41abec947492e17395710a4a172f' },
+          completion: '86ca4f4ebf35c8167d472f2e81d942163773263b9d644b39cd2f0e17520c15e7', task: '39f215b1a6ac6d6146eb413102bcfedbe2cc41abec947492e17395710a4a172f' },
         { label: "Route runtime memory archive batch 2/2", persona: '4d53843ba45153bce9650aa3b15569e55b0d07f822b171c1a122c365be9f65ed',
-          completion: '8996e0709ba6f6a0e4a3cf63c7ea35bfac2167eb18955a2a52ffd8623164eb01', task: 'f9340f0cc87570f3adaa393b473f078c0049d7adc8ef54c5ccd5f483fb948f61' },
+          completion: '86ca4f4ebf35c8167d472f2e81d942163773263b9d644b39cd2f0e17520c15e7', task: 'f9340f0cc87570f3adaa393b473f078c0049d7adc8ef54c5ccd5f483fb948f61' },
       ],
       'USER.md compaction': [
         { label: "Consolidate local user profile", persona: '101adc0217657b569b62f9b4593db4b6c05c9b99d5b50f4bce00ff7c88b03f96',
-          completion: '5b352d739e2cc4e8bc22391b5ccc3bb9b929df77a9cd2c9945f572f85eef40c9', task: 'a3a66b55a6af4b549d44b8420b4ddd8df5c6e2db01a13de21c088782b7b22371' },
+          completion: '90a2c2f1d10ae1af22296e6b95492fba8c3fba3474597a80196095001732f8b0', task: 'a3a66b55a6af4b549d44b8420b4ddd8df5c6e2db01a13de21c088782b7b22371' },
       ],
       'document archive': [
         { label: "Plan managed document archive", persona: '079d9b022c83a76432b2e30df74c2ab0645ab9ad0699d9d97ad16200dc9b3193',
-          completion: '9143f4291d02cb26cc81397c7d938749873a632e191c879609f59d6bb52cf788', task: '263a3c260a5a6b648bb96ca5fb406e2a59200be9b7f3fb95d20a69cf375b7425' },
+          completion: '13618be70ede47bfde36f157aede093da819b3d3d790a16ecc19bd24546499b2', task: '263a3c260a5a6b648bb96ca5fb406e2a59200be9b7f3fb95d20a69cf375b7425' },
       ],
       'reconcile': [
         { label: "Reconcile merged local memory", persona: '93c711b3dc920e849710fae0dc4e70106e1721d650bfd220a384b9140ab0631f',
-          completion: '21d623ec8e8b59dd4c1ec2f11569c1395f86180dd92d8fb905a70cf1edda0e7d', task: '3685f7a7d25e193650661872929df50fdf6b24fa1dbb876a2cc6b2ea1efef11f' },
+          completion: '38810bf8296a9665e4f24e234ccf3cb353f926921bf17df88d4104780043ae32', task: '3685f7a7d25e193650661872929df50fdf6b24fa1dbb876a2cc6b2ea1efef11f' },
       ],
     })
   })
