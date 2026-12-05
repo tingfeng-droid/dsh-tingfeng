@@ -177,10 +177,10 @@ jobs:
 
       # The earlier release must install on the pinned DSH: releases before 0.5.19 declare
       # DSH 0.1 only, which DSH 0.2 refuses. verify:plugins upgrades from the same release.
-      - name: Smoke-test a real Registry upgrade from v0.5.29
+      - name: Smoke-test a real Registry upgrade from v0.12.14
         run: >-
           node scripts/verify-headless-profile.mjs
-          --upgrade-from dsh-tingfeng@0.6.2
+          --upgrade-from dsh-tingfeng@0.12.14
           --upgrade-registry https://registry.npmjs.org
           --package dsh-mnemon@${{ needs.prepare.outputs.version }}
           --registry https://registry.npmjs.org

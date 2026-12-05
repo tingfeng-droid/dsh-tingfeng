@@ -22,7 +22,7 @@ const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 // This is the newest version this repository actually published — the inherited
 // 0.5.29 was an upstream tag that does not exist under this package name, so the
 // upgrade leg could never resolve it (ERR_PNPM_NO_MATCHING_VERSION).
-const upgradeBase = '0.6.2'
+const upgradeBase = '0.12.14'
 assert.notEqual(upgradeBase, manifest.version, 'The upgrade base must be an earlier release than the packed version')
 const temporary = await mkdtemp(join(tmpdir(), 'mnemon-plugin-artifacts-'))
 assert(!inside(root, temporary), 'The consumer must be outside the development workspace')
