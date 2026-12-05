@@ -146,6 +146,16 @@ export function createReleasePlan(packages, { tag, prerelease, baseVersions } = 
   }
 }
 
+export async function assertFrozenReleaseRevision(revision, { allowDirty = false, run = git, directory = root } = {}) {
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/u, 'A full frozen release revision is required')
+  const [head, status] = await Promise.all([
+    run(['rev-parse', 'HEAD'], directory),
+    run(['status', '--porcelain', '--untracked-files=all'], directory),
+  ])
+  assert.equal(head.trim(), revision, `Frozen release revision must equal HEAD: ${revision} != ${head.trim()}`)
+  assert(allowDirty || status.trim() === '', `Release requires a clean worktree:\n${status.trim()}`)
+}
+
 export async function readReleasePackages(directory = root) {
   const names = (await readdir(join(directory, 'plugins'), { withFileTypes: true }))
     .filter(entry => entry.isDirectory() && entry.name.startsWith('dsh-tingfeng-')).map(entry => entry.name)
@@ -313,9 +323,13 @@ export function packedArtifacts(output) {
   return Object.values(parsed)
 }
 
-export async function packRelease(plan, destination, run = npm) {
+export async function packRelease(plan, destination, run = npm, { outputSnapshot, buildOutputSnapshot } = {}) {
   assert(plan.selectionComputed, 'Packing requires a release selection computed from a base revision')
   assert(plan.releasePackages.length > 0, 'No package version advanced since the base release')
+  if (outputSnapshot !== undefined) {
+    for (const item of plan.releasePackages) assert(outputSnapshot.some(output => output.name === item.manifest.name),
+      `Freshness snapshot is missing ${item.manifest.name}`)
+  }
   await mkdir(destination, { recursive: true })
   const existing = await readdir(destination)
   assert.equal(existing.length, 0, `Release artifact directory must be empty: ${destination}`)
@@ -336,6 +350,10 @@ export async function packRelease(plan, destination, run = npm) {
     if (artifact.integrity !== undefined) assert.equal(artifact.integrity, integrity, `${artifact.name}: npm pack integrity mismatch`)
     artifacts.push({ name: artifact.name, version: artifact.version, filename, integrity, size: (await stat(filename)).size })
   }
+  if (outputSnapshot !== undefined) {
+    const { assertPackedArtifactFreshness } = await import('./verify-artifact-freshness.mjs')
+    await assertPackedArtifactFreshness(artifacts, outputSnapshot, buildOutputSnapshot)
+  }
   return artifacts
 }
 
@@ -346,6 +364,7 @@ function compositionManifest(plan) {
 export async function writeReleaseManifest(plan, artifacts, destination, {
   revision = process.env.RELEASE_REVISION,
   baseRevision = process.env.RELEASE_BASE_REVISION,
+  buildOutputs,
 } = {}) {
   assert.deepEqual(artifacts.map(item => [item.name, item.version]),
     plan.releasePackages.map(item => [item.manifest.name, item.manifest.version]), 'Manifest requires the selected ordered artifact set')
@@ -358,6 +377,12 @@ export async function writeReleaseManifest(plan, artifacts, destination, {
     starter: { name: starterName, version: plan.version, distTag: plan.distTag },
     composition: compositionManifest(plan),
     packages: artifacts.map(item => ({ ...item, filename: basename(item.filename) })),
+    ...(buildOutputs === undefined ? {} : {
+      cleanBuild: {
+        algorithm: 'sha256',
+        files: buildOutputs.map(item => ({ name: item.name, files: item.files })),
+      },
+    }),
   }
   await writeFile(join(destination, manifestName), JSON.stringify(manifest, null, 2) + '\n')
   return manifest
@@ -366,9 +391,15 @@ export async function writeReleaseManifest(plan, artifacts, destination, {
 export async function readReleaseArtifacts(plan, destination, {
   revision = process.env.RELEASE_REVISION,
   baseRevision = process.env.RELEASE_BASE_REVISION,
+  buildOutputs,
 } = {}) {
   const manifest = JSON.parse(await readFile(join(destination, manifestName), 'utf8'))
   assert.equal(manifest.schemaVersion, 2, 'Unsupported release manifest')
+  if (buildOutputs !== undefined) {
+    assert(manifest.cleanBuild, 'Artifact manifest is missing clean-build provenance')
+    assert.deepEqual(manifest.cleanBuild.files, buildOutputs.map(item => ({ name: item.name, files: item.files })),
+      'Artifact provenance does not match the current clean build outputs')
+  }
   assert.deepEqual(manifest.starter, { name: starterName, version: plan.version, distTag: plan.distTag }, 'Artifact Starter metadata does not match source')
   if (revision !== undefined) assert.equal(manifest.revision, revision, 'Artifacts were not built from the frozen revision')
   if (baseRevision !== undefined) assert.equal(manifest.baseRevision, baseRevision, 'Artifacts were not selected from the frozen base revision')
@@ -522,7 +553,7 @@ export async function verifyRegistryRelease(plan, artifacts, run = npm, {
 
 function readArguments(arguments_) {
   const mode = arguments_[0] ?? '--check'
-  const modes = ['--check', '--pack', '--publish-plugins', '--verify-plugins', '--publish-starter', '--verify-release']
+  const modes = ['--check', '--pack', '--verify-artifacts', '--publish-plugins', '--verify-plugins', '--publish-starter', '--verify-release']
   assert(modes.includes(mode), `Use ${modes.join(', ')}`)
   const options = new Map()
   for (let index = 1; index < arguments_.length; index += 2) {
@@ -538,9 +569,7 @@ async function main() {
   const freezesRelease = mode !== '--check'
   const computesSelection = freezesRelease || RELEASE_BASE_REVISION !== undefined
   const writesRegistry = mode === '--publish-plugins' || mode === '--publish-starter'
-  if (freezesRelease) {
-    assert.match(RELEASE_REVISION ?? '', /^[0-9a-f]{40}$/u, 'Release operations require a full frozen revision')
-  }
+  if (freezesRelease) await assertFrozenReleaseRevision(RELEASE_REVISION)
   if (computesSelection) assert.match(RELEASE_BASE_REVISION ?? '', /^[0-9a-f]{40}$/u, 'Release operations require a full base release revision')
   if (writesRegistry) assert(RELEASE_TAG && RELEASE_PRERELEASE, 'Publication requires an explicit tag and prerelease flag')
   if (RELEASE_PRERELEASE !== undefined) assert(['true', 'false'].includes(RELEASE_PRERELEASE), 'RELEASE_PRERELEASE must be true or false')
@@ -570,13 +599,27 @@ async function main() {
   const destination = resolve(options.get('--artifacts') ?? await mkdtemp(join(tmpdir(), 'mnemon-release-')))
   const registry = options.get('--registry') ?? defaultRegistry
   if (mode === '--pack') {
-    const artifacts = await packRelease(plan, destination)
-    await writeReleaseManifest(plan, artifacts, destination)
+    const { buildReleasePackages } = await import('./build-release.mjs')
+    const { snapshotReleaseOutputs } = await import('./verify-artifact-freshness.mjs')
+    await buildReleasePackages(root, { concurrency: Number(process.env.RELEASE_BUILD_CONCURRENCY ?? 4) })
+    // Root build consumes sibling source entries. Build every workspace plugin so
+    // the Starter's embedded lib/ and independently published siblings are fresh.
+    const outputSnapshot = await snapshotReleaseOutputs(await readReleasePackages())
+    const artifacts = await packRelease(plan, destination, npm, { outputSnapshot, buildOutputSnapshot: outputSnapshot })
+    await writeReleaseManifest(plan, artifacts, destination, { buildOutputs: outputSnapshot })
     console.log(`Packed ${artifacts.length} selected frozen artifacts in ${destination}`)
     return
   }
   assert(options.has('--artifacts'), `${mode} requires --artifacts <directory>`)
   const artifacts = await readReleaseArtifacts(plan, destination)
+  if (mode === '--verify-artifacts') {
+    const { snapshotReleaseOutputs, assertPackedArtifactFreshness } = await import('./verify-artifact-freshness.mjs')
+    const outputSnapshot = await snapshotReleaseOutputs(await readReleasePackages())
+    await readReleaseArtifacts(plan, destination, { buildOutputs: outputSnapshot })
+    await assertPackedArtifactFreshness(artifacts, outputSnapshot, outputSnapshot)
+    console.log(`Verified ${artifacts.length} packed artifacts against current build outputs.`)
+    return
+  }
   const concurrency = Number(process.env.RELEASE_PUBLISH_CONCURRENCY ?? 4)
   if (mode === '--publish-plugins') await publishRelease(plan, artifacts, npm, { scope: 'plugins', registry, concurrency })
   if (mode === '--verify-plugins') await verifyRegistryRelease(plan, artifacts, npm, { scope: 'plugins', registry })

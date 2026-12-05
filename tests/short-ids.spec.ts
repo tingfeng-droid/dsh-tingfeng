@@ -179,15 +179,16 @@ describe('writing', () => {
     s.assign('uuid-a', 'default', '第一条')
     const table = join(directory, 'short-ids.json')
     const before = fs.readFileSync(table, 'utf8')
-    // Make the table itself read-only so the rename that commits a write cannot
-    // replace it: the existing table must still be the one a reader sees afterwards.
-    // A directory mode bit refuses nothing on Windows, which authorizes through
-    // ACLs, but a read-only target does refuse the rename on both platforms.
-    fs.chmodSync(table, 0o444)
+    // Writes commit by renaming a temporary file over the table. POSIX checks
+    // write permission on the containing directory, not on the target file;
+    // chmod(0444) on the table therefore does not make rename fail on Linux.
+    // Make the directory read-only on POSIX. Windows has no equivalent mode-bit
+    // protection (ACLs authorize writes), so keep its target-file guard.
+    fs.chmodSync(process.platform === 'win32' ? table : directory, 0o500)
     try {
       expect(() => s.assign('uuid-b', 'default', '第二条')).toThrow(/Short id store could not be written/u)
     } finally {
-      fs.chmodSync(table, 0o600)
+      fs.chmodSync(process.platform === 'win32' ? table : directory, 0o700)
     }
     expect(fs.readFileSync(table, 'utf8')).toBe(before)
   })

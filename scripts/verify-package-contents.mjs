@@ -34,7 +34,7 @@ const missing = required.filter(path => !paths.includes(path))
 // README, locales, presentation assets and (for strategies) its patch file. They are
 // listed explicitly in the manifest's `files` field, so they are expected, not
 // unexpected — matching only `lib/` at the root refused every one of them.
-const officialPluginFile = /^plugins\/[^/]+\/(?:lib\/.+\.(?:js|d\.ts)|locale\/.+\.json|presentation\/.+|market\/.+|package\.json|README\.md|cordis\.patch\.yml)$/
+const officialPluginFile = /^plugins\/[^/]+\/(?:lib\/.+\.(?:js|d\.ts)|locale\/.+\.json|presentation\/.+|market\/.+|package\.json|README\.md|LICENSE|cordis\.patch\.yml)$/
 const unexpected = paths.filter(path => !allowedRootFiles.has(path) && !executables.includes(path) && !locales.includes(path) && !(/^lib\/.+\.(?:js|d\.ts)$/.test(path)) && !officialPluginFile.test(path))
 const clientBundle = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 const hostLeaks = ['require("node:', "require('node:", '#region src/host/version-updates.ts', '#region src/host/rpc.ts',

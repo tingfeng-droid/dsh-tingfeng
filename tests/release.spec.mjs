@@ -1,9 +1,13 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { describe, expect, it, vi } from 'vitest'
 import {
+  assertFrozenReleaseRevision,
   assertVersionedPublicationChanges,
   createReleasePlan,
   packRelease,
@@ -18,7 +22,10 @@ import {
 } from '../scripts/release.mjs'
 import { syncReleaseMetadata } from '../scripts/sync-release-metadata.mjs'
 import { assertReleaseIntentCoverage } from '../scripts/check-release-intent.mjs'
+import { assertPackedArtifactFreshness } from '../scripts/verify-artifact-freshness.mjs'
+import { buildReleasePackages } from '../scripts/build-release.mjs'
 
+const execute = promisify(execFile)
 const root = fileURLToPath(new URL('../', import.meta.url))
 const revision = '1'.repeat(40)
 const baseRevision = '2'.repeat(40)
@@ -201,6 +208,74 @@ describe('selective, channel-safe official release', () => {
       { name: 'dsh-tingfeng', type: 'patch' },
       { name: 'dsh-tingfeng-provider-example', type: 'patch' },
     ])).not.toThrow()
+  })
+
+  it('requires the frozen revision to be HEAD and refuses dirty worktrees', async () => {
+    const run = vi.fn(async args => args[0] === 'rev-parse' ? `${revision}\n` : '')
+    await expect(assertFrozenReleaseRevision(revision, { run })).resolves.toBeUndefined()
+    await expect(assertFrozenReleaseRevision(baseRevision, { run })).rejects.toThrow('must equal HEAD')
+    await expect(assertFrozenReleaseRevision(revision, { run: async args => args[0] === 'rev-parse' ? `${revision}\n` : ' M src/index.ts\n' }))
+      .rejects.toThrow('clean worktree')
+    await expect(assertFrozenReleaseRevision(revision, { allowDirty: true, run: async args => args[0] === 'rev-parse' ? `${revision}\n` : '?? new.txt\n' }))
+      .resolves.toBeUndefined()
+    await expect(assertFrozenReleaseRevision('abc', { run })).rejects.toThrow('full frozen release revision')
+  })
+
+  it('deletes old outputs and builds every workspace package before snapshotting', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mnemon-clean-build-'))
+    const plugin = join(directory, 'plugins/dsh-tingfeng-source-example')
+    const calls = []
+    try {
+      await mkdir(plugin, { recursive: true })
+      for (const path of [join(directory, 'lib'), join(plugin, 'lib')]) {
+        await mkdir(path, { recursive: true })
+        await writeFile(join(path, 'stale.js'), 'old')
+      }
+      const run = vi.fn(async (command, args, cwd) => {
+        calls.push([command, args, cwd])
+        await mkdir(join(cwd, 'lib'), { recursive: true })
+        await writeFile(join(cwd, 'lib/fresh.js'), 'fresh')
+        return ''
+      })
+      await buildReleasePackages(directory, { concurrency: 1, run })
+      expect(calls.map(([, , cwd]) => cwd)).toEqual([directory, plugin])
+      expect(await readFile(join(directory, 'lib/fresh.js'), 'utf8')).toBe('fresh')
+      await expect(readFile(join(directory, 'lib/stale.js'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  it('rejects a real tarball whose lib bytes differ from the clean build, including embedded Starter plugins', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mnemon-freshness-'))
+    const makeTarball = async name => {
+      const stage = join(directory, name, 'package')
+      await mkdir(join(stage, 'lib'), { recursive: true })
+      await mkdir(join(stage, 'plugins/example/lib'), { recursive: true })
+      await writeFile(join(stage, 'lib/index.js'), 'current\n')
+      await writeFile(join(stage, 'plugins/example/lib/index.js'), 'embedded\n')
+      const filename = join(directory, `${name}.tgz`)
+      await execute('tar', ['-czf', filename, '-C', join(directory, name), 'package'])
+      return { name: 'dsh-tingfeng', filename }
+    }
+    try {
+      const artifact = await makeTarball('current')
+      const outputs = [
+        { name: 'dsh-tingfeng', files: [{ path: 'index.js', sha256: createHash('sha256').update('current\n').digest('hex') }] },
+        { name: 'example', files: [{ path: 'index.js', sha256: createHash('sha256').update('embedded\n').digest('hex') }] },
+      ]
+      await expect(assertPackedArtifactFreshness([artifact], outputs, outputs)).resolves.toBeUndefined()
+      const stale = await makeTarball('stale')
+      await writeFile(join(directory, 'stale/package/lib/index.js'), 'stale\n')
+      await execute('tar', ['-czf', stale.filename, '-C', join(directory, 'stale'), 'package'])
+      await expect(assertPackedArtifactFreshness([stale], outputs, outputs)).rejects.toThrow('package/ differs')
+      const embeddedStale = await makeTarball('embedded-stale')
+      await writeFile(join(directory, 'embedded-stale/package/plugins/example/lib/index.js'), 'stale embedded\n')
+      await execute('tar', ['-czf', embeddedStale.filename, '-C', join(directory, 'embedded-stale'), 'package'])
+      await expect(assertPackedArtifactFreshness([embeddedStale], outputs, outputs)).rejects.toThrow('package/plugins/example/ differs')
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   it('packs only selected versions and freezes the full mixed-version composition', async () => {
