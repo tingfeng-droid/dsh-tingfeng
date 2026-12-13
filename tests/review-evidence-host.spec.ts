@@ -18,16 +18,26 @@ import { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
-import { dsh021, executeTool, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { dsh021, dsh030, executeTool, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 const fork = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-fork-in-process'))
 const spawn = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-spawn-in-process'))
-const ptc = await import(requireDsh.resolve('@deepseek-ai/dsh-ptc-runtime-node'))
+// `dsh-ptc-runtime-node` exists through 0.2.x only; 0.3.0 folded the runtime into
+// `dsh-tool-registry-ptc`, which `loadTools` mounts. Resolve it lazily so composing a 0.3.0
+// host does not fail on a package that release no longer ships.
+// DSH 0.3.0 keeps the separate PTC runtime provider; only `dsh-tool-registry-ptc`
+// adds the `run_code` root, and it injects `ptcRuntime`, `tools` and `systemPrompt`.
+// Without the runtime provider the root stays waiting and `run_code` never appears,
+// so every release mounts it here.
+const loadPtcRuntime = async (): Promise<{ default: unknown }> =>
+  await import(requireDsh.resolve('@deepseek-ai/dsh-ptc-runtime-node'))
 const ptcServices = await Promise.all(['dsh-fs-local', 'dsh-subprocess-local', 'dsh-sandbox-local', 'dsh-sandbox-policy']
   .map(name => import(requireDsh.resolve(`@deepseek-ai/${name}`))))
 const foreignTool = 'mcp__aoci__aoci_overview'
 const chunks = Array.from({ length: 5 }, (_, chunk) => `COMPLETE_OVERVIEW_CHUNK_${chunk + 1}\n` + Array.from({ length: 67 }, (_, index) => `Synthetic module ${chunk * 67 + index + 1}: complete inherited index evidence.`).join('\n'))
 type Reply = string | { name: string; args: Record<string, unknown> }
+/** Upper bound on scripted child calls; a longer conversation means the script missed a step. */
+const MAX_CHILD_CALLS = 8
 
 /** Only the model is fixed: scopes, fork history, dispatch and tools are real DSH. */
 class ReviewAdapter extends LlmAdapter {
@@ -71,12 +81,17 @@ it.each(['native', 'ptc'].flatMap(mode => ['fork', 'spawn'].map(provider => ({ m
     await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
     await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin((await import(requireDsh.resolve('@deepseek-ai/dsh-session-query'))).default)
     await ctx.plugin(SystemPrompt)
     if (mode === 'ptc') {
       for (const [index, service] of ptcServices.entries()) {
         await ctx.plugin(service.default, index === 0 ? { cwd: f.workspace } : index === 3 ? { mode: 'read-only', workspaceRoot: f.workspace } : {})
       }
-      await ctx.plugin(ptc.default)
+      // DSH 0.3.0 still ships `dsh-ptc-runtime-node` as the `ptcRuntime` provider that
+      // `dsh-tool-registry-ptc` injects. Skipping it leaves the PTC root waiting, so
+      // `run_code` is never registered and every scripted program fails as "unknown tool".
+      const ptcRuntime = await loadPtcRuntime()
+      await ctx.plugin(ptcRuntime.default as never, {} as never)
     }
     // DSH 0.2.0 presents Code Mode beside the native tools; DSH 0.2.1 keeps the root native and each child in Code Mode.
     const selectPtc = await loadTools(ctx, mode === 'ptc' && !dsh021 ? 'both' : 'native')
@@ -95,9 +110,20 @@ it.each(['native', 'ptc'].flatMap(mode => ['fork', 'spawn'].map(provider => ({ m
       const requestId = system.match(/requestId `([^`]+)`/u)?.[1]
       if (!terminal) throw new Error('review completion capability is missing')
       const call = (name: string, args: Record<string, unknown>): Reply => mode === 'native' ? { name, args } : {
-        name: 'run_code', args: { description: 'Exercise the review boundary through Code Mode.', code: `return await tools[${JSON.stringify(name)}](${JSON.stringify(args)})` },
+        // DSH 0.3.0's PTC runtime defaults to `persistent-in-memory` with `replScoped`,
+        // whose programs are REPL statements: a top-level `return` is rejected
+        // ("Return statement is not allowed here"). A bare call statement has the same
+        // effect on either release, and a rejected program never dispatches the
+        // sub-call, which would leave `holdBack` waiting forever.
+        name: 'run_code', args: { description: 'Exercise the review boundary through Code Mode.', code: `await tools[${JSON.stringify(name)}](${JSON.stringify(args)})` },
       }
       const step = childCalls++
+      // A scripted adapter that does not recognise a request must fail the test, never answer
+      // it: an unanswered request keeps the child looping and hangs the suite.
+      if (step > MAX_CHILD_CALLS) {
+        throw new Error(`scripted review child exceeded ${MAX_CHILD_CALLS} calls (step ${step}); msg roles: `
+          + options.messages.map(message => message.role).join(','))
+      }
       if (step === 0) {
         inheritedChunks = chunks.filter(chunk => JSON.stringify(options.messages).includes(JSON.stringify(chunk).slice(1, -1))).length
         // The same attempt on baseline and fixed code exercises the dispatcher.
@@ -112,7 +138,10 @@ it.each(['native', 'ptc'].flatMap(mode => ['fork', 'spawn'].map(provider => ({ m
     ctx.on('agent/created', async ({ agent }) => {
       if (agent.session.header.origin === 'subagent') {
         children.push(agent)
-        if (mode === 'ptc') await selectPtc(agent.ctx)
+        if (mode === 'ptc') {
+          await selectPtc(agent.ctx)
+          watchChildDispatch(agent)
+        }
       }
       agent.ctx.tools.register({
         name: foreignTool, description: 'Read one complete synthetic overview chunk.',
@@ -130,13 +159,41 @@ it.each(['native', 'ptc'].flatMap(mode => ['fork', 'spawn'].map(provider => ({ m
         }
       }
     })
+    // A Code Mode sub-call never reaches `tools/result`. DSH runs it inside the enclosing
+    // `run_code` program and records only that outer call as a tool result, so the inner call's
+    // name and refusal never surface there on either release. The sub-call is announced as a
+    // `tool/ptc-dispatch` session event instead, which is where the assertion's facts live.
+    //
+    // That event is appended to the *child's* session, so a root-level listener never sees it:
+    // the subscription has to be on the child's own context. `session/event` there delivers
+    // `(session, event)`, and the session has to be the child's own, exactly as
+    // `dsh-tool-registry-ptc` itself listens. `watchChildDispatch` runs from `agent/created`,
+    // before the child's first step, so no dispatch is missed.
+    const watchChildDispatch = (agent: Agent): void => {
+      agent.ctx.on('session/event', ((session: { id: string }, event: { type?: string; name?: unknown; isError?: unknown }) => {
+        if (session !== agent.session) return
+        if (event?.type !== 'tool/ptc-dispatch' || typeof event.name !== 'string') return
+        childReceipts.push({ name: event.name, isError: event.isError === true })
+        if (event.name === foreignTool) {
+          expect(providerReturned).toBe(false)
+          attempted.resolve()
+        }
+      }) as never)
+    }
     const host = ctx as unknown as HostContextShape
     // A fast child can call tools before the caller receives its run handle, so the child is held back
     // until its first foreign tool attempt: DSH 0.2.0 starts it with `start`, DSH 0.2.1 with `startActivation`.
     const holdBack = async <T extends { result: Promise<unknown>; dispose(): Promise<void> }>(started: Promise<T>): Promise<T> => {
       const run = await started
       try {
-        await Promise.race([attempted.promise, run.result.then(() => { throw new Error('child completed before its foreign tool attempt') })])
+        // The child is held until its first foreign tool attempt. A bounded wait keeps a
+        // child that never reaches one (a rejected `run_code` program, a missing tool) from
+        // hanging the suite: the test fails with the reason instead of timing out.
+        await Promise.race([
+          attempted.promise,
+          run.result.then(() => { throw new Error('child completed before its foreign tool attempt') }),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('child never attempted the foreign tool within 8s')), 8_000).unref?.()),
+        ])
       } catch (error) {
         await run.dispose()
         throw error

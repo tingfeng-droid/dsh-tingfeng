@@ -10,11 +10,22 @@ import type { MemorySpaceCatalog } from 'dsh-tingfeng-source-memory-spaces/contr
 import { compositionFixture } from './fixtures/composition.ts'
 
 const original = fileURLToPath(new URL('./fixtures/upgrade/v0.3.6/', import.meta.url))
+/**
+ * Hash each fixture file by its LF-normalized bytes.
+ *
+ * The assertion below is about the fixture not being rewritten, not about which
+ * newline the checkout produced. A Windows checkout with `core.autocrlf=true`
+ * materializes these files as CRLF while the runtime writes LF, so comparing raw
+ * bytes fails on every Windows clone for a reason the test never intended to
+ * cover. Folding CRLF to LF keeps the check on content and still catches a real
+ * rewrite (reordered keys, changed whitespace, added or dropped entries).
+ */
+const normalized = (bytes: Buffer): Buffer => Buffer.from(bytes.toString('utf8').replaceAll('\r\n', '\n'), 'utf8')
 function inventory(directory: string): Record<string, string> {
   return Object.fromEntries(readdirSync(directory, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile()).map(entry => {
       const path = join(entry.parentPath, entry.name)
-      return [relative(directory, path), createHash('sha256').update(readFileSync(path)).digest('hex')]
+      return [relative(directory, path), createHash('sha256').update(normalized(readFileSync(path))).digest('hex')]
     }))
 }
 

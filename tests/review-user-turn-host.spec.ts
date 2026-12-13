@@ -27,8 +27,15 @@ type Reply = string | { name: string; args: Record<string, unknown> }
 const text = (message: Message) => message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
 const tokens = (message: Message) => Math.ceil(JSON.stringify(message).length / 4)
 const sourceKind = (message: Message) => (message as { source?: { kind?: string } }).source?.kind
-/** The delegated prompt: the last user message a person, not a plugin, sent. */
-const promptIndex = (messages: readonly Message[]) => messages.findLastIndex(message => message.role === 'user' && sourceKind(message) === 'user')
+/**
+ * The delegated prompt: the last user message a person, not a plugin, sent.
+ *
+ * DSH 0.3.0 relays a parent Agent's task as source kind `agent-message` instead
+ * of `user` (same change `delegated-task-marker-host.spec.ts` records). Both
+ * kinds mean "a person, relayed"; every other kind is a plugin's own turn.
+ */
+const PERSON_SOURCES = new Set(['user', 'agent-message'])
+const promptIndex = (messages: readonly Message[]) => messages.findLastIndex(message => message.role === 'user' && PERSON_SOURCES.has(sourceKind(message) ?? ''))
 
 interface OllamaRequest {
   session: string

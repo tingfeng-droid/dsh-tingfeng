@@ -16,7 +16,7 @@ import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { dsh021, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { dsh021, dsh030, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 // DSH 0.2.1 lists every local child among its conversation's subagents and resumes a finished one
 // from its saved state when a message reaches it, with the conversation's tools and instructions
@@ -131,7 +131,18 @@ it.skipIf(!dsh021)('refuses memory tools to a USER.md compaction child its conve
     await vi.waitFor(() => expect(resumedResults).toHaveLength(1), { timeout: 10_000 })
 
     // DSH resumed it outside Mnemon's delegation: with the conversation's tools, memory tools included.
-    expect(requests.find(request => request.resumed)).toMatchObject({ mnemonInstructions: false, tools: expect.arrayContaining(['mnemon_runtime_memory']) })
+    //
+    // What the resumed child is offered differs by release, and the difference is in DSH's own
+    // resume path, not in Mnemon. 0.2.x rebuilt the child from the conversation, so the memory
+    // instructions and the run-scoped tool list were both gone. 0.3.0 instead folds the child's
+    // durable `subagent/descriptor` and reapplies the persona and tool filter it recorded
+    // (`dsh-subagent` `restoreTarget` → `applyChildOverrides`), so a resumed child still carries
+    // the instructions and the full memory tool list — which is exactly why the refusal has to be
+    // enforced at execution time rather than assumed from composition. The security property this
+    // spec is about is the one asserted after it: the write is refused and the snapshot is unchanged.
+    const resumed = requests.find(request => request.resumed)!
+    expect(resumed.tools).toEqual(expect.arrayContaining(['mnemon_runtime_memory']))
+    if (!dsh030) expect(resumed.mnemonInstructions).toBe(false)
     // Its write was refused, and USER.md holds what the compaction left.
     expect(resumedResults).toEqual([expect.stringContaining('This Mnemon task has finished')])
     const after = await runtime.read<{ revision: string; entries: unknown[] }>('snapshot')

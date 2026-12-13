@@ -19,7 +19,7 @@ import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { dsh021, executeTool, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { dsh021, dsh030, executeTool, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 type Mode = 'native' | 'ptc'
 type Reply = string | { name: string; args: Record<string, unknown> }
@@ -102,22 +102,35 @@ async function fixture(mode: Mode, start = true) {
       const name = step === 0 ? 'mnemon_status' : 'mnemon_document_search'
       const args = step === 0 ? {} : { query: 'synthetic' }
       return mode === 'native' ? { name, args } : { name: 'run_code', args: {
-        description: 'Read synthetic memory through the current turn.', code: `return await tools.${name}(${JSON.stringify(args)})`,
+        description: 'Read synthetic memory through the current turn.',
+        // DSH 0.3.0's PTC runtime defaults to `persistent-in-memory` with
+        // `replScoped`, whose programs are REPL statements: a top-level
+        // `return` is rejected ("Return statement is not allowed here"). A
+        // bare call statement has the same effect on either release.
+        code: `await tools.${name}(${JSON.stringify(args)})`,
       } }
     }))
-    // DSH 0.2.x reports a PTC program sub-call through `tools/result`; 0.3.0
-    // records it as the durable `tool/ptc-dispatch` session event instead, so
-    // the receipt ledger is fed from both. The native root keeps using
-    // `tools/result` on either release.
-    ctx.on('tools/result', (execution, result) => {
-      if (execution.name?.startsWith('mnemon_')) receipts.push({ sessionId: String(execution.agent?.id), name: execution.name, isError: result.isError, text: JSON.stringify(result.content) })
-    })
-    ctx.on('session/event', ((session: { id: unknown }, raw: { type: string; data: unknown }) => {
-      if (raw.type !== 'tool/ptc-dispatch') return
-      const data = raw.data as { name?: string; isError?: boolean; content?: unknown }
-      if (data.name?.startsWith('mnemon_') !== true) return
-      receipts.push({ sessionId: String(session.id), name: data.name, isError: data.isError === true, text: JSON.stringify(data.content) })
-    }) as never)
+    // One receipt per sub-call, whichever channel the release exposes.
+    //
+    // DSH 0.2.x reports a PTC program sub-call only through `tools/result`;
+    // 0.3.0 emits BOTH that event and the durable `tool/ptc-dispatch` session
+    // event, so subscribing to both records each call twice. The release
+    // decides the channel: 0.3.0 uses the durable session event, older ones use
+    // `tools/result`. The native root never writes `tool/ptc-dispatch`, so it
+    // always uses `tools/result`.
+    const fromPtcDispatch = dsh030
+    if (fromPtcDispatch && mode === 'ptc') {
+      ctx.on('session/event', ((session: { id: unknown }, raw: { type: string; data: unknown }) => {
+        if (raw.type !== 'tool/ptc-dispatch') return
+        const data = raw.data as { name?: string; isError?: boolean; content?: unknown }
+        if (data.name?.startsWith('mnemon_') !== true) return
+        receipts.push({ sessionId: String(session.id), name: data.name, isError: data.isError === true, text: JSON.stringify(data.content) })
+      }) as never)
+    } else {
+      ctx.on('tools/result', (execution, result) => {
+        if (execution.name?.startsWith('mnemon_')) receipts.push({ sessionId: String(execution.agent?.id), name: execution.name, isError: result.isError, text: JSON.stringify(result.content) })
+      })
+    }
     ctx.on('agent/created', async ({ agent }) => { if (mode === 'ptc') await selectPtc(agent.ctx); return undefined })
     const create = () => ctx.agents.create({ sessionId: SessionId('turn-view-parent'), meta: { cwd: f.workspace }, agentOptions: { provider: 'fixture', model: 'fixture' } })
     const turn = async (agent: Agent) => {

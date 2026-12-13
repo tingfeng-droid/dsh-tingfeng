@@ -29,6 +29,23 @@ export function isDsh021(version: string): boolean {
 export const dsh021 = isDsh021(dshVersion)
 
 /**
+ * Whether a DSH version is 0.3.0 or later, prereleases included.
+ *
+ * DSH 0.3.0 changed two things a resume depends on: a resumed child is rebuilt from its durable
+ * `subagent/descriptor` (so its recorded persona and tool filter come back, where 0.2.x rebuilt it
+ * from the conversation), and `agent/created` no longer announces a resumed child, which the
+ * subagent manager publishes as an Activation instead. Both differences are silent, so a spec that
+ * asserts resume-time composition has to branch on this.
+ */
+export function isDsh030(version: string): boolean {
+  const [major = 0, minor = 0, patch = 0] = version.split(/[.-]/u).slice(0, 3).map(Number)
+  return major > 0 || minor > 3 || (minor === 3 && patch >= 0)
+}
+
+/** Whether the DSH the specs compose is 0.3.0 or later. */
+export const dsh030 = isDsh030(dshVersion)
+
+/**
  * Compose the published tool stack, including the separate executor plugins introduced in
  * DSH 0.2.2-alpha.2, and their 0.3.0 successors: the executor plugins became root tool
  * registries (`dsh-tool-registry-native` / `-ptc`) that `ctx.tools` routes to, and

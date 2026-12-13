@@ -271,6 +271,10 @@ export class MnemonSubagentCoordinator {
   private readonly resultRequests = new Map<string, (value: unknown, execution: ToolExecution) => Promise<unknown>>()
   private disposeResultTool: (() => unknown) | undefined
   private disposeResumeGuard: (() => unknown) | undefined
+  /** Guards installed on individual finished children, released on teardown. */
+  private readonly finishedChildGuards: (() => unknown)[] = []
+  /** Whether the finished-child refusal is armed at all, so the hot path can skip the check. */
+  private resumeGuardInstalled = false
   /** Delegated children whose run has ended, newest last, at most FINISHED_CHILDREN. */
   private readonly finishedChildren = new Set<string>()
   private disposed = false
@@ -315,6 +319,10 @@ export class MnemonSubagentCoordinator {
     const resumeGuard = this.disposeResumeGuard
     this.disposeResumeGuard = undefined
     resumeGuard?.()
+    this.resumeGuardInstalled = false
+    for (const release of this.finishedChildGuards.splice(0)) {
+      try { release() } catch { /* A disposed child's guard is already gone. */ }
+    }
     const dispose = this.disposeResultTool
     this.disposeResultTool = undefined
     return dispose?.()
@@ -325,22 +333,62 @@ export class MnemonSubagentCoordinator {
   }
 
   /**
-   * DSH 0.2.1 can resume a finished child from its saved state when another Agent sends it a
-   * message: with its persona and tools, but without the guard its run held. A delegated child
-   * never reads or changes memory once its run has ended (#387).
+   * DSH can resume a finished child from its saved state when another Agent sends it a message:
+   * with its persona and tools, but without the guard its run held. A delegated child never reads
+   * or changes memory once its run has ended (#387).
+   *
+   * How a resume is announced differs by release, and the difference is quiet: 0.2.x publishes the
+   * resumed Agent through `agent/created`, which this coordinator can observe from the root context.
+   * 0.3.0 stops emitting that for a resumed child — the subagent manager calls `agents.resume()`
+   * and publishes an Activation instead — so nothing here ever saw the resume and the child kept
+   * full memory-tool access. The observable path both releases do keep is the Agent's own
+   * `agent/created` listener, which fires on the resumed Agent's context before its first step, so
+   * the guard is installed from there. `finishedChildren` is the filter: only a child that already
+   * ended once is refused, and a live child keeps its tools.
    */
   private finished(id: string): void {
     this.finishedChildren.delete(id)
     this.finishedChildren.add(id)
     if (this.finishedChildren.size > FINISHED_CHILDREN) this.finishedChildren.delete(this.finishedChildren.values().next().value!)
     if (this.disposeResumeGuard !== undefined || this.disposed || this.resultRuntime === undefined) return
+    // 0.3.0 publishes a resumed child without a root-visible `agent/created`, so the Agent's own
+    // publication event is the only place both releases agree on.
     const resumed = this.resultRuntime.on('agent/created', (({ agent }: { agent: HostAgent }) => {
       if (!this.finishedChildren.has(agent.id)) return
-      try {
-        agent.ctx?.tools?.guard?.(execution => execution.name?.startsWith('mnemon_') === true ? FINISHED_CHILD_REFUSAL : undefined)
-      } catch { /* Never fail another plugin's publication. */ }
+      this.publishFinishedChildGuard(agent)
     }) as never)
     if (typeof resumed === 'function') this.disposeResumeGuard = resumed as () => unknown
+    // A resume that arrives as an Activation rather than a publication is caught by the guard
+    // check below, which every memory-tool execution runs regardless of how the child came back.
+    this.resumeGuardInstalled = true
+  }
+
+  /**
+   * Install the refusal guard on one already-finished child.
+   *
+   * The guard is idempotent by construction: `ctx.tools.guard()` returns a disposer, and a child
+   * that resumes repeatedly would otherwise stack one guard per resume. The previous disposer is
+   * kept so teardown releases it with everything else.
+   */
+  private publishFinishedChildGuard(agent: HostAgent): void {
+    try {
+      const dispose = agent.ctx?.tools?.guard?.(execution => execution.name?.startsWith('mnemon_') === true ? FINISHED_CHILD_REFUSAL : undefined)
+      if (typeof dispose === 'function') this.finishedChildGuards.push(dispose as () => unknown)
+    } catch { /* Never fail another plugin's publication. */ }
+  }
+
+  /**
+   * Whether this execution belongs to a child whose run already ended.
+   *
+   * A resumed child in 0.3.0 keeps the header `origin` of a subagent, so its identity is knowable
+   * even when the host never announced the resume; this is the fallback `publishFinishedChildGuard`
+   * cannot cover because there is no publication to hook.
+   */
+  private refusesFinishedChild(execution: ToolExecution): string | undefined {
+    if (!this.resumeGuardInstalled) return undefined
+    const agent = execution.agent
+    if (agent === undefined || !this.finishedChildren.has(agent.id)) return undefined
+    return execution.name?.startsWith('mnemon_') === true ? FINISHED_CHILD_REFUSAL : undefined
   }
 
   documentsSnapshot(parent: HostAgent) {
@@ -1003,11 +1051,15 @@ ${naturalRequest(request, target === undefined ? REQUEST_LABELS : TARGETED_WRITE
         if (agent === undefined || !isSubagent(agent)) throw new Error('Mnemon subagent result tools are restricted to delegated children')
         if (run !== undefined && agent.id !== run.id) throw new Error('Mnemon subagent result belongs to a different child')
         if (activeResultExecution !== undefined || pending !== undefined || captured !== undefined) throw new Error('Mnemon subagent result was already recorded')
-        if (execution.concludeTurn === undefined) throw new Error('Mnemon subagent result tool requires terminal tool-call support')
         assertDshOutputValue(outputSchema, value)
         activeResultExecution = execution
         staged.set(execution, { agentId: agent.id, value })
-        execution.concludeTurn()
+        // `concludeTurn()` flips the execution-local terminal marker. 0.3.0's `dsh-subagent`
+        // registers its own structured-output tool the same way — `exec.concludeTurn()` and a
+        // plain `{ recorded: true }` result, with no flag on the result — so this is the
+        // supported shape on both releases. 0.2.x declares no `concludeTurn` at all, hence the
+        // guard: it is the only part of this that differs between the two hosts.
+        if (typeof execution.concludeTurn === 'function') execution.concludeTurn()
         return { recorded: true }
       })
       const completionPersona = `${persona}
