@@ -49,7 +49,16 @@ function verifyDeclarations(filename) {
 // cordis Context augmentation. Client files import it for the shared type
 // vocabulary, and the recursion below still walks into it, so the reachability
 // rules apply to whatever it pulls in.
-const CLIENT_DECLARATION_PACKAGES = new Set(['react', '@deepseek-ai/dsh-client-ui-primitives', 'dsh-tingfeng/contracts'])
+//
+// DSH 0.3.0-rc.1 added a `./client` subpath to the primitives package and moved
+// the browser components there; `0.2.2-rc.2` exported the root only. Both names
+// are allowed so the declarations verify against either Host release.
+const CLIENT_DECLARATION_PACKAGES = new Set([
+  'react',
+  '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
+  'dsh-tingfeng/contracts'
+])
 function verifyClientDeclarations(filename, seen = new Set()) {
   if (seen.has(filename)) return seen
   seen.add(filename)
