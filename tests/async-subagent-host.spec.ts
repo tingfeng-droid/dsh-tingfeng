@@ -5,8 +5,10 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage, type ContentBlock, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
@@ -111,13 +113,15 @@ async function harness(respond: (options: GenerateOptions) => Response | Promise
   })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root, compression: 'none' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SessionReads)
   await ctx.plugin(SystemPrompt)
   await loadTools(ctx)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await loadWorkingDirectory(ctx)
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })

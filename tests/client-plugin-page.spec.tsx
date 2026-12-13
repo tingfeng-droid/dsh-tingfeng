@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PluginPackageRef, PluginsSubject } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import type { StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 const RUNTIME = 'dsh-tingfeng-source-runtime'
 

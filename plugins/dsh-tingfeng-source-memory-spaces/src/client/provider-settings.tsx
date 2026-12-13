@@ -1,6 +1,6 @@
 import { useT, type SourceKey } from './presentation.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { GlobalLocationSetting, memorySettingsStyles, message, Reveal, useRequestVersion } from 'dsh-tingfeng/client'
 // Each function reads memorySettingsStyles where it draws, never at load: dsh-tingfeng 0.5.31 lacks it and never draws
 // these settings, and this bundle's pages must still load beside it.

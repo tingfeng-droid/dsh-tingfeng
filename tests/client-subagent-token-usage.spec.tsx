@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MnemonSessionListState } from "../src/client/dsh-context.ts"
 import {
   createScopedUseSessions,

@@ -3,7 +3,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -57,12 +59,14 @@ async function harness(respond: Respond, configure?: (f: Awaited<ReturnType<type
     await configure?.(f)
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await loadTools(ctx)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await loadWorkingDirectory(ctx)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(spawn, { providerName: 'spawn' })
@@ -215,7 +219,7 @@ it.each(['absent', 'read-only', 'scoped'] as const)('skips review without a writ
     await f.turn('A synthetic checkpoint with no applicable writable target.')
     await expect(f.coordinator.review(f.parent, new AbortController().signal)).resolves.toMatchObject({ delegated: false, action: 'skipped' })
     expect(childRequests).toBe(0)
-    if (state !== 'absent') expect(f.ctx.tools.schemas()).toHaveLength(17)
+    if (state !== 'absent') expect(f.ctx.tools.getAll()).toHaveLength(17)
   } finally { await f.dispose() }
 }, 20_000)
 
@@ -239,7 +243,7 @@ it('keeps a surviving in-flight Source call alive while another family is remove
     const pending = f.turn('Save this synthetic fact.')
     await entered.promise
     await f.releases[2]!()
-    expect(f.ctx.tools.schemas()).toHaveLength(7)
+    expect(f.ctx.tools.getAll()).toHaveLength(7)
     expect(callSignal?.aborted).toBe(false)
     release.resolve()
     await pending
@@ -258,7 +262,7 @@ it('keeps global tool families while a workspace View selects only Runtime', asy
     expect(requests[0]).toHaveLength(17)
     const turn = await f.graph.composableTurns.beginTurn('narrow-view', { storage: 'custom', workspaceId: f.workspace, agentId: f.parent.id, sessionId: f.parent.id })
     expect(turn.view.actionOffers.map(offer => offer.sourceInstanceKey)).toEqual(['source:mnemon-source-runtime'])
-    expect(f.ctx.tools.schemas()).toHaveLength(17)
+    expect(f.ctx.tools.getAll()).toHaveLength(17)
     f.graph.composableTurns.endTurn(turn.turnId)
   } finally { await f.dispose() }
 }, 20_000)

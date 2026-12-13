@@ -1,18 +1,13 @@
-import { createRequire } from 'node:module'
-import { realpathSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { retireSupersededSnapshots, openStep, visibleSnapshots } from '../src/host/memory-snapshot.ts'
 import { MNEMON_PLUGIN_SOURCE } from '../src/host/plugin-message.ts'
-
-const requireDsh = createRequire(realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)))
+import { standaloneSession } from './helpers/installed-dsh.ts'
 
 /** A real DSH Session, so the surface and `replace` semantics under test are the host's own. */
 async function realSession() {
-  const api = await import(requireDsh.resolve('@deepseek-ai/dsh-session'))
-  const sessionId = api.SessionId('mnemon-snapshot-retirement-fixture')
-  return api.Session.create(sessionId, undefined, {
-    version: 4, id: sessionId, createdAt: 0, isSeeded: false, delegationDepth: 0,
-  })
+  // DSH 0.3.0 removed `Session.create`; `standaloneSession` builds the same
+  // in-memory Session through Session data.
+  return standaloneSession('mnemon-snapshot-retirement-fixture')
 }
 
 type AnySession = Awaited<ReturnType<typeof realSession>>

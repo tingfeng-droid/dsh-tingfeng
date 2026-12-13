@@ -3,7 +3,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, ToolCallId, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -61,6 +63,8 @@ async function fixture(mode: Mode, start = true) {
   try {
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin((await import(requireDsh.resolve('@deepseek-ai/dsh-session-query'))).default)
@@ -73,7 +77,7 @@ async function fixture(mode: Mode, start = true) {
     }
     const selectPtc = await loadTools(ctx, mode === 'ptc' && !dsh021 ? 'both' : 'native')
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await loadWorkingDirectory(ctx)
     await ctx.plugin(SubagentRuntime)
     const host = ctx as unknown as HostContextShape
@@ -185,7 +189,9 @@ it('pins a delegated child when prompt middleware omits later assembly listeners
   const f = await fixture('native')
   f.ctx.on('system-prompt/assemble', async assembly => assembly, { prepend: true })
   const parent = await f.create()
-  const child = await f.ctx.agents.create({ sessionId: SessionId('turn-view-child'), parentAgent: parent.agent,
+  const child = await f.ctx.agents.create({ sessionId: SessionId('turn-view-child'),
+    // DSH 0.3.0's CreateAgentOptions has no parentAgent; the persisted
+    // meta.parentSession below is what records the creator lineage.
     meta: { origin: 'subagent', parentSession: parent.agent.id, cwd: f.workspace }, agentOptions: { provider: 'fixture', model: 'fixture' } })
   try {
     await f.turn(child.agent)

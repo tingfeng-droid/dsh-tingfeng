@@ -260,6 +260,7 @@ function fixture(config = resolveConfig({ cliPath: '/fake/mnemon' }), options: {
 
 // The DSH-owned Session codec, resolved exactly as the installed host resolves it.
 const requireDsh = createRequire(realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)))
+const { standaloneSession } = await import('./helpers/installed-dsh.ts')
 
 afterEach(() => vi.useRealTimers())
 
@@ -304,10 +305,9 @@ describe('Mnemon DSH lifecycle integration', () => {
   it('persists guided context through the published V4 codec that rejects plugin wrappers', async () => {
     const sessionApi = await import(requireDsh.resolve('@deepseek-ai/dsh-session'))
     const format = await import(requireDsh.resolve('@deepseek-ai/dsh-session-format-v3-to-v4'))
-    const sessionId = sessionApi.SessionId('mnemon-source-contract-fixture')
-    const session = sessionApi.Session.create(sessionId, undefined, {
-      version: 4, id: sessionId, createdAt: 0, isSeeded: false, delegationDepth: 0,
-    })
+    // DSH 0.3.0 removed `Session.create`; `standaloneSession` builds the same
+    // in-memory Session through Session data.
+    const session = await standaloneSession('mnemon-source-contract-fixture')
     const value = fixture()
     const decision = await value.preStep([userMessage()], 1)
     if (decision.kind !== 'enter') throw new Error('unexpected rejection')

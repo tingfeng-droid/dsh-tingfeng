@@ -155,7 +155,10 @@ describe('dsh-tingfeng plugin composition', () => {
     root.provide('webRuntime', {})
     // Official Web profile scopes Connection to webRuntime; Mnemon must be
     // installable after this fiber has already started, without restarting it.
-    await root.plugin({ inject: ['webRuntime'], apply: ctx => { new HostConnectionService(ctx, [], { isAuthenticated: () => true } as never) } })
+    // DSH 0.3.0's HostConnectionService takes only `(ctx, trustedHosts)`; the
+    // authentication object 0.2.x accepted as a third argument is now read from
+    // the service's own `authentication` property.
+    await root.plugin({ inject: ['webRuntime'], apply: ctx => { new HostConnectionService(ctx, []) } })
     const host = await root.plugin({ inject, apply: ctx => apply(ctx, { dataDir: dataDir() }) })
     const connectionFiber = [...root.registry.values()].flatMap(runtime => [...runtime.fibers])
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))

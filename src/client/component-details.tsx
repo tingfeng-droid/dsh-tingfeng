@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from 'react'
-import { Button, IconChevronLeftOutlineRegular, Modal, StateDot, Tag, TextShimmer, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronLeftOutlineRegular, Modal, StateDot, Tag, TextShimmer, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MemoryJsonValue } from '../core/contracts/index.ts'
 import type { MemoryPluginEntryView, MemoryViewDashboard } from '../host/view-protocol.ts'
 import { isExperimental, isShipped, nameList } from './component-copy.ts'

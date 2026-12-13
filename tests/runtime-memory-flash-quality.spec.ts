@@ -7,8 +7,10 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
@@ -135,13 +137,15 @@ async function runScenario(multipleSpaces: boolean) {
     const directory = await spaces.read<MemorySpaceCatalog>('body-directory')
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SessionStore)
+    // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SessionReads)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(AgentRegistry)
-    await ctx.plugin(AgentLoop, { agents: [] })
+    await ctx.plugin(AgentLoop)
     await ctx.plugin(SubagentRuntime)
     await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
     await ctx.plugin(wire.fork, { providerName: 'fork' })
@@ -283,7 +287,7 @@ async function runScenario(multipleSpaces: boolean) {
         } finally { await handle.dispose() }
       }))
     }
-    report.taskAgentsRemaining = ctx.agents.roots().length
+    report.taskAgentsRemaining = ctx.agents.list().length
     expect(report.taskAgentsRemaining).toBe(0)
     expect(await wire.drain()).toEqual([])
     expect(report.modelsReturned).toEqual([MODEL])

@@ -145,7 +145,7 @@ export interface HostSessionEvent {
 
 /** Minimum DSH Session surface: immutable header, range snapshots and indexed reads. */
 export interface HostSession {
-  header?: { origin?: 'subagent'; parentSession?: string; delegationDepth?: number; cwd?: string; agentPreset?: string }
+  header?: { origin?: 'subagent' | 'side' | 'rewind'; parentSession?: string; delegationDepth?: number; cwd?: string; agentPreset?: string }
   snapshotEvents(fromSeq?: number, toSeqExclusive?: number): readonly HostSessionEvent[]
   eventAt(seq: number): HostSessionEvent | undefined
   /**
@@ -188,8 +188,17 @@ export interface HostAgentContext {
   tools?: {
     /** Public execution pipeline, including presentation, policy and guards. */
     execute?(input: HostToolExecutionInput): Promise<{ isError: boolean }>
-    /** Public executor registration identifies Hosts whose execute() takes model-call batches. */
+    /**
+     * Public executor registration on DSH 0.2.2, where a plugin owned argument
+     * parsing and dispatch. It marks `execute()` as taking model-call batches.
+     */
     setExecutor?(executor: unknown): unknown
+    /**
+     * Its DSH 0.3.0 successor: the tool executor packages became root tool
+     * registries that `ctx.tools` routes to (`setExecutor` is gone). It marks
+     * the same batch shape of `execute()`.
+     */
+    setRoot?(registry: unknown): unknown
     guard?(guard: (execution: ToolExecution) => string | undefined): unknown
     /** Public presentation-agnostic lookup in the exact Agent scope. */
     get?(name: string, scope?: HostAgent): unknown
@@ -230,16 +239,43 @@ export interface HostAgentHandle {
 
 export interface CreateHostAgentOptions {
   sessionId: string
-  meta?: { cwd?: string; agentPreset?: string; origin?: 'subagent' }
+  /**
+   * Durable Session metadata. `origin` is DSH's coarse classification; 0.3.0
+   * adds `side` and `rewind` beside `subagent`, and a top-level task Agent uses
+   * `side` there so the subagent manager does not treat it as a delegation.
+   */
+  meta?: { cwd?: string; agentPreset?: string; origin?: 'subagent' | 'side' | 'rewind' }
   agentOptions?: { provider?: string; model?: string; maxTokens?: number; reasoningEffort?: string }
   signal?: AbortSignal
   /** DSH calls it with the unpublished Agent's context and the Agent itself. */
   setup?: (agentCtx: HostAgentContext, agent?: HostAgent) => unknown | Promise<unknown>
 }
 
+/**
+ * Whether `agent` is a child of `parent`, under either DSH release.
+ *
+ * DSH 0.2.x exposed `agents.isOwnedBy(id, parent)`, the runtime creator check.
+ * DSH 0.3.0 removed it from `AgentRegistry`, so this falls back to the child
+ * Session's persisted lineage: a subagent session records its direct creator as
+ * `header.parentSession`, which 0.3.0's subagent manager sets through
+ * `childSessionMeta()`. The fallback is what 0.3.0 can prove; it cannot tell two
+ * providers apart that reuse one id, which is why `isOwnedBy` is preferred when
+ * the release has it.
+ */
+export function isChildOf(agents: { isOwnedBy?(id: string, parent: HostAgent): boolean; get?(id: string): HostAgent | undefined } | undefined, id: string, parent: HostAgent): boolean {
+  if (typeof agents?.isOwnedBy === 'function') return agents.isOwnedBy(id, parent)
+  const child = agents?.get?.(id)
+  const recorded = child?.session?.header?.parentSession
+  return recorded !== undefined && recorded === parent.id
+}
+
 export interface HostAgentsService {
   get(id: string): HostAgent | undefined
-  /** Public DSH runtime ownership, independent of persisted session lineage. */
+  /**
+   * Public DSH runtime ownership, independent of persisted session lineage.
+   * DSH 0.2.2 exposed it; 0.3.0 removed it from `AgentRegistry`, so callers
+   * treat it as optional and fall back to the persisted parent lineage.
+   */
   isOwnedBy?(id: string, parent: HostAgent): boolean
   /** DSH 0.2.2-rc.2 replaced `roots()` with `list()`; either may be present. */
   roots?(): HostAgent[]
@@ -306,12 +342,34 @@ export interface HostSubagentRun {
   dispose(): Promise<void>
 }
 
+/**
+ * What one delegated child's start request can carry about its own tools and
+ * persona, per DSH release:
+ * - `request`: DSH 0.2.0 leaves `toolFilter` and `persona` on the start request
+ *   and applies them in the child's own scope;
+ * - `publication`: DSH 0.2.1 takes neither, so this plugin applies them in the
+ *   child's scope as DSH publishes it (see subagent-start.ts);
+ * - `absent`: DSH 0.2.2 removed `prepareContinuable`, which is how
+ *   `publication` was detected, and DSH 0.3.0 dropped the `toolFilter`/`persona`
+ *   capability bits entirely — providers now declare `continuable: true` and
+ *   the subagent manager composes the child itself, so neither path exists.
+ *
+ * `continuable` is 0.3.0's replacement marker for `prepareContinuable`; a
+ * provider that sets it is exactly one whose children DSH creates in this
+ * process, which is the condition `publication` was written for.
+ */
 export interface HostSubagentProvider {
   inheritsParentContext?: boolean
-  /** DSH 0.2.0's providers take `toolFilter` and `persona`; DSH 0.2.1's take neither, nor does its start request. */
+  /**
+   * DSH 0.2.0's providers take `toolFilter` and `persona`; every later release
+   * takes neither, nor does its start request. 0.3.0 no longer declares these
+   * fields at all, so a provider that sets them is the 0.2.0 shape.
+   */
   capabilities: { outputSchema: boolean; depthLimit: boolean; toolFilter?: boolean; persona?: boolean }
-  /** Present on a provider whose children DSH creates in this process, such as spawn and fork. */
+  /** 0.2.1–0.2.2: present on a provider whose children DSH creates in this process, such as spawn and fork. */
   prepareContinuable?: unknown
+  /** 0.3.0: replaces `prepareContinuable`; a local continuable provider declares `true`. */
+  continuable?: true
 }
 
 export interface HostSubagentStartRequest {

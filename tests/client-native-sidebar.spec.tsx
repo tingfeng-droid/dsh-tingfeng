@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Context } from '@deepseek-ai/cordis'
 import { createContext, createElement, useContext, useSyncExternalStore, type ComponentType } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'

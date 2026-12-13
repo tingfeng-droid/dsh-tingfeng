@@ -3,7 +3,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -20,6 +22,12 @@ const spawn = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-spawn-i
 const fork = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-fork-in-process'))
 const sessionApi = await import(requireDsh.resolve('@deepseek-ai/dsh-session'))
 const format = await import(requireDsh.resolve('@deepseek-ai/dsh-session-format-v3-to-v4'))
+// DSH 0.3.0 declares the `tools/ptc-dispatch-log` waterfall and the persisted
+// `tool/ptc-dispatch` session event in the PTC root registry package (its
+// 0.2.2 `-executor-ptc` predecessor moved them there). A type-only re-export
+// from the package root does not pull those augmentations in, so the value
+// module is imported from the `/types` entry that carries them.
+await import(requireDsh.resolve('@deepseek-ai/dsh-tool-registry-ptc/types'))
 
 async function fixture(provider: 'spawn' | 'fork' = 'spawn', persistWatermark = false, codeMode = false) {
   const f = await compositionFixture({ idleReviewMs: 5_000, idleReview: { provider, persistWatermark, minIntervalMs: 5_000, maxPerSession: 2 } })
@@ -51,6 +59,8 @@ async function fixture(provider: 'spawn' | 'fork' = 'spawn', persistWatermark = 
   }
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
@@ -62,7 +72,7 @@ async function fixture(provider: 'spawn' | 'fork' = 'spawn', persistWatermark = 
   }
   const selectPtc = await loadTools(ctx)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await loadWorkingDirectory(ctx)
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(spawn, { providerName: 'spawn' })
@@ -114,7 +124,13 @@ it('keeps a completed PTC conversation loadable after automatic review', async (
     await f.turn()
     const closed = f.parent.session.snapshotEvents()
     await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => expect(f.parent.session.snapshotEvents().some(event => event.type === 'tool/ptc-dispatch')).toBe(true), { timeout: 10_000 })
+    // DSH 0.3.0 records the settled PTC sub-dispatch as `tool/ptc-dispatch` in the
+    // PTC registry's own `SessionEventMap` augmentation; the event name is read
+    // through a widening because this spec compiles against the tool-executor
+    // types a 0.2.x host publishes.
+    const dispatchLogged = () => (f.parent.session.snapshotEvents() as readonly { type: string }[])
+      .some(event => event.type === 'tool/ptc-dispatch')
+    await vi.waitFor(() => expect(dispatchLogged()).toBe(true), { timeout: 10_000 })
     await vi.waitFor(() => expect(f.coordinator.snapshot().reviews).toBe(1), { timeout: 10_000 })
     await assertReloadable(f)
     expect(f.parent.session.snapshotEvents().filter(event => event.type.startsWith('tool/'))).toEqual(closed.filter(event => event.type.startsWith('tool/')))
@@ -137,7 +153,15 @@ it('drains a timed-out PTC audit event before allowing turn/end', async () => {
   try {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     await f.turn()
-    f.parent.ctx.on('tools/ptc-dispatch-log', async (_dispatch, next) => {
+    // DSH 0.3.0 declares `tools/ptc-dispatch-log` in the PTC root registry's
+    // `runtime-types` module, whose augmentation this spec loads for the type
+    // only when the PTC registry is composed. The listener is typed through a
+    // local widening so the spec still compiles on a host that declares it in
+    // its tool executor instead.
+    const events = f.parent.ctx as unknown as {
+      on(name: string, listener: (dispatch: unknown, next: () => Promise<unknown>) => Promise<unknown>): () => void
+    }
+    events.on('tools/ptc-dispatch-log', async (_dispatch, next) => {
       await new Promise<void>(resolve => { release = resolve })
       return next()
     })
@@ -195,7 +219,7 @@ it.each([false, true])('requires its exact handler and both authoritative tool o
     await f.duringTurn(async () => {
       const agent = f.parent as unknown as HostAgent
       const signal = new AbortController().signal
-      const schemas = JSON.stringify(f.parent.ctx.tools.schemas(f.parent))
+      const schemas = JSON.stringify(f.parent.ctx.tools.getAll(f.parent))
       const surface = [...f.parent.session.surface.nodes]
       const shortcut = f.parent.ctx.on('tools/execute', async () => ({ isError: false, value: { recorded: true }, content: [] }))
       expect(await f.coordinator.checkReviewAccess(agent, signal)).toBe(false)
@@ -221,7 +245,7 @@ it.each([false, true])('requires its exact handler and both authoritative tool o
       expect(f.children).toEqual([])
       expect(f.modelCalls).toEqual(['parent-denied'])
       expect(f.parent.session.surface.nodes).toEqual(surface)
-      expect(JSON.stringify(f.parent.ctx.tools.schemas(f.parent))).toBe(schemas)
+      expect(JSON.stringify(f.parent.ctx.tools.getAll(f.parent))).toBe(schemas)
     })
   } finally { await f.close() }
 })

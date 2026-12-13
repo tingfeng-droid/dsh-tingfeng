@@ -5,7 +5,7 @@ import { VersionDialog } from './VersionDialog.tsx'
 import { clearStarterUpdate, pendingStarterUpdate } from './starter-update.ts'
 import type { MnemonKey, MnemonTranslate } from './locales.ts'
 import { NATIVE_PROVIDER_ID, ProviderIcon } from './memory-spaces-client.ts'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './MnemonView.module.css'
 import { useT, humanBytes, PageHeader } from './page-kit.tsx'
 

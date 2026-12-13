@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-strategy-general",
-  "version": "0.12.16",
+  "version": "0.12.17",
   "description": "Role-agnostic main Strategy for Mnemon: every available Source, one shared budget, and the model decides how to use each one.",
   "license": "MIT",
   "type": "module",
@@ -33,7 +33,7 @@
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/cordis": "^4.2.0",
     "dsh-tingfeng": "^0.12.2"
   },
   "devDependencies": {

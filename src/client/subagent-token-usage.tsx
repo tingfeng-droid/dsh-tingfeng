@@ -1,7 +1,7 @@
 /** Mnemon token-usage projection for DSH's fork-backed subagent token metric. */
 import { createElement, type ComponentType, type ReactElement } from 'react'
 import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
-import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StoredEntry } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MnemonClientContext, MnemonSessionListState, MnemonSessionSummary } from "./dsh-context.ts"
 import { isRecord } from './is-record.ts'
 

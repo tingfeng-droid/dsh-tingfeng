@@ -1,5 +1,5 @@
 import { useId, useState, type InputHTMLAttributes, type JSX } from 'react'
-import { Button, IconChevronDownOutlineRegular, IconSearchOutlineRegular, Input, Menu, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconSearchOutlineRegular, Input, Menu, Tag, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useT } from './page-kit.tsx'
 import type { MnemonKey, MnemonTranslate } from './locales.ts'
 import css from './PageControls.module.css'

@@ -30,14 +30,31 @@ export const dsh021 = isDsh021(dshVersion)
 
 /**
  * Compose the published tool stack, including the separate executor plugins introduced in
- * DSH 0.2.2-alpha.2. Return the scoped PTC selection used by native/PTC real-host fixtures.
- * This changes test composition only: shipped DSH profiles own their executor selection.
+ * DSH 0.2.2-alpha.2, and their 0.3.0 successors: the executor plugins became root tool
+ * registries (`dsh-tool-registry-native` / `-ptc`) that `ctx.tools` routes to, and
+ * `setExecutor()` became `setRoot()`. Return the scoped PTC selection used by
+ * native/PTC real-host fixtures. This changes test composition only: shipped DSH
+ * profiles own their executor selection.
  */
 export async function loadTools(ctx: Context, mode: 'native' | 'both' = 'native', host: NodeJS.Require = requireDsh): Promise<(scope: Context) => Promise<void>> {
   const { default: ToolRuntime } = await import(host.resolve('@deepseek-ai/dsh-tools'))
-  if (typeof ToolRuntime.prototype.setExecutor !== 'function') {
+  // `presentAs` exists only on the 0.2.1-and-earlier single-call host, so it is
+  // read through a widening cast: the pinned 0.3.0 types never declare it.
+  const legacy = ToolRuntime.prototype as unknown as { setExecutor?: unknown; setRoot?: unknown }
+  if (typeof legacy.setRoot === 'function') {
+    // DSH 0.3.0: registries are plugins that call `ctx.tools.setRoot()` themselves.
+    // Both are named-export plugins (`apply`, `inject`, `name`) with no default.
+    const [native, ptc] = await Promise.all([
+      import(host.resolve('@deepseek-ai/dsh-tool-registry-native')),
+      import(host.resolve('@deepseek-ai/dsh-tool-registry-ptc')),
+    ])
+    await ctx.plugin(ToolRuntime)
+    await ctx.plugin(native as never, {} as never)
+    return async scope => { await scope.plugin(ptc as never, {} as never) }
+  }
+  if (typeof legacy.setExecutor !== 'function') {
     await ctx.plugin(ToolRuntime, { mode })
-    return async scope => { scope.tools.presentAs('ptc') }
+    return async scope => { (scope.tools as unknown as { presentAs(mode: string): void }).presentAs('ptc') }
   }
   const [native, ptc] = await Promise.all([
     import(host.resolve('@deepseek-ai/dsh-tool-executor-native')),
@@ -48,19 +65,26 @@ export async function loadTools(ctx: Context, mode: 'native' | 'both' = 'native'
   return async scope => { await scope.plugin(ptc) }
 }
 
-/** Execute a single fixture probe through the Host's real guarded execution pipeline. */
+/**
+ * Execute a single fixture probe through the Host's real guarded execution pipeline.
+ * DSH 0.2.2 and 0.3.0 take model-call batches (`setExecutor` then `setRoot` marks that
+ * shape); DSH 0.2.1 and earlier take one parsed call.
+ */
 export async function executeTool(ctx: Context, input: ToolExecutionInput): Promise<ToolExecutionResult> {
-  const tools = ctx.tools as typeof ctx.tools & { setExecutor?: unknown }
-  if (typeof tools.setExecutor !== 'function') return tools.execute(input)
-  // The executor-based Host accepts model-call batches, including for calls outside a turn.
-  const batchTools = tools as unknown as {
-    execute(input: unknown): Promise<{ results: { callId: string; result: ToolExecutionResult }[] }>
+  const tools = ctx.tools as unknown as {
+    setExecutor?: unknown
+    setRoot?: unknown
+    execute(call: unknown): Promise<unknown>
   }
-  const batch = await batchTools.execute({
+  if (typeof tools.setExecutor !== 'function' && typeof tools.setRoot !== 'function') {
+    return tools.execute(input) as Promise<ToolExecutionResult>
+  }
+  // The executor-based Host accepts model-call batches, including for calls outside a turn.
+  const batch = await tools.execute({
     calls: [{ type: 'tool-call', id: input.callId, name: input.name, arguments: JSON.stringify(input.arguments) }],
     agent: input.agent,
     signal: input.signal,
-  })
+  }) as { results: { callId: string; result: ToolExecutionResult }[] }
   const result = batch.results.find(result => result.callId === input.callId)
   if (!result) throw new Error(`DSH omitted the result of fixture call ${input.callId}`)
   return result.result
@@ -80,4 +104,41 @@ export async function loadWorkingDirectory(ctx: { get(name: string): unknown; pl
   }
   const workingDirectory = await import(host.resolve('@deepseek-ai/dsh-working-directory')) as { default: unknown }
   await ctx.plugin(workingDirectory.default as never)
+}
+
+/**
+ * One standalone Session over an in-memory log, for specs that need the host's
+ * real surface and append semantics without a composition.
+ *
+ * DSH 0.3.0 removed `Session.create(id, seed, header)`: a Session is now built
+ * from Session data, so this assembles `ArraySessionData` over a fresh header
+ * and calls `Session.fromData(data, { mode: 'create' })`. Array data keeps the
+ * whole log in memory and needs no `sessionData` service beyond the state reads
+ * these specs never make.
+ */
+/** One standalone Session over an in-memory log, as these specs use it. */
+export type StandaloneSession = Awaited<ReturnType<typeof standaloneSession>>
+
+/**
+ * One standalone Session over an in-memory log, for specs that need the host's
+ * real surface and append semantics without a composition.
+ *
+ * DSH 0.3.0 removed `Session.create(id, seed, header)`: a Session is now built
+ * from Session data, so this assembles `ArraySessionData` over a fresh header
+ * and calls `Session.fromData(data, { mode: 'create' })`. Array data keeps the
+ * whole log in memory and needs no `sessionData` service beyond the state reads
+ * these specs never make.
+ */
+export async function standaloneSession(id: string, host: NodeJS.Require = requireDsh) {
+  const { SessionId, buildSessionHeader, checkSessionLog } = await import(host.resolve('@deepseek-ai/dsh-session'))
+  const { Session } = await import(host.resolve('@deepseek-ai/dsh-session-store'))
+  const { ArraySessionData } = await import(host.resolve('@deepseek-ai/dsh-session-data'))
+  const sessionId = SessionId(id)
+  const header = buildSessionHeader(sessionId, { createdAt: 0 })
+  const log = checkSessionLog(sessionId, header, undefined, undefined, 'detached')
+  // The data binds the `sessionData` service that creates it; these specs never
+  // read registered state, so an empty State Map stands in for a real provider.
+  const service = { getState: () => undefined, getStates: () => ({ asOfSeq: -1, states: {}, meta: {} }) }
+  const data = new ArraySessionData(log, service as never)
+  return Session.fromData(data, { mode: 'create' })
 }

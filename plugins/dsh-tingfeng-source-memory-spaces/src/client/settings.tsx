@@ -1,6 +1,6 @@
 import { languageChain, settingsTranslate, SourceTranslation, useT, type DshLocale } from './presentation.ts'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react'
-import { Button, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   Callout, installMemoryComponentUI, MemorySourcePageFrame, memorySettingsStyles, message, PanelActions, SelectField, ToggleRow, useLive, useStaged, WriteFailure,
   type MemoryComponentHost, type MemoryComponentSettingsProps, type MemoryComponentUIContext,

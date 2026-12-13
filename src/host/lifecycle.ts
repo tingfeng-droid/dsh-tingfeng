@@ -1371,6 +1371,13 @@ export class MnemonLifecycle {
    * could stay listed as an untitled Ungrouped conversation (#435). No `parentSession`
    * or `delegationDepth`: the task belongs to no conversation, and its children stay
    * one level deep.
+   *
+   * DSH 0.3.0 changed what `origin: 'subagent'` costs: its subagent manager treats a
+   * `subagent`-origin Session as a delegated child and refuses to start a child from
+   * one that has no activation record (`agent has no active runtime owner`). A task
+   * Agent is a top-level Agent created through `ctx.agents.create`, so it declares
+   * `origin: 'side'` there instead — still not a conversation, still hidden from the
+   * session list, but not a delegation the manager must own.
    */
   private async taskAgentCreation(
     fallbackSessionId: string,
@@ -1394,7 +1401,7 @@ export class MnemonLifecycle {
     const presets = presetService(this.ctx.get('agentPresets'))
     const presetId = presets === undefined ? undefined : (await presets.resolve()).id
     const workingDirectory = workFrom === undefined ? undefined : this.ctx.get('workingDirectory') as WorkingDirectoryService | undefined
-    const meta = { cwd, origin: 'subagent' as const, ...(presetId === undefined ? {} : { agentPreset: presetId }) }
+    const meta = { cwd, origin: this.taskAgentOrigin(), ...(presetId === undefined ? {} : { agentPreset: presetId }) }
     if (presets === undefined && typeof workingDirectory?.set !== 'function') return { meta, agentOptions }
     return {
       meta,
@@ -1404,6 +1411,24 @@ export class MnemonLifecycle {
         if (workFrom !== undefined && agent !== undefined && typeof workingDirectory?.set === 'function') await workingDirectory.set(agent, workFrom, signal)
       },
     }
+  }
+
+  /**
+   * The origin a clean task Agent records.
+   *
+   * DSH 0.2.x hides a Session from the conversation list when its header says
+   * `subagent`, so that is what a task Agent used. DSH 0.3.0's subagent manager
+   * also treats a `subagent`-origin Session as a delegated child and refuses to
+   * start a child from one with no activation record, which is every task Agent;
+   * `side` keeps it out of the conversation list without claiming a delegation.
+   *
+   * The release is read from the subagent service: 0.3.0 declares every provider
+   * `continuable` and drops `prepareContinuable`, the marker 0.2.1 and 0.2.2 set.
+   */
+  private taskAgentOrigin(): 'subagent' | 'side' {
+    const subagents = this.ctx.get('subagents') as { getProvider?(name: string): { prepareContinuable?: unknown; continuable?: unknown } | undefined } | undefined
+    const provider = subagents?.getProvider?.('spawn') ?? subagents?.getProvider?.('fork')
+    return provider?.continuable === true && provider.prepareContinuable === undefined ? 'side' : 'subagent'
   }
 
   /**

@@ -12,7 +12,7 @@ vi.mock('dsh-tingfeng/client', async () => {
     react: await vi.importActual('react'),
     'react/jsx-runtime': await vi.importActual('react/jsx-runtime'),
     'react-dom': await vi.importActual('react-dom'),
-    '@deepseek-ai/dsh-client-ui-primitives': await vi.importActual('@deepseek-ai/dsh-client-ui-primitives'),
+    '@deepseek-ai/dsh-client-ui-primitives/client': await vi.importActual('@deepseek-ai/dsh-client-ui-primitives/client'),
   })
 })
 afterEach(cleanup)

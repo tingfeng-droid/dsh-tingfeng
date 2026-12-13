@@ -1,4 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -24,8 +27,17 @@ function source(typeId: string) {
 
 async function fixture(types = ['runtime', 'documents', 'memory-spaces'], initialReady?: Promise<unknown>) {
   const ctx = new Context()
+  // DSH 0.3.0: `systemPrompt` injects `sessionProjections`, which injects
+  // `sessionData`; all three must mount before the tool runtime activates.
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  // 0.3.0 also needs an explicit root registry: `ctx.tools.execute()` and
+  // `getAll()` route to a native or PTC root, and none is implicit.
+  const nativeRegistry = await import('@deepseek-ai/dsh-tool-registry-native')
+  await ctx.plugin(nativeRegistry as never, {} as never)
   const runtime = new MemoryRuntime()
   const mount = (type: string, id = type) => runtime.service.installContributions({ sources: [source(type)] }, { instanceId: id })
   const releases = Object.fromEntries(types.map(type => [type, mount(type)]))
@@ -34,7 +46,7 @@ async function fixture(types = ['runtime', 'documents', 'memory-spaces'], initia
   // The fourth argument supplies global definitions, independent of any selected View.
   const stop = registerTools(host, {} as never, coordinator, runtime, initialReady)
   cleanups.push(async () => { if (typeof stop === 'function') stop(); coordinator.dispose(); await runtime.dispose(); await ctx.fiber.dispose() })
-  return { ctx, runtime, mount, releases, stop, names: () => ctx.tools.schemas().map(tool => tool.name) }
+  return { ctx, runtime, mount, releases, stop, names: () => ctx.tools.getAll().map(tool => tool.name) }
 }
 
 describe('global Source tool lifecycle (issue 522)', () => {
@@ -118,9 +130,9 @@ describe('global Source tool lifecycle (issue 522)', () => {
       await ctx.plugin(ToolRuntime)
       cleanups.push(() => ctx.fiber.dispose())
       stop = registerTools(ctx as unknown as HostContextShape, {} as never, {} as never, f.runtime)
-      expect(ctx.tools.schemas()).toHaveLength(16)
+      expect(ctx.tools.getAll()).toHaveLength(16)
       f.releases['memory-spaces'] = f.mount('memory-spaces')
-      expect(ctx.tools.schemas()).toHaveLength(16)
+      expect(ctx.tools.getAll()).toHaveLength(16)
     })
     stop?.()
   })

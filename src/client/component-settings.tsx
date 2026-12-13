@@ -1,5 +1,5 @@
 import { type ComponentProps, type JSX } from 'react'
-import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { RUNTIME_MEMORY_LIMIT_MAX_BYTES, RUNTIME_MEMORY_LIMITS } from 'dsh-tingfeng-source-runtime/contracts'
 import {
   DEFAULT_IDLE_REVIEW,

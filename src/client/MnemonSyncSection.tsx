@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
-import { Button, PathLabel, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, PathLabel, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   MNEMON_SYNC_TOKEN_ENV,
   type ClientConnectionHandle,

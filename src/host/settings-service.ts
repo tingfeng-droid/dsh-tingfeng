@@ -48,6 +48,22 @@ const pendingNativeImports = new WeakSet<object>()
 const clone = <T>(value: T): T => structuredClone(value)
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 
+/**
+ * The root context, which owns the host's plugin registry.
+ *
+ * Cordis 4.1 (DSH 0.2.x) exposed it as the plain `ctx.root` property. Cordis
+ * 4.2 (DSH 0.3.0) removed that property and resolves unknown names through the
+ * service proxy instead, which throws `cannot get property "root" without
+ * inject` for a name no fiber provides — so reading `ctx.root` there is a hard
+ * failure, not `undefined`. The registry symbol is the supported handle in both
+ * releases; a context that has neither (a bare test fixture) is its own root.
+ */
+function rootContextOf(ctx: HostContextShape): object {
+  const symbolic = (ctx as unknown as Record<symbol, object | undefined>)[Symbol.for('cordis.root')]
+  if (symbolic !== undefined) return symbolic
+  return (ctx as unknown as { root?: object }).root ?? ctx
+}
+
 // Preserve DSH expressions as data; never evaluate or flatten them into strings.
 function profileYaml(source: string): unknown {
   const document = parseDocument(source, { customTags: [{
@@ -74,7 +90,7 @@ export class ProfileMnemonSettings implements HostSettingsService {
     this.owner = (ctx as unknown as { fiber?: ProfileFiber }).fiber
     this.editor = ctx.get('configEditor') as ProfileEditor | undefined
     const profile = ctx.get('profileContext') as { home?: string } | undefined
-    const root = (ctx as unknown as { root?: object }).root ?? ctx
+    const root = rootContextOf(ctx)
     if (profile?.home !== undefined && existsSync(join(profile.home, 'settings.yaml'))) pendingNativeImports.add(root)
     this.nativeImportPending = pendingNativeImports.has(root)
     const owner = this.owner

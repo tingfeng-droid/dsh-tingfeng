@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HostAgent, HostPreStepDecision, HostSubagentRun, HostUserMessage } from './dsh.ts'
+import { isChildOf } from './dsh.ts'
 import { createPluginMessage } from './plugin-message.ts'
 
 /** The user turn that ends a refused delegated child's tool continuations. */
@@ -78,7 +79,7 @@ function noteMalformedResult(failureMessage: string, retriedBefore: boolean): vo
 }
 
 export interface ContinuationHost {
-  agents?: { isOwnedBy?(id: string, parent: HostAgent): boolean }
+  agents?: { isOwnedBy?(id: string, parent: HostAgent): boolean; get?(id: string): HostAgent | undefined }
   on(name: string, listener: (...args: never[]) => unknown): unknown
 }
 
@@ -166,7 +167,9 @@ export async function startWithContinuationTurns(host: ContinuationHost, parent:
   const stops: Array<() => unknown> = []
   const listener = host.on('agent/created', (({ agent }: { agent: HostAgent }) => {
     if (startingChild.getStore() !== pending) return
-    if (typeof host.agents?.isOwnedBy === 'function' && !host.agents.isOwnedBy(agent.id, parent)) return
+    // DSH 0.3.0 removed `isOwnedBy`; `isChildOf` reads the persisted
+    // `parentSession` lineage there instead.
+    if (!isChildOf(host.agents, agent.id, parent)) return
     for (const stop of continueAfterRefusal(agent)) if (typeof stop === 'function') stops.push(stop)
   }) as never)
   const release = async () => { for (const stop of stops.splice(0)) await stop() }

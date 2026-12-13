@@ -3,15 +3,32 @@ import type { HostAgentContext, HostToolExecutionInput } from './dsh.ts'
 type HostTools = NonNullable<HostAgentContext['tools']>
 type Outcome = { isError: boolean }
 
-/** DSH 0.2.2 exposes executor registration and batch dispatch together. */
+/**
+ * Which shape `ctx.tools.execute()` takes, per DSH release:
+ * - DSH 0.2.2 takes model-call batches (`ToolBatchInput`) and pairs that with a
+ *   pluggable executor, registered through `setExecutor`;
+ * - DSH 0.3.0 keeps batch dispatch but replaced `setExecutor` with `setRoot`,
+ *   so the batch shape is identified by `setRoot` instead;
+ * - DSH 0.2.1 and earlier take one parsed call (`ToolExecutionInput`) and have
+ *   neither method.
+ *
+ * Both batch markers are checked because either release may be the runtime;
+ * `guard` cannot be the marker, since 0.2.1 already had it.
+ */
+function usesBatchDispatch(tools: HostTools): boolean {
+  const host = tools as unknown as { setExecutor?: unknown; setRoot?: unknown }
+  return typeof host.setExecutor === 'function' || typeof host.setRoot === 'function'
+}
+
+/** DSH 0.2.2 and 0.3.0 dispatch `execute()` from model-call batches. */
 export function usesToolBatchExecution(tools: HostTools): boolean {
-  return typeof tools.setExecutor === 'function'
+  return usesBatchDispatch(tools)
 }
 
 /** Preserve the Host's scoped executor, guards, policy and final result for one call. */
 export async function executeHostTool(tools: HostTools, input: HostToolExecutionInput): Promise<Outcome> {
   if (tools.execute === undefined) throw new Error('The DSH tool execution service is unavailable')
-  if (!usesToolBatchExecution(tools)) return tools.execute(input)
+  if (!usesBatchDispatch(tools)) return tools.execute(input)
   const batchTools = tools as unknown as {
     execute(input: {
       calls: { type: 'tool-call'; id: string; name: string; arguments: string }[]

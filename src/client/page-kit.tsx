@@ -1,6 +1,6 @@
 import type { JSX } from 'react'
 import { createContext, useContext } from 'react'
-import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { translateZh, type MnemonTranslate } from './locales.ts'
 import { MnemonDialog, type MnemonDialogProps } from './MnemonDialog.tsx'
 import { appearanceClass } from './view-styles.ts'

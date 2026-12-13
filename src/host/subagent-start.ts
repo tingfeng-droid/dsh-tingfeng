@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { isChildOf } from './dsh.ts'
 import type { HostAgent, HostSubagentProvider, HostSubagentRun, HostSubagentStartRequest, HostSubagentsService } from './dsh.ts'
 
 /** The Agent registry lookups that find an activation's local child. */
@@ -31,12 +32,19 @@ const composingChild = new AsyncLocalStorage<symbol>()
  *   Only for a provider whose children DSH creates in this process: one that
  *   prepares local activations, as DSH's spawn and fork do;
  * - undefined: neither, so the provider is not used.
+ *
+ * DSH 0.3.0 renames the local-activation marker from `prepareContinuable` to
+ * `continuable` and removes the `toolFilter`/`persona` capability bits, so a
+ * provider there answers only `continuable: true`. Both markers mean the same
+ * thing — DSH creates this provider's children in this process — so either one
+ * selects `publication`.
  */
 export function childComposition(subagents: Pick<HostSubagentsService, 'startActivation'>, provider: HostSubagentProvider | undefined): 'request' | 'publication' | undefined {
   const capabilities = provider?.capabilities
   if (capabilities === undefined) return undefined
   if (capabilities.toolFilter === true && capabilities.persona === true) return 'request'
-  const local = typeof subagents.startActivation === 'function' && typeof provider?.prepareContinuable === 'function'
+  const local = typeof subagents.startActivation === 'function'
+    && (typeof provider?.prepareContinuable === 'function' || provider?.continuable === true)
   return local && !Object.hasOwn(capabilities, 'toolFilter') && !Object.hasOwn(capabilities, 'persona') ? 'publication' : undefined
 }
 
@@ -100,7 +108,9 @@ async function startOnHost(
       if (signal.aborted) stop()
       // The child is resident until the activation settles, which takes at least one model turn.
       const child = agents?.get?.(activation.childId)
-      const localAgent = child !== undefined && (typeof agents?.isOwnedBy !== 'function' || agents.isOwnedBy(child.id, request.parent)) ? child : undefined
+      // DSH 0.2.x proved this with `isOwnedBy`; 0.3.0 removed it, so
+      // `isChildOf` falls back to the child's persisted `parentSession`.
+      const localAgent = child !== undefined && isChildOf(agents, child.id, request.parent) ? child : undefined
       return {
         id: activation.childId,
         ...(localAgent === undefined ? {} : { localAgent }),
@@ -155,7 +165,7 @@ async function startComposed(
   let failure: unknown
   const listener = publications.on('agent/created', (({ agent }: { agent: HostAgent }) => {
     if (composingChild.getStore() !== pending) return
-    if (typeof agents?.isOwnedBy === 'function' && !agents.isOwnedBy(agent.id, parent)) return
+    if (!isChildOf(agents, agent.id, parent)) return
     try {
       compose(agent, composition)
       composed.add(agent.id)

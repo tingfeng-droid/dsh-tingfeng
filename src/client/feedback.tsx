@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react'
-import { Button, IconWarningOutlineRegular, StateDot, TextShimmer, Toast, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconWarningOutlineRegular, StateDot, TextShimmer, Toast, type StateDotState } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './MnemonFeedback.module.css'
 
 /** One transient announcement, shown as DSH's own toast. */

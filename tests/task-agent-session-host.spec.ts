@@ -3,7 +3,9 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -117,13 +119,15 @@ async function host(reply?: (project: string) => Record<string, unknown>) {
   })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(sessionQuery.default)
   await ctx.plugin(SystemPrompt)
   await loadTools(ctx)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await loadWorkingDirectory(ctx)
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(spawn, { providerName: 'spawn' })
@@ -156,8 +160,9 @@ it("keeps a Save to memory task Agent out of DSH's ACP session list and any line
   expect(await h.listed()).toEqual(['plain'])
   const sessions = await h.sessions()
   // With no conversation, the receipt names the task Agent: a session of its own, outside any lineage.
+  // DSH 0.3.0 records `side` for it: `subagent` there means a delegation the subagent manager must own.
   const task = sessions.get(result.sessionId)
-  expect(task).toMatchObject({ origin: 'subagent', cwd: h.f.workspace })
+  expect(task).toMatchObject({ origin: 'side', cwd: h.f.workspace })
   expect(task?.parentSession).toBeUndefined()
   expect(task?.delegationDepth ?? 0).toBe(0)
   // Its writer is its child, one level deep, as before.

@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { SlotScopeAdapter } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SlotScopeAdapter } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 export type MnemonSessionBinding = SlotScopeAdapter['current']
 

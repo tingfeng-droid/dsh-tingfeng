@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PluginDetailProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { MnemonActionSeat } from './action-seat.ts'
 import { STARTER_GROUP_ROW_ID, type MnemonComponentListSeat } from './component-list-seat.ts'

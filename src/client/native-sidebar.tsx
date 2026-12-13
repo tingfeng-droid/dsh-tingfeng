@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { MnemonClientContext } from './dsh-context.ts'
 import type { MnemonTranslate } from './locales.ts'

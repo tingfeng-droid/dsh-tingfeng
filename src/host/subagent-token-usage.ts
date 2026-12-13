@@ -148,6 +148,11 @@ export const MNEMON_SUBAGENT_TOKEN_USAGE_KEY = 'mnemonSubagentTokenUsage'
  * Fold provider usage after the latest subagent descriptor. A fork may carry
  * an ancestor descriptor as part of its seed, so every descriptor resets the
  * fold and the child's own descriptor becomes the final authoritative origin.
+ *
+ * DSH 0.3.0 keeps `stateVersion` and changes only `init`, which now receives the
+ * Session's immutable `header` and its fork-inherited prefix length so a unit
+ * can seed itself from metadata. This fold ignores both: `last` stays `null`
+ * until the first sample.
  */
 export const mnemonSubagentTokenUsageProjectionDefinition = {
   key: MNEMON_SUBAGENT_TOKEN_USAGE_KEY,

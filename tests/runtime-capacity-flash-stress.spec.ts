@@ -5,8 +5,10 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import LlmRuntime, { LlmAdapter, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
@@ -204,13 +206,15 @@ async function harness(scenario: string, multipleDestinations: boolean) {
   expect(directory.items.filter(body => body.active && body.provider.capabilities.remember)).toHaveLength(multipleDestinations ? 4 : 1)
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(SessionStore)
+  // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SessionReads)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop)
   await loadWorkingDirectory(ctx)
   await ctx.plugin(SubagentRuntime)
   await ctx.plugin(SubagentSpawn, { providerName: 'spawn' })
@@ -316,7 +320,7 @@ async function harness(scenario: string, multipleDestinations: boolean) {
   }
   const finish = async () => {
     await Promise.all(audits)
-    report.taskAgentsRemaining = ctx.agents.roots().filter(agent => !parents.includes(agent)).length
+    report.taskAgentsRemaining = ctx.agents.list().filter(agent => !parents.includes(agent)).length
     expect(wireErrors).toEqual([])
     expect(report.modelsReturned).toEqual([MODEL])
     expect(report.toolErrors).toEqual([])
@@ -370,7 +374,7 @@ describe.skipIf(!enabled)('real DeepSeek V4 Flash Runtime pressure', () => {
   it('continues archiving through Flash routing with no user sessions open', async () => {
     const f = await harness('no-session-four-spaces', true)
     for (const handle of f.parentHandles) await handle.dispose()
-    expect(f.ctx.agents.roots()).toHaveLength(0)
+    expect(f.ctx.agents.list()).toHaveLength(0)
     const write = createWriteHandler(f.live, f.lifecycle)
     for (let round = 0; round < Math.max(2, Math.floor(rounds / 2)); round++) {
       for (const domain of domains) for (const item of f.batch(domain, round)) {
@@ -380,7 +384,7 @@ describe.skipIf(!enabled)('real DeepSeek V4 Flash Runtime pressure', () => {
         f.recordWrite((result as { ok: true; value: RuntimeMemoryMutationResult }).value, item.content)
       }
       await f.checkpoint(round)
-      expect(f.ctx.agents.roots()).toHaveLength(0)
+      expect(f.ctx.agents.list()).toHaveLength(0)
     }
     await f.finish()
   }, 1200000)

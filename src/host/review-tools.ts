@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { HostAgent, HostSubagentRun, ToolExecution } from './dsh.ts'
+import { isChildOf } from './dsh.ts'
 import type { MemoryToolName } from './protocol.ts'
 
 export interface ReviewToolHost {
@@ -106,7 +107,11 @@ export async function startGuardedChild(
 ): Promise<HostSubagentRun> {
   const { purpose, published } = options
   const agents = host.agents
-  if (typeof agents?.isOwnedBy !== 'function') {
+  // DSH 0.3.0 removed `isOwnedBy`, so ownership is proved from the child's
+  // persisted `parentSession` lineage instead (see `isChildOf`). What a guard
+  // still needs is a way to observe the child Agent at all: `get` on the
+  // registry, or the 0.2.x ownership check that also identifies it.
+  if (typeof agents?.isOwnedBy !== 'function' && typeof agents?.get !== 'function') {
     if (options.optional === true) return start()
     throw new Error(`Mnemon ${purpose} requires DSH Agent ownership and scoped tool guard support`)
   }
@@ -115,7 +120,7 @@ export async function startGuardedChild(
   let attachmentError: unknown
   let run: HostSubagentRun | undefined
   const listener = host.on('agent/created', (({ agent }: { agent: HostAgent }) => {
-    if (startingChild.getStore() !== pending || !agents.isOwnedBy!(agent.id, parent)) return
+    if (startingChild.getStore() !== pending || !isChildOf(agents, agent.id, parent)) return
     try {
       const tools = agent.ctx?.tools
       if (typeof tools?.guard !== 'function') {

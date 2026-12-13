@@ -1,4 +1,4 @@
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
+import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createElement, useEffect, useMemo, type ComponentProps, type ComponentType } from 'react'
 import { installRuntimeMemoryUI } from 'dsh-tingfeng-source-runtime/client'
 import { installDocumentsMemoryUI } from 'dsh-tingfeng-source-documents/client'

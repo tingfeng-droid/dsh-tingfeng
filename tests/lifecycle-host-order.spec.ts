@@ -11,7 +11,10 @@ import { sessionLog } from './fixtures/session-log.ts'
 
 function setup() {
   const agentContext = new Context()
-  const prompt = new SystemPrompt(agentContext, {})
+  // DSH 0.3.0's Config makes both persona templates required `Volatile<string>`
+  // references (each assembly reads the current value); 0.2.x accepted a bare `{}`.
+  const persona = (text: string) => ({ get: () => text }) as never
+  const prompt = new SystemPrompt(agentContext, { personaPrefix: persona(''), personaSuffix: persona('') })
   const events: HostSessionEvent[] = [{ type: 'turn/start', data: { turn: 1 } }]
   const agent = {
     id: 'real-prompt-session',

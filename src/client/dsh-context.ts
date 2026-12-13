@@ -22,7 +22,7 @@ import type { MemoryComponentSettingsProps, MemoryComponentStatusProps } from '.
 export type { MnemonSourceManagementClient } from './source-contracts.ts'
 export type MnemonSourcePageOwnerProps = MemorySourcePageProps
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     mnemon: MnemonKey
   }

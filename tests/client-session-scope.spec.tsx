@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots'
+import type { StandardSourceBinding } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentType } from 'react'
