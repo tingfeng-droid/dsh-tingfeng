@@ -19,7 +19,9 @@ describe('Mnemon config and resolution', () => {
     expect(() => resolveConfig({ idleReview } as never)).toThrow()
   })
   it('keeps idle review to Documents only when runtime memory is off', () => {
-    expect(resolveConfig({ idleReview: { runtimeMemory: false } }).idleReview).toMatchObject({ enabled: true, runtimeMemory: false, provider: 'spawn' })
+    // Idle review now defaults off (a product decision), so a test that exercises
+    // its policy switches it on explicitly.
+    expect(resolveConfig({ idleReview: { enabled: true, runtimeMemory: false } }).idleReview).toMatchObject({ enabled: true, runtimeMemory: false, provider: 'spawn' })
   })
   it('materializes conservative defaults', () => {
     expect(resolveConfig({})).toMatchObject({
@@ -60,7 +62,10 @@ describe('Mnemon config and resolution', () => {
       recallMode: 'guided',
       writebackMode: 'guided',
       idleReviewMs: 30_000,
-      idleReview: { enabled: true, runtimeMemory: true, persistWatermark: false, provider: 'spawn', fallback: 'spawn', agentTeams: 'pause', minIntervalMs: 300_000, maxPerSession: 20, maxContextChars: 24_000, maxTokens: 4_096 },
+      // `enabled: false` is the shipped default: automatic idle review is opt-in
+      // because it wrote durable memory in the background with no human checking
+      // it. Every other field keeps its conservative value for when it is on.
+      idleReview: { enabled: false, runtimeMemory: true, persistWatermark: false, provider: 'spawn', fallback: 'spawn', agentTeams: 'pause', minIntervalMs: 300_000, maxPerSession: 20, maxContextChars: 24_000, maxTokens: 4_096 },
       displayMode: 'sidebar',
       tabEnabled: true,
       writeEnabled: true,

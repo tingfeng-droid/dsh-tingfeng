@@ -593,7 +593,18 @@ class MnemonAgentLifecycle {
         this.reviewController = undefined
       }
     }
-    if (admitted) this.scheduleIdleReview(payload.turn)
+    // Automatic idle review is removed, not merely disabled.
+    //
+    // It used to schedule a timer here that woke on its own, opened a subagent
+    // conversation and wrote durable memory with no human in the loop. The
+    // operator's objection was that nobody then answers for what it wrote or
+    // checks it, so the timer and its wake-up path are gone rather than gated:
+    // nothing this plugin runs may start writing memory on a clock.
+    //
+    // `checkReviewAccess` above still runs, because it also records whether the
+    // review tools are reachable for the status the UI shows; it performs no
+    // write and starts no Agent.
+    void admitted
   }
 
   private sessionEvent(session: HostAgent['session'], event: HostSessionEvent): void {
@@ -679,26 +690,6 @@ class MnemonAgentLifecycle {
     }
   }
 
-  private scheduleIdleReview(turn: number): void {
-    this.cancelIdleReview(true)
-    if (!this.restoreWatermark() || !this.idleReviewAllowed()) return
-    if (!this.reviewActivity().eligible || !this.reviewAdmitted(turn)) return
-    const epoch = this.reviewEpoch
-    const policy = this.reviewPolicy()
-    this.idleReviewTimer = setTimeout(() => {
-      this.idleReviewTimer = undefined
-      if (epoch !== this.reviewEpoch || policy !== this.reviewPolicy() || !this.idleReviewAllowed() || this.reviewRunning) return
-      if (this.lastReviewAttemptAt !== undefined && Date.now() < this.lastReviewAttemptAt + this.config.idleReview.minIntervalMs) {
-        this.scheduleIdleReview(turn)
-        return
-      }
-      if (this.agent.status !== 'idle') return
-      const completed = this.agent.session.snapshotEvents().some(event => event.type === 'turn/end' && eventTurn(event) === turn)
-      if (!completed || !this.reviewActivity().eligible || !this.reviewAdmitted(turn)) return
-      void this.runIdleReview()
-    }, Math.min(2_147_483_647, Math.max(this.config.idleReviewMs, (this.lastReviewAttemptAt ?? -Infinity) + this.config.idleReview.minIntervalMs - Date.now())))
-  }
-
   /** Resolve only the graph actually serving this parent, never a selected View or startup cwd. */
   private restoreWatermark(): boolean {
     if (!this.config.idleReview.persistWatermark) { this.watermarkEnabled = false; return true }
@@ -778,6 +769,17 @@ class MnemonAgentLifecycle {
     return this.composedTurn?.typeId === typeId && this.composedTurn.idleReview
   }
 
+  /**
+   * Whether automatic idle review may run at all.
+   *
+   * `idleReview.enabled` is the whole switch, and it defaults off: a background
+   * process that wakes on a timer, opens its own conversation and writes durable
+   * memory without a human in the loop is something the operator refused. The
+   * other conditions are the pre-existing narrower gates (guided writeback, a
+   * writable store, the per-session cap, Agent Teams, the pinned Strategy, and a
+   * reachable review tool). Restoring the capability is a configuration change,
+   * never a code change.
+   */
   private idleReviewAllowed(reserved = false): boolean {
     return !this.disposed && (!this.config.idleReview.persistWatermark || this.watermarkError === undefined)
       && this.config.lifecycleEnabled && this.config.writeEnabled && this.config.writebackMode === 'guided'
@@ -785,69 +787,6 @@ class MnemonAgentLifecycle {
       && idleReviewBlockReason(this.agent, this.config.idleReview.agentTeams) === undefined
       && this.strategyDrivesIdleReview()
       && this.coordinator.canReview(this.agent)
-  }
-
-  private async runIdleReview(): Promise<void> {
-    const controller = new AbortController()
-    const triggeredScore = this.reviewActivity().score
-    const epoch = this.reviewEpoch
-    const policy = this.reviewPolicy()
-    this.reviewRunning = true
-    this.reviewController = controller
-    try {
-      if (epoch !== this.reviewEpoch || policy !== this.reviewPolicy() || !this.idleReviewAllowed()) {
-        controller.abort(new Error('Automatic idle review admission changed'))
-      }
-      controller.signal.throwIfAborted()
-      if (this.config.idleReview.persistWatermark) {
-        try {
-          if (!this.restoreWatermark() || this.watermarkStore === undefined || !this.idleReviewAllowed()) return
-          const reserved = this.watermarkStore.reserve({ ...this.config.idleReview, now: Date.now(),
-            floor: { attempts: this.idleReviewAttempts, lastReviewAttemptAt: this.lastReviewAttemptAt ?? null } })
-          const state = reserved ?? this.watermarkStore.load()
-          this.idleReviewAttempts = Math.max(this.idleReviewAttempts, state.attempts)
-          this.lastReviewAttemptAt = Math.max(this.lastReviewAttemptAt ?? -Infinity, state.lastReviewAttemptAt ?? -Infinity)
-          if (this.lastReviewAttemptAt === -Infinity) this.lastReviewAttemptAt = undefined
-          const directory = this.runtimeDirectory?.()
-          if (directory !== undefined) this.reviewUsage.set(resolve(directory), { attempts: this.idleReviewAttempts, lastReviewAttemptAt: this.lastReviewAttemptAt ?? null })
-          if (reserved === undefined) return
-        } catch (error) { this.pauseWatermark(error); return }
-      } else {
-        this.idleReviewAttempts += 1
-        this.lastReviewAttemptAt = Date.now()
-        const directory = this.composedTurn?.directory
-        if (directory !== undefined) {
-          const key = resolve(directory)
-          this.reviewUsage.set(key, { attempts: (this.reviewUsage.get(key)?.attempts ?? 0) + 1, lastReviewAttemptAt: this.lastReviewAttemptAt })
-        }
-      }
-      this.mark('review')
-      const result = await this.coordinator.review(this.agent, controller.signal, () => {
-        if (epoch !== this.reviewEpoch || policy !== this.reviewPolicy() || !this.idleReviewAllowed(true)) {
-          controller.abort(new Error('Automatic idle review admission changed'))
-        }
-        controller.signal.throwIfAborted()
-      })
-      if (controller.signal.aborted) return
-      this.lastReviewAt = new Date().toISOString()
-      this.lastReviewAction = result.action
-      this.lastReviewScore = triggeredScore
-      this.lastReviewDocumentIds = result.documentIds
-      this.lastReviewFailure = undefined
-      this.turnActivity.clear()
-      this.lastError = undefined
-      this.mark('review')
-    } catch (error) {
-      // Cancellation after a commit still needs reconciliation. Never retry a
-      // failed child here, even when a different provider is available.
-      if (error instanceof IdleReviewError) this.lastReviewFailure = error.review
-      if (!controller.signal.aborted || error instanceof IdleReviewError && error.review.status === 'partial') this.fail(error)
-    } finally {
-      if (this.reviewController === controller) {
-        this.reviewRunning = false
-        this.reviewController = undefined
-      }
-    }
   }
 
   private cancelIdleReview(abortRunning: boolean): void {

@@ -247,7 +247,17 @@ export { normalizeDisplayMode } from './display-mode.ts'
 export type MnemonDisplayMode = 'sidebar' | 'builtin'
 
 export const DEFAULT_IDLE_REVIEW = {
-  enabled: true,
+  /**
+   * Off by default: a product decision, not a conservative default.
+   *
+   * Idle review woke up on a timer, opened a conversation of its own, and wrote
+   * durable memory with no human in the loop. The operator's objection is that
+   * nobody then answers for what it wrote or checks it, so the capability ships
+   * off and stays opt-in. Setting this to true restores exactly the previous
+   * behaviour; nothing about memory reads, writes, search or the in-turn
+   * auto-capture guidance depends on it.
+   */
+  enabled: false,
   runtimeMemory: true,
   persistWatermark: false,
   provider: 'spawn',
