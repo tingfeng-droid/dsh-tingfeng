@@ -88,6 +88,31 @@ describe('SkillGate', () => {
     expect(gate.guard(call('mnemon_remember'))).toBe(GATE_INSTRUCTION)
   })
 
+  /**
+   * DSH's turn is one iteration of the model's loop (`kick()` is
+   * `while (await this.turn())`), not one user turn — so re-arming per turn
+   * refused again on every loop and the model could never write.
+   */
+  it('lets every write through once the skill was read', () => {
+    const gate = new SkillGate(on)
+    gate.beginTurn(1)
+    expect(gate.guard(call('mnemon_remember'))).toBe(GATE_INSTRUCTION)
+    gate.noteSkillRead()
+    expect(gate.guard(call('mnemon_remember'))).toBeUndefined()
+    // A later turn must not arm it again: the skill is still in context.
+    gate.beginTurn(2)
+    expect(gate.guard(call('mnemon_remember'))).toBeUndefined()
+    gate.beginTurn(3)
+    expect(gate.guard(call('mnemon_runtime_memory', { target: 'memory' }))).toBeUndefined()
+  })
+
+  it('reading the skill before the first write means no refusal at all', () => {
+    const gate = new SkillGate(on)
+    gate.beginTurn(1)
+    gate.noteSkillRead()
+    expect(gate.guard(call('mnemon_remember'))).toBeUndefined()
+  })
+
   it('is not spent by a call it let through', () => {
     const gate = new SkillGate(on)
     gate.beginTurn(1)

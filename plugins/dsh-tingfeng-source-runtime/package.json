@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-source-runtime",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Self-contained runtime Source for Composable View Memory.",
   "license": "MIT",
   "type": "module",

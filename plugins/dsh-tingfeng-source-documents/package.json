@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-source-documents",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Self-contained documents Source for Composable View Memory.",
   "license": "MIT",
   "type": "module",

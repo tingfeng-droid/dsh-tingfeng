@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-strategy-auto-capture",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Additive in-turn durable-memory capture guidance; no background tasks or new write authority.",
   "license": "MIT",
   "type": "module",

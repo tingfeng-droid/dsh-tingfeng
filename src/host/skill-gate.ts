@@ -225,11 +225,25 @@ export function gateDecision(execution: ToolExecution, options: SkillGateOptions
  * long conversation write memory hours after reading it. Once per turn rather
  * than on every call, because the gate must not refuse the retry it just asked
  * for: two identical calls in a row are "refuse, then allow".
+ *
+ * ⚠️ **2026-12-14 修正**：原来只按 turn 重新武装，是错的。
+ *
+ * DSH 的 turn 是**模型循环的一轮**，不是用户的一个回合：`dsh-agent-loop` 的
+ * `kick()` 是 `while (await this.turn())`，一个用户消息只要 inbox 里还有待处理
+ * 消息就会开下一个 turn。于是「每 turn 拦一次」实际是「模型每跑一轮就拦一次」，
+ * 读一次技能只管当前那个 turn，下一轮照拦 —— 表现就是「一直不给写」。
+ *
+ * 现在改为：**读到技能就放行**。`noteSkillRead()` 由 Host 侧的会话事件
+ * （`tool/call` 且 `name === 'skill'`）触发，置位后本门禁不再拒绝任何写。
+ * 「每 turn 拦一次」降级为**读不到技能时的兜底**：技能工具不可用或事件没送到时，
+ * 至少拦一次让模型知道要先读技能。
  */
 export class SkillGate {
   private readonly options: SkillGateOptions
   private turn = 0
   private refusedThisTurn = false
+  /** Whether the curator skill was read in this session. */
+  private skillRead = false
 
   constructor(options: SkillGateOptions) {
     this.options = options
@@ -248,12 +262,26 @@ export class SkillGate {
   }
 
   /**
+   * Record that the curator skill was read.
+   *
+   * The gate's purpose is to make the skill be read, not to be read repeatedly:
+   * once it has been, the model has the criteria in context and every later
+   * write is judged against them. Re-reading it on each turn only produced
+   * refusals that looked like the gate was broken.
+   */
+  noteSkillRead(): void {
+    this.skillRead = true
+    this.refusedThisTurn = false
+  }
+
+  /**
    * The guard handed to DSH.
    *
    * A returned string refuses the call and is what the model reads instead of a
    * result; `undefined` lets the call run.
    */
   readonly guard = (execution: ToolExecution): string | undefined => {
+    if (this.skillRead) return undefined
     if (this.refusedThisTurn) return undefined
     const decision = gateDecision(execution, this.options)
     if (decision === undefined) return undefined

@@ -609,6 +609,14 @@ class MnemonAgentLifecycle {
 
   private sessionEvent(session: HostAgent['session'], event: HostSessionEvent): void {
     if (session !== this.agent.session) return
+    // The curator skill was read: from here on the write gate stops refusing.
+    // DSH's turn is one iteration of the model's loop, not one user turn, so
+    // re-arming per turn made the gate refuse again on every loop — the model
+    // read the skill and still could not write.
+    if (event.type === 'tool/call' && event.data.name === 'skill') {
+      this.skillGate.noteSkillRead()
+      return
+    }
     // Retire the previous projection the moment this step's snapshot lands.
     // DSH appends `decision.messages` after `step/start` and before it builds
     // the request, so this is the one point where the new copy is visible, the
