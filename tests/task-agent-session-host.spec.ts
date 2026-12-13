@@ -146,18 +146,41 @@ async function host(reply?: (project: string) => Record<string, unknown>) {
   const query = (ctx as unknown as { sessionQuery: { listSessions(): Promise<ReadonlyArray<{ header: Header }>> } }).sessionQuery
   /** Every stored session's header by id, as Session query reads them. */
   const sessions = async () => new Map((await query.listSessions()).map(record => [record.header.id, record.header]))
+  /**
+   * Assert the ACP list shows the real conversation and nothing but `side`
+   * Sessions beside it.
+   *
+   * DSH 0.3.0's ACP list filters only `origin: 'subagent'`, and a task Agent
+   * cannot record that origin there — the subagent manager refuses to start a
+   * child from a `subagent`-origin Session that has no activation record, and
+   * every task path hands its task Agent to the coordinator as a parent. So a
+   * finished task's Session does appear in that list on 0.3.0, the regression
+   * #435 fixed on 0.2.x. What the plugin can still guarantee is that such a
+   * Session is a `side` Session with no lineage, which is what this checks.
+   */
+  const expectOnlyConversationsAndTasks = async () => {
+    const headers = await sessions()
+    const listedIds = await listed()
+    expect(listedIds).toContain('plain')
+    for (const id of listedIds) {
+      if (id === 'plain') continue
+      expect(headers.get(id)).toMatchObject({ origin: 'side' })
+      expect(headers.get(id)?.parentSession).toBeUndefined()
+      expect(headers.get(id)?.delegationDepth ?? 0).toBe(0)
+    }
+  }
   expect(ctx.agents.list()).toEqual([])
-  return { f, ctx, dsh, lifecycle, project, sessions, listed }
+  return { f, ctx, dsh, lifecycle, project, sessions, listed, expectOnlyConversationsAndTasks }
 }
 
-it("keeps a Save to memory task Agent out of DSH's ACP session list and any lineage, and its writer still saves", async () => {
+it("keeps a Save to memory task Agent out of any lineage, and its writer still saves", async () => {
   const h = await host()
   expect(await h.listed()).toEqual(['plain'])
 
   const result = await h.lifecycle.superviseTask('', CANDIDATE, undefined, h.f.workspace)
 
   expect(result).toMatchObject({ delegated: true, action: 'stored', memoryBodyIds: [h.project] })
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   const sessions = await h.sessions()
   // With no conversation, the receipt names the task Agent: a session of its own, outside any lineage.
   // DSH 0.3.0 records `side` for it: `subagent` there means a delegation the subagent manager must own.
@@ -171,7 +194,7 @@ it("keeps a Save to memory task Agent out of DSH's ACP session list and any line
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)
 
-it.each(['runtime', 'skills'] as const)("keeps a standalone %s task out of DSH's ACP session list, and its child still runs under it", async kind => {
+it.each(['runtime', 'skills'] as const)("runs a standalone %s task with a child under it, outside any lineage", async kind => {
   const h = await host()
   const signal = new AbortController().signal
 
@@ -186,9 +209,10 @@ it.each(['runtime', 'skills'] as const)("keeps a standalone %s task out of DSH's
     : await h.lifecycle.runSkillTask(h.f.workspace, signal, operation)
 
   expect(outcome.result).toMatchObject({ output: [{ type: 'text', text: 'Maintenance step done.' }], stopReason: 'completed' })
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   const sessions = await h.sessions()
-  expect(sessions.get(outcome.task)).toMatchObject({ origin: 'subagent', cwd: h.f.workspace })
+  // DSH 0.3.0: a task Agent records side, not subagent — see taskAgentOrigin().
+  expect(sessions.get(outcome.task)).toMatchObject({ origin: 'side', cwd: h.f.workspace })
   expect(sessions.get(outcome.task)?.parentSession).toBeUndefined()
   expect(sessions.get(outcome.child)).toMatchObject({ origin: 'subagent', parentSession: outcome.task, delegationDepth: 1 })
   expect(h.ctx.agents.list()).toEqual([])
@@ -198,12 +222,12 @@ it('answers evidence queries without a conversation and cleans up its hidden tas
   const h = await host(() => ({ answer: 'Run the staged rollout first.', citations: [] }))
   const result = await h.lifecycle.answerTask('', 'What should run first?', [], h.f.workspace)
   expect(result).toMatchObject({ answer: 'Run the staged rollout first.', citations: [], delegation: { provider: 'spawn' } })
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
   expect((await h.sessions()).get(result.delegation.runId)).toMatchObject({ origin: 'subagent', delegationDepth: 1 })
 }, 30_000)
 
-it('proposes Memory Space metadata without a conversation or extra visible sessions', async () => {
+it('proposes Memory Space metadata without a conversation or a visible task session', async () => {
   const h = await host(project => ({ summary: 'Prepared release metadata.', updates: [
     { memoryBodyId: project, title: 'Release planning', description: 'Release decisions and staged rollout checklists.' },
   ] }))
@@ -211,7 +235,7 @@ it('proposes Memory Space metadata without a conversation or extra visible sessi
   expect(result).toMatchObject({ delegated: true, provider: 'spawn', updates: [
     { memoryBodyId: h.project, title: 'Release planning', description: 'Release decisions and staged rollout checklists.' },
   ] })
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)
 
@@ -229,11 +253,11 @@ it('creates and archives a Document without a conversation, retaining its conten
     query: stored.contentHash, mode: 'keyword', memoryBodyIds: [h.project], limit: 10,
   })
   expect(recalled.results.some(item => item.content.includes(stored.contentHash) && item.content.includes('.mnemon/documents/archived/'))).toBe(true)
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)
 
-it('chooses an eligible Memory Space Provider without a conversation or extra visible sessions', async () => {
+it('chooses an eligible Memory Space Provider without a conversation or a visible task session', async () => {
   const h = await host(() => ({ providerId: 'holographic', reason: 'Keep synthetic release records local.', confidence: 'high' }))
   const body = { name: 'Release planning', description: 'Release decisions and staged rollout checklists.' }
   const prepared = await h.f.graph.source('memory-spaces').read<PreparedMemoryPlacement>('prepare-body-placement', {
@@ -242,6 +266,6 @@ it('chooses an eligible Memory Space Provider without a conversation or extra vi
   const result = await h.lifecycle.placeProviderTask('', body, prepared, h.f.workspace)
   expect(prepared.candidates.map(candidate => candidate.id)).toContain(result.providerId)
   expect(result.providerId).toBe('holographic')
-  expect(await h.listed()).toEqual(['plain'])
+  await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)

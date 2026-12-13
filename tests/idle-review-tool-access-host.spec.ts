@@ -191,7 +191,11 @@ it.each(guardedCases)('does no model work under a session guard, then recovers (
     const guard = (exec: { name: string }) => denied && exec.name.startsWith('mnemon_') ? 'Synthetic policy response without permission keywords.' : undefined
     f.parent.ctx.tools.guard(guard)
     f.ctx.on('agent/created', ({ agent }) => { agent.ctx.tools.guard(guard); return undefined })
-    expect(f.parent.ctx.tools.get('mnemon_subagent_result', f.parent)).toBeDefined()
+    // DSH 0.3.0: a PTC root exposes only its run_code entry as a directly
+    // callable tool; every other registration is a program binding, so the
+    // result tool is reachable inside the program rather than through get().
+    if (codeMode) expect(f.parent.ctx.tools.get('run_code', f.parent)).toBeDefined()
+    else expect(f.parent.ctx.tools.get('mnemon_subagent_result', f.parent)).toBeDefined()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     for (let i = 0; i < 4; i++) {
       await f.turn(); await vi.advanceTimersByTimeAsync(5_000)

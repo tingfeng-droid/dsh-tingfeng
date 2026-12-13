@@ -50,7 +50,11 @@ export async function loadTools(ctx: Context, mode: 'native' | 'both' = 'native'
     ])
     await ctx.plugin(ToolRuntime)
     await ctx.plugin(native as never, {} as never)
-    return async scope => { await scope.plugin(ptc as never, {} as never) }
+    // `plugin()` returns the fiber, not a promise: awaiting the call itself does
+    // nothing. The PTC registry injects `tools`, `systemPrompt` and `ptcRuntime`
+    // and only selects its root once those resolve, so the fiber has to settle
+    // before the caller uses the scope.
+    return async scope => { await scope.plugin(ptc as never, {} as never).await() }
   }
   if (typeof legacy.setExecutor !== 'function') {
     await ctx.plugin(ToolRuntime, { mode })
@@ -134,7 +138,9 @@ export async function standaloneSession(id: string, host: NodeJS.Require = requi
   const { Session } = await import(host.resolve('@deepseek-ai/dsh-session-store'))
   const { ArraySessionData } = await import(host.resolve('@deepseek-ai/dsh-session-data'))
   const sessionId = SessionId(id)
-  const header = buildSessionHeader(sessionId, { createdAt: 0 })
+  // Format v4 requires `delegationDepth` (and `isSeeded`) on every header, so the
+  // builder is given the top-level values a task fixture records.
+  const header = buildSessionHeader(sessionId, { createdAt: 0, delegationDepth: 0, isSeeded: false })
   const log = checkSessionLog(sessionId, header, undefined, undefined, 'detached')
   // The data binds the `sessionData` service that creates it; these specs never
   // read registered state, so an empty State Map stands in for a real provider.

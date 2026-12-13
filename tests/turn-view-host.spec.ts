@@ -105,9 +105,19 @@ async function fixture(mode: Mode, start = true) {
         description: 'Read synthetic memory through the current turn.', code: `return await tools.${name}(${JSON.stringify(args)})`,
       } }
     }))
+    // DSH 0.2.x reports a PTC program sub-call through `tools/result`; 0.3.0
+    // records it as the durable `tool/ptc-dispatch` session event instead, so
+    // the receipt ledger is fed from both. The native root keeps using
+    // `tools/result` on either release.
     ctx.on('tools/result', (execution, result) => {
       if (execution.name?.startsWith('mnemon_')) receipts.push({ sessionId: String(execution.agent?.id), name: execution.name, isError: result.isError, text: JSON.stringify(result.content) })
     })
+    ctx.on('session/event', ((session: { id: unknown }, raw: { type: string; data: unknown }) => {
+      if (raw.type !== 'tool/ptc-dispatch') return
+      const data = raw.data as { name?: string; isError?: boolean; content?: unknown }
+      if (data.name?.startsWith('mnemon_') !== true) return
+      receipts.push({ sessionId: String(session.id), name: data.name, isError: data.isError === true, text: JSON.stringify(data.content) })
+    }) as never)
     ctx.on('agent/created', async ({ agent }) => { if (mode === 'ptc') await selectPtc(agent.ctx); return undefined })
     const create = () => ctx.agents.create({ sessionId: SessionId('turn-view-parent'), meta: { cwd: f.workspace }, agentOptions: { provider: 'fixture', model: 'fixture' } })
     const turn = async (agent: Agent) => {

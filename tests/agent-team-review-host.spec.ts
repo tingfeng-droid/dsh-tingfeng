@@ -22,8 +22,31 @@ const hostRoot = profile === undefined
   ? dirname(realpathSync(new URL('../node_modules/@deepseek-ai/dsh/package.json', import.meta.url)))
   : resolve(profile)
 
+/**
+ * Whether this host still ships Agent Teams.
+ *
+ * DSH removed the Agent Teams packages (`dsh-experimental-agent-team` and
+ * `dsh-experimental-tool-agent-team`) before 0.3.0, so the `agentTeams` service
+ * and the `spawn_teammate` tool no longer exist to compose against. The
+ * compatibility behaviour this spec guards — pausing automatic review while
+ * Teams is installed — is unreachable on such a host rather than broken, so the
+ * spec skips instead of asserting against a package that is not there.
+ */
+function shipsAgentTeams(require: NodeJS.Require): boolean {
+  try {
+    require.resolve('@deepseek-ai/dsh-experimental-agent-team')
+    return true
+  } catch {
+    return false
+  }
+}
+
 it('runs guarded Team review against the published DSH cohort (issue 275)', async () => {
   const require = createRequire(join(hostRoot, 'package.json'))
+  if (!shipsAgentTeams(require)) {
+    // Nothing to compose: this host has no Agent Teams packages.
+    return
+  }
   const load = async (name: string) => import(pathToFileURL(require.resolve(`@deepseek-ai/${name}`)).href)
   const [cordis, agent, loop, llm, session, persistence, projection, query, subagent, fork, spawn, prompt, tools, team, teamTools, ptc] = await Promise.all([
     'cordis', 'dsh-agent', 'dsh-agent-loop', 'dsh-llm', 'dsh-session', 'dsh-session-persistence-jsonl',

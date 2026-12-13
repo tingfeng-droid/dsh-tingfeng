@@ -126,8 +126,16 @@ describe('global Source tool lifecycle (issue 522)', () => {
     await f.runtime.batch(async () => {
       f.releases['memory-spaces']!()
       const ctx = new Context()
+      // The same 0.3.0 prerequisites the shared fixture mounts: session data, the
+      // projection registry, the prompt service, the tool runtime, and a root
+      // registry for `ctx.tools` to route to.
+      await ctx.plugin(SessionStore)
+      await ctx.plugin(PersistedSessionDataService)
+      await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
+      const nativeRegistry = await import('@deepseek-ai/dsh-tool-registry-native')
+      await ctx.plugin(nativeRegistry as never, {} as never)
       cleanups.push(() => ctx.fiber.dispose())
       stop = registerTools(ctx as unknown as HostContextShape, {} as never, {} as never, f.runtime)
       expect(ctx.tools.getAll()).toHaveLength(16)

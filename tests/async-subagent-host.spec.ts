@@ -147,7 +147,11 @@ async function harness(respond: (options: GenerateOptions) => Response | Promise
     async execute(_args, execution) {
       if (execution.agent === undefined) throw new Error('test tool requires an Agent')
       const subagents = ctx.subagents as unknown as { startContinuable?: (spec: unknown) => Promise<unknown>; startActivation?: (spec: unknown) => Promise<{ childId: string; messageId?: string }> }
-      const spec = { provider: 'spawn', label: 'Recall task', request: { parent: execution.agent, prompt: [{ type: 'text', text: 'Recall release history.' }] }, signal: execution.signal }
+      // DSH 0.3.0 reads the task at the top level and no longer looks at `request`:
+      // startActivation reaches spec.parent.id directly. Both shapes are sent
+      // so one call site works on either release; an older host ignores the extras.
+      const task = { parent: execution.agent, prompt: [{ type: 'text', text: 'Recall release history.' }] }
+      const spec = { provider: 'spawn', label: 'Recall task', ...task, request: task, signal: execution.signal }
       // DSH 0.2.0 starts a continuable child; DSH 0.2.1 starts every child as an activation, here delivered to the parent.
       if (typeof subagents.startContinuable === 'function') return subagents.startContinuable(spec)
       const activation = await subagents.startActivation!({ ...spec, delivery: 'parent' })

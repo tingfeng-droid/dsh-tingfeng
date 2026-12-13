@@ -52,7 +52,16 @@ export interface ToolExecution {
   name?: string
   /** Parsed tool arguments, available on the authoritative tools/result event. */
   arguments?: unknown
-  parent?: symbol
+  /**
+   * The enclosing program execution, when this call is a nested one.
+   *
+   * DSH 0.2.x passed the enclosing execution's opaque token itself, so callers
+   * compared it and used it as a Map key. DSH 0.3.0 passes a
+   * `{ token, host }` object instead, which is a fresh value per nested call:
+   * comparing or keying on the object never matches across siblings. Callers
+   * read {@link ToolExecution.parentToken} instead.
+   */
+  parent?: symbol | { readonly token?: symbol; readonly host?: unknown }
   token?: symbol
   /** End the current model turn after an authoritative terminal tool call. */
   concludeTurn?: () => void
@@ -249,6 +258,20 @@ export interface CreateHostAgentOptions {
   signal?: AbortSignal
   /** DSH calls it with the unpublished Agent's context and the Agent itself. */
   setup?: (agentCtx: HostAgentContext, agent?: HostAgent) => unknown | Promise<unknown>
+}
+
+/**
+ * The opaque identity of the enclosing program execution, or `undefined` for a
+ * model-direct call.
+ *
+ * DSH 0.2.x handed the token itself in `exec.parent`; 0.3.0 hands an object that
+ * carries it. Both releases identify one enclosing execution by the same value,
+ * so grouping nested calls by this token works on either.
+ */
+export function parentTokenOf(execution: { parent?: symbol | { readonly token?: symbol } }): symbol | undefined {
+  const parent = execution.parent
+  if (parent === undefined) return undefined
+  return typeof parent === 'symbol' ? parent : parent.token
 }
 
 /**

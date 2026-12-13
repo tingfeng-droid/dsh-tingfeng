@@ -42,6 +42,14 @@ export default defineConfig({
     environment: 'node',
     // These tests must execute outside the workspace, against packed artifacts.
     exclude: [...configDefaults.exclude, 'scripts/fixtures/**'],
+    // `plugins/*` are workspace packages with their own `vitest.config.ts`, and a
+    // few of them set a longer `testTimeout` for their I/O-heavy fixtures
+    // (`dsh-tingfeng-source-documents` writes 4096 files in one case). Running
+    // them from the root would apply this config instead and time them out, so
+    // each package runs its own suite: `pnpm -r test`, then `pnpm run test:root`.
+    // The root suite is `tests/`; a single `vitest run` at the root therefore
+    // covers it alone, which is what `test:root` has always done.
+    include: ['tests/**/*.spec.{ts,tsx,mts,mjs}'],
     coverage: { enabled: false },
     server: {
       deps: {

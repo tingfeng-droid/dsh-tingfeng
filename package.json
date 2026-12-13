@@ -49,7 +49,7 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.2 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0"
+    "dsh": ">=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -208,7 +208,7 @@
     "prepublishOnly": "pnpm run verify",
     "lint:package": "node scripts/lint-release-package.mjs && attw --pack . --profile esm-only --quiet",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "pnpm -r test && pnpm run test:root",
     "test:root": "vitest run --dir tests",
     "test:installed-dsh": "vitest run --config scripts/installed-dsh.config.ts",
     "bench:algorithms": "vitest run --config scripts/benchmark-algorithms.config.ts",
@@ -244,8 +244,8 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",
-    "@deepseek-ai/dsh-app-boot": ">=0.2.0-rc.2 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.2 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0",
+    "@deepseek-ai/dsh-app-boot": ">=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.3.1-0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

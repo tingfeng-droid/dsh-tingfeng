@@ -1416,11 +1416,22 @@ export class MnemonLifecycle {
   /**
    * The origin a clean task Agent records.
    *
-   * DSH 0.2.x hides a Session from the conversation list when its header says
-   * `subagent`, so that is what a task Agent used. DSH 0.3.0's subagent manager
-   * also treats a `subagent`-origin Session as a delegated child and refuses to
-   * start a child from one with no activation record, which is every task Agent;
-   * `side` keeps it out of the conversation list without claiming a delegation.
+   * DSH 0.2.x hid a Session from the conversation list by giving it `origin:
+   * 'subagent'`, so that is what a task Agent recorded (#435). DSH 0.3.0 makes
+   * that origin unusable for a task Agent: its subagent manager treats every
+   * `subagent`-origin Session as a delegated child and refuses `startActivation`
+   * from one without an activation record (`agent has no active runtime owner`),
+   * and a task Agent has none. Since `superviseTask` and the other task paths
+   * hand their task Agent to the coordinator as the parent of a real memory
+   * subagent, `subagent` would break writes, document archives and reviews.
+   *
+   * `side` is the closest remaining classification — not an ordinary
+   * conversation, and not a delegation the manager must own. It is not a perfect
+   * fit: 0.3.0's ACP session list filters only `subagent`, so a finished task's
+   * Session is now listed there, which is the regression #435 fixed. That is a
+   * host-side limitation this plugin cannot work around: 0.3.0 exposes no way to
+   * register an existing Agent as a subagent tree root, and no API to delete a
+   * persisted Session.
    *
    * The release is read from the subagent service: 0.3.0 declares every provider
    * `continuable` and drops `prepareContinuable`, the marker 0.2.1 and 0.2.2 set.

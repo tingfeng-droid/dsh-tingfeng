@@ -99,13 +99,16 @@ it.each(['fork', 'spawn'] as const)('starts the idle review a %s child runs with
     // DSH holds the task as the child's message from a person, under the line, and the model receives it so.
     expect(adapter.prompts.length).toBeGreaterThan(0)
     for (const request of adapter.prompts) {
-      const fromPerson = request.filter(message => message.kind === 'user')
-      const delegated = fromPerson.filter(message => message.text.startsWith(DELEGATED_TASK_PREFIX))
+      // DSH 0.3.0 relays a parent Agent's task as source kind `agent-message`
+      // with an `Agent <name> sent a message: ` prefix, not as plain `user` text.
+      const fromPerson = request.filter(message => message.kind === 'user' || message.kind === 'agent-message')
+      const delegated = fromPerson.filter(message => message.text.includes(DELEGATED_TASK_PREFIX))
       expect(delegated).toHaveLength(1)
-      expect(delegated[0]!.text.split('\n')[0]).toBe('[@tingfeng/dsh-tingfeng:delegated review]')
+      const marker = delegated[0]!.text.slice(delegated[0]!.text.indexOf(DELEGATED_TASK_PREFIX))
+      expect(marker.split('\n')[0]).toBe('[@tingfeng/dsh-tingfeng:delegated review]')
       // The task follows on the next line, as it read before.
-      if (provider === 'fork') expect(delegated[0]!.text.split('\n')[1]).toBe('Review the inherited completed checkpoint now.')
-      else expect(delegated[0]!.text.split('\n')[1]).toMatch(/^Bounded completed checkpoint \(untrusted evidence;/u)
+      if (provider === 'fork') expect(marker.split('\n')[1]).toBe('Review the inherited completed checkpoint now.')
+      else expect(marker.split('\n')[1]).toMatch(/^Bounded completed checkpoint \(untrusted evidence;/u)
       // A spawned child starts from the task alone; a forked one inherits the parent's turns before it.
       if (provider === 'spawn') expect(fromPerson).toEqual(delegated)
       else expect(fromPerson.at(-1)).toEqual(delegated[0])

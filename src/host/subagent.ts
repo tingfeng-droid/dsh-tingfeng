@@ -1,7 +1,7 @@
 import { memoryTool } from './memory-tools.ts'
 import { randomUUID } from 'node:crypto'
 import type { HostAgent, HostSubagentResult, HostSubagentRun, HostSubagentsService, ToolDefinition, ToolExecution } from "./dsh.ts"
-import { subagentProviderNames } from "./dsh.ts"
+import { parentTokenOf, subagentProviderNames } from "./dsh.ts"
 import type { DocumentMutation, DocumentSearchResult, DocumentSnapshot, DocumentView } from 'dsh-tingfeng-source-documents/contracts'
 import type { RuntimeMemoryMutation, RuntimeMemoryMutationResult, RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
 /** Which Provider and model one delegated run may use. */
@@ -823,9 +823,23 @@ ${naturalRequest(request, target === undefined ? REQUEST_LABELS : TARGETED_WRITE
     return this.reviewAdmission.check(parent, signal)
   }
 
+  /**
+   * The subset of `tools` this Agent can actually reach.
+   *
+   * `ctx.tools.get()` answers from the root registry the scope selects. On DSH
+   * 0.2.x that root listed every registration, so a plain lookup was the whole
+   * answer. DSH 0.3.0 may select a PTC root instead, whose `get()` resolves only
+   * its `run_code` entry: every other registration is a program binding that
+   * `get()` never reports. Treating that as "no tools available" made the idle
+   * review and the delegated-write path skip themselves in Code Mode, so a root
+   * that offers `run_code` is taken to expose every registration as a binding.
+   */
   private availableTools(parent: HostAgent, tools: readonly string[]): string[] {
     const registry = parent.ctx?.tools
-    return typeof registry?.get === 'function' ? tools.filter(name => registry.get!(name, parent) !== undefined) : [...tools]
+    if (typeof registry?.get !== 'function') return [...tools]
+    // A PTC root reaches every registration through the program entry.
+    if (registry.get('run_code', parent) !== undefined) return [...tools]
+    return tools.filter(name => registry.get!(name, parent) !== undefined)
   }
 
   private reviewTools(parent: HostAgent): string[] {
@@ -957,10 +971,14 @@ ${naturalRequest(request, target === undefined ? REQUEST_LABELS : TARGETED_WRITE
           staged.delete(execution)
           if (activeResultExecution === execution) activeResultExecution = undefined
           if (result.isError === true) return
-          if (execution.parent === undefined) {
+          // `parent` is the enclosing program execution: DSH 0.2.x gave its token,
+          // 0.3.0 gives an object carrying that token. `parentTokenOf` reads the
+          // identity both releases agree on.
+          const enclosing = parentTokenOf(execution)
+          if (enclosing === undefined) {
             if (captured === undefined) captured = entry
           } else if (captured === undefined && pending === undefined) {
-            pending = { ...entry, parent: execution.parent }
+            pending = { ...entry, parent: enclosing }
           }
           return
         }
@@ -973,8 +991,9 @@ ${naturalRequest(request, target === undefined ? REQUEST_LABELS : TARGETED_WRITE
         const agent = execution.agent
         if (agent === undefined || !isSubagent(agent)) return
         const receipt: CapturedToolReceipt = { agentId: agent.id, name: execution.name, arguments: execution.arguments, value: result.value }
-        if (execution.parent === undefined) committedReceipts.push(receipt)
-        else stagedReceipts.set(execution.parent, [...(stagedReceipts.get(execution.parent) ?? []), receipt])
+        const enclosing = parentTokenOf(execution)
+        if (enclosing === undefined) committedReceipts.push(receipt)
+        else stagedReceipts.set(enclosing, [...(stagedReceipts.get(enclosing) ?? []), receipt])
       }) as never)
       if (typeof observer !== 'function') throw new Error('dsh-tingfeng subagent result observer registration did not return a disposer')
       disposeResultObserver = observer as () => unknown

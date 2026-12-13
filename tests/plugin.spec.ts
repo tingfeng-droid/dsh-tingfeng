@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { Context } from '@deepseek-ai/cordis'
 import { evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot'
-import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
+import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import { tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
@@ -155,10 +155,15 @@ describe('dsh-tingfeng plugin composition', () => {
     root.provide('webRuntime', {})
     // Official Web profile scopes Connection to webRuntime; Mnemon must be
     // installable after this fiber has already started, without restarting it.
-    // DSH 0.3.0's HostConnectionService takes only `(ctx, trustedHosts)`; the
-    // authentication object 0.2.x accepted as a third argument is now read from
-    // the service's own `authentication` property.
-    await root.plugin({ inject: ['webRuntime'], apply: ctx => { new HostConnectionService(ctx, []) } })
+    //
+    // DSH 0.3.0's `HostConnectionService` reads `ctx["connection.authentication"]`
+    // in its constructor, and that registry is created by the Connection package's
+    // own `apply`, which then constructs the service inside an `inject`. Building
+    // the service by hand therefore throws "cannot get property
+    // connection.authentication without inject"; mounting the plugin composes the
+    // same pair the shipped Web profile does.
+    await root.plugin({ inject: ['webRuntime'], apply: ctx => { new ConnectionAuthentication(ctx) } })
+    await root.plugin({ inject: ['connection.authentication'], apply: ctx => { new HostConnectionService(ctx, []) } })
     const host = await root.plugin({ inject, apply: ctx => apply(ctx, { dataDir: dataDir() }) })
     const connectionFiber = [...root.registry.values()].flatMap(runtime => [...runtime.fibers])
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))
@@ -301,6 +306,10 @@ describe('dsh-tingfeng plugin composition', () => {
         '@deepseek-ai/dsh-client-ui-settings',
         '@deepseek-ai/dsh-client-ui-session',
         '@deepseek-ai/dsh-client-locale',
+        // DSH 0.3.0 makes ui-slots and ui-primitives `immediately: true` dynamic
+        // plugin packages, so a full Web composition must list their rows.
+        '@deepseek-ai/dsh-client-ui-slots',
+        '@deepseek-ai/dsh-client-ui-primitives',
       ],
       platform: 'web',
     })

@@ -29,7 +29,7 @@ const otherBundle = process.argv.includes('--other-bundle')
 const selected = isolated ? (otherBundle ? ['fixture-other'] : []) : ['dsh-tingfeng']
 const modules = isolated ? join(temporary, 'profiles/.generations/starter/node_modules') : join(profileDir, 'node_modules')
 const profile = { name: 'fixture', dir: profileDir, patchPath, installAnchor, cwd: temporary, home: temporary,
-  startedBundles: selected, overlays: [], telemetryDisabledEnv: '1' }
+  startedBundles: selected, overlayPaths: [], telemetryDisabledEnv: '1' }
 const state = { active: new Map(), configs: new Map() }
 let ctx
 try {
@@ -46,11 +46,15 @@ try {
     await mkdir(directory, { recursive: true })
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version: '0.0.0', type: 'module', main: './index.js',
       ...(name === 'dsh-tingfeng' ? { dependencies: manifest.dependencies, exports: { '.': './index.js', './starter': './starter.js', './bundle': './bundle.js' }, dsh: { bundle: { patch: './cordis.patch.yml' } } } : {}) }))
+    // Cordis 4.2 (DSH 0.3.0) removed the plain `ctx.root` property: an unknown name
+    // now resolves through the service proxy and throws on read. The fixture
+    // publishes its state as a service, so the generated plugin reads it with
+    // `ctx.get`, the way any plugin reads a service.
     await writeFile(join(directory, 'index.js'), `
 export const name = ${JSON.stringify(name)}
 export const inject = ${JSON.stringify(name === 'dsh-tingfeng' || name.startsWith('dsh-tingfeng-provider-') ? [] : ['mnemonMemory'])}
 export async function apply(ctx, config) {
-  const state = ctx.root.bundleFixture
+  const state = ctx.get('bundleFixture')
   ctx.effect(() => {
     state.active.set(name, (state.active.get(name) ?? 0) + 1)
     return () => { const count = state.active.get(name) - 1; if (count) state.active.set(name, count); else state.active.delete(name) }
