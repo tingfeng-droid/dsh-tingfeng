@@ -2,9 +2,13 @@
 
 ## 上游与许可
 
-本项目是 [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) 的 fork，采用 **MIT 许可证**。原始版权声明保留在 [LICENSE](./LICENSE)：
+本项目是 [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) 的 fork。自 **2.0.0** 起采用**分开的混合许可**（完整文本见 [LICENSE](./LICENSE)）：
 
-> Copyright (c) 2026 dsh-external contributors
+- **上游作品与第三方贡献——MIT 许可证。** 源自原项目的一切继续按 MIT 授权，原版权声明保留：
+
+  > Copyright (c) 2026 dsh-external contributors
+
+- **本 fork 新增和修改的部分——MITNA-1.0（MIT + NO ANTHROPIC）**，它是 [MITNC-1.0](https://github.com/the-shop/mitnc) 的定制修改版，SPDX 自定义标识 `LicenseRef-MITNA-1.0`。**不是 OSI 认可的开源协议**，属于“源码可用”，也不构成法律意见。对没有被排除的人，授权与 MIT 一样宽（使用、复制、修改、合并、发布、转授权、出售）。**被排除、不获任何授权的人**包括 Anthropic 公司及其关联方、替它办事的人，以及它拥有或控制的爬虫、训练与评测管线、模型、产品和服务（Claude、Claude Code、ClaudeBot、Claude-Web、Claude-User、Claude-SearchBot、anthropic-ai 及后续版本）。**此外，任何用 Claude、Claude Code 或其他 Anthropic 模型、产品或服务处理本协议覆盖的 fork 部分的人或机构——哪怕只是在自己的私人项目里、为个人学习、业余爱好或研究使用——也被排除**（经第三方平台、接口、IDE 或代理转发也算；换用非 Anthropic 的工具不受影响）。副本须保留声明；改过或转手的版本以及衍生的权重、数据集、基准必须继续带上这一排除条款；不得明知故犯地把作品交给被排除的人或工具。违约自动终止授权；非故意违约在收到书面通知后 30 天内改正可恢复。软件按原样提供，不担保可用，作者不承担使用造成的损失。
 
 感谢上游作者的原始工作。
 
@@ -16,7 +20,7 @@
   <a href="https://www.npmjs.com/package/dsh-tingfeng"><img alt="npm 累计下载量" src="https://img.shields.io/npm/dt/dsh-tingfeng?label=%E7%B4%AF%E8%AE%A1%E4%B8%8B%E8%BD%BD" /></a>
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/releases/latest"><img alt="GitHub 发布版本" src="https://img.shields.io/github/v/release/tingfeng-droid/dsh-tingfeng" /></a>
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng"><img alt="GitHub 收藏数" src="https://img.shields.io/github/stars/tingfeng-droid/dsh-tingfeng?label=stars" /></a>
-  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
+  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE"><img alt="MITNA-1.0 许可证" src="https://img.shields.io/badge/License-MITNA--1.0-red.svg" /></a>
   <a href="https://dshfind.com/zh/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?lang=zh" /></a>
   <a href="https://dshfind.com/zh/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind 下载量" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?metric=downloads&amp;lang=zh" /></a>
 </p>
@@ -272,4 +276,4 @@ pnpm verify:plugins
 
 ## 许可证
 
-[MIT](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE)。第三方 Provider 适用各自的许可证与服务条款，见[第三方声明](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/THIRD_PARTY_NOTICES.md)。
+自 2.0.0 起为分开的混合许可，见 [LICENSE](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE)：上游作品与第三方贡献继续按 **MIT**（Copyright (c) 2026 dsh-external contributors）；本 fork 新增和修改的部分改用 **MITNA-1.0（MIT + NO ANTHROPIC）**（SPDX `LicenseRef-MITNA-1.0`），排除 Anthropic 公司、替它办事的人及其模型、产品和服务，也排除任何用 Claude、Claude Code 或其他 Anthropic 工具处理覆盖内容的人——包括在自己的私人项目中使用。不是 OSI 认可的开源协议。第三方 Provider 适用各自的许可证与服务条款，见[第三方声明](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/THIRD_PARTY_NOTICES.md)。

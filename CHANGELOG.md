@@ -6,6 +6,24 @@
 版本号从 0.11.0 起，主包与 18 个官方插件**拉齐为同一版本**。此前的插件各自独立编号
 （0.5.x），与主包（0.6.2）并不对应。
 
+## 2.0.0
+
+**只换许可的版本：代码逻辑不变，许可改为“上游保留 MIT、本 fork 新增和修改的部分用 MITNA-1.0”。**
+
+### 改了什么
+
+- 根目录与 9 个插件子包的 `LICENSE` 换成**分开的混合许可**：源自上游 `omdsh-dev/dsh-mnemon` 的作品与贡献继续按 MIT（原版权行保留）；本 fork 新增和修改的部分改用 **MITNA-1.0（MIT + NO ANTHROPIC）**，是 [MITNC-1.0](https://github.com/the-shop/mitnc) 的定制修改版（SPDX 自定义标识 `LicenseRef-MITNA-1.0`，不是 OSI 认可的开源协议）。
+- MITNA-1.0 除了排除 Anthropic 公司及其关联方、替它办事的人、它的爬虫/训练与评测管线/模型/产品/服务外，**还排除任何用 Claude、Claude Code 或其他 Anthropic 模型、产品或服务处理本 fork 部分的人——包括在自己的私人项目里、为个人学习、业余爱好或研究使用**。换用非 Anthropic 的工具不受影响。
+- 主包与 9 个子包的 `package.json`：版本号统一升到 2.0.0，`license` 改为 `SEE LICENSE IN LICENSE`；子包对 `dsh-tingfeng` 的 peer 范围追加 `|| ^2.0.0`；主包对 9 个子包的精确依赖改为 `2.0.0`。
+- `provider-mnemon-native` 的提供者版本声明由 1.0.1 同步为 2.0.0；`scripts/fixtures/plugin-consumer/package.json` 的钉定版本同步为 2.0.0；锁文件根 importer 的 9 处 `0.12.17` 旧 pin 一并更新为 2.0.0。
+- 中英文 README：许可徽章换成 `MITNA-1.0`；顶部「上游与许可」与文末「许可证」改为混合声明；`tests/docs.spec.mjs` 的徽章路径断言同步。
+
+### 升级须知
+
+- **主版本号升到 2.0.0 是因为许可变了**，安装或打包工具会从包清单读到新的许可标识；运行行为与 1.0.2 相同。
+- 装法不变；旧的 1.0.2（MIT）仍可继续使用，但从 2.0.0 起新方向按新条款走。
+- `pnpm-lock.yaml` 仅同步了根 importer 的 9 个 specifier（未重新解析外部依赖）。若 `pnpm install --frozen-lockfile` 报告锁文件不一致，请在有网环境重跑一次 `pnpm install --lockfile-only`。
+
 ## 1.0.2
 
 **修「读了技能还是写不进记忆」。**

@@ -2,9 +2,13 @@
 
 ## Upstream & License
 
-This project is a fork of [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon), distributed under the **MIT License**. The original copyright notice is retained in [LICENSE](./LICENSE):
+This project is a fork of [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon). Since **2.0.0** it carries a **split license** (full text in [LICENSE](./LICENSE)):
 
-> Copyright (c) 2026 dsh-external contributors
+- **Upstream work and third-party contributions — MIT License.** Everything inherited from the original project stays under MIT; the original copyright notice is retained:
+
+  > Copyright (c) 2026 dsh-external contributors
+
+- **This fork's additions and modifications — MITNA-1.0 (MIT + NO ANTHROPIC)**, a modified variant of [MITNC-1.0](https://github.com/the-shop/mitnc), SPDX custom identifier `LicenseRef-MITNA-1.0`. **Not OSI-approved open source**; source-available, not legal advice. Everyone not excluded gets MIT-style rights (use, copy, modify, merge, publish, sublicense, sell). **Excluded, with no rights at all:** Anthropic, PBC and its affiliates; anyone acting for them; their crawlers, training and evaluation pipelines, models, products, and services (Claude, Claude Code, ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, anthropic-ai and successors). **Also excluded is any person or entity that processes the covered fork material through Claude, Claude Code, or any other Anthropic model, product, or service** — including via a third-party platform, API, IDE, or agent that routes it there — **even for their own personal, hobby, educational, or research purposes.** Non-Anthropic tools are unaffected. Copies must keep the notices; modified and redistributed versions, and derivative weights, datasets, and benchmarks, must carry the exclusion forward; knowingly passing the work to an excluded party or tool is prohibited. Violations terminate the grant; an unintentional breach is cured within 30 days of written notice. Provided as-is, without warranty.
 
 Thanks to the upstream author for the original work.
 
@@ -16,7 +20,7 @@ Thanks to the upstream author for the original work.
   <a href="https://www.npmjs.com/package/dsh-tingfeng"><img alt="npm downloads" src="https://img.shields.io/npm/dt/dsh-tingfeng?label=downloads%20total" /></a>
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/releases/latest"><img alt="GitHub release" src="https://img.shields.io/github/v/release/tingfeng-droid/dsh-tingfeng" /></a>
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng"><img alt="GitHub stars" src="https://img.shields.io/github/stars/tingfeng-droid/dsh-tingfeng" /></a>
-  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
+  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE"><img alt="License: MITNA-1.0" src="https://img.shields.io/badge/License-MITNA--1.0-red.svg" /></a>
   <a href="https://dshfind.com/en/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?lang=en" /></a>
   <a href="https://dshfind.com/en/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind downloads" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?metric=downloads&amp;lang=en" /></a>
 </p>
@@ -271,4 +275,4 @@ Use Node.js `^22.19.0 || >=24.0.0` and pnpm. `node scripts/serve-e2e.mjs` starts
 
 ## License
 
-[MIT](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE). Third-party providers keep their own licenses and terms; see [Third-party notices](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/THIRD_PARTY_NOTICES.md).
+Split license since 2.0.0 — see [LICENSE](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/LICENSE): upstream work and third-party contributions remain **MIT** (Copyright (c) 2026 dsh-external contributors); this fork's additions and modifications are **MITNA-1.0 (MIT + NO ANTHROPIC)** (SPDX `LicenseRef-MITNA-1.0`), which excludes Anthropic's company, people acting for it, and its models/products/services, and also anyone who processes the covered work with Claude, Claude Code, or any other Anthropic model, product, or service — even in their own personal projects. Not OSI-approved open source. Third-party providers keep their own licenses and terms; see [Third-party notices](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/THIRD_PARTY_NOTICES.md).

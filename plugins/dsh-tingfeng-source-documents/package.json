@@ -1,8 +1,8 @@
 {
   "name": "dsh-tingfeng-source-documents",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "Self-contained documents Source for Composable View Memory.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -52,7 +52,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",
-    "dsh-tingfeng": "^0.12.2 || ^1.0.0",
+    "dsh-tingfeng": "^0.12.2 || ^1.0.0 || ^2.0.0",
     "react": "^18.2.0"
   },
   "devDependencies": {

@@ -1,8 +1,8 @@
 {
   "name": "dsh-tingfeng-strategy-scoped",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "Additive Source selection and write narrowing for any Mnemon main Strategy.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -34,7 +34,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0",
-    "dsh-tingfeng": "^0.12.2 || ^1.0.0"
+    "dsh-tingfeng": "^0.12.2 || ^1.0.0 || ^2.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

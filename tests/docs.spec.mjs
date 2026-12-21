@@ -69,7 +69,7 @@ describe('documentation checks', () => {
     const images = [...header.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gu)].map(match => new URL(match[1].replaceAll('&amp;', '&')))
     const badges = images.filter(url => ['img.shields.io', 'dshfind.com'].includes(url.hostname))
     expect(badges).toHaveLength(7)
-    expect(badges.map(url => url.pathname)).toEqual(expect.arrayContaining(['/npm/v/dsh-tingfeng', '/npm/dt/dsh-tingfeng', '/github/v/release/tingfeng-droid/dsh-tingfeng', '/github/stars/tingfeng-droid/dsh-tingfeng', '/badge/License-MIT-yellow.svg']))
+    expect(badges.map(url => url.pathname)).toEqual(expect.arrayContaining(['/npm/v/dsh-tingfeng', '/npm/dt/dsh-tingfeng', '/github/v/release/tingfeng-droid/dsh-tingfeng', '/github/stars/tingfeng-droid/dsh-tingfeng', '/badge/License-MITNA--1.0-red.svg']))
     const catalog = badges.filter(url => url.hostname === 'dshfind.com')
     expect(catalog.map(url => url.searchParams.get('lang'))).toEqual([language === 'en' ? 'en' : 'zh', language === 'en' ? 'en' : 'zh'])
     expect(catalog.some(url => url.searchParams.get('metric') === 'downloads')).toBe(true)
