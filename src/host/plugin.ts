@@ -42,6 +42,7 @@ function optionalWorkspaceRegistry(ctx: HostContextShape): HostWorkspaceRegistry
   return {
     get: id => current()?.get(id),
     list: () => current()?.list() ?? [],
+    get environments() { return current()?.environments },
   }
 }
 

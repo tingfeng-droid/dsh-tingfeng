@@ -39,10 +39,11 @@ export function createViewHandler(runtime: LiveMnemonRuntime, engine: MemoryRunt
       const selectedWorkspaceId = optionalId(payload.workspaceId)
       const route = runtime.route({ ...(sessionId === undefined ? {} : { sessionId }), ...(selectedWorkspaceId === undefined ? {} : { workspaceId: selectedWorkspaceId }) })
       // A session whose Agent is not loaded yet keeps the workspace DSH's registry lists it under.
-      const sessionWorkspace = lifecycle?.workspaceRoot(sessionId) ?? route.effectiveWorkspace?.path
-      const workspaceId = route.selectedWorkspace?.path ?? sessionWorkspace
+      const sessionWorkspace = lifecycle?.workspaceRoot(sessionId) ?? runtime.workspaceDirectory(route.effectiveWorkspace)
+      const selectedDirectory = runtime.workspaceDirectory(route.selectedWorkspace)
+      const workspaceId = selectedDirectory ?? sessionWorkspace
       const aligned = route.aligned && (route.selectedWorkspace === undefined || sessionId === undefined
-        || sessionWorkspace !== undefined && resolve(route.selectedWorkspace.path) === resolve(sessionWorkspace))
+        || sessionWorkspace !== undefined && selectedDirectory !== undefined && resolve(selectedDirectory) === resolve(sessionWorkspace))
       const config = management.resolveConfig(runtime.config)
       const scope: MemoryOperationScope = { storage: config.storageScope,
         ...(workspaceId === undefined ? {} : { workspaceId }), ...(sessionId === undefined ? {} : { sessionId, agentId: sessionId }) }

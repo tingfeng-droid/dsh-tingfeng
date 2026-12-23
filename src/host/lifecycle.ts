@@ -14,8 +14,9 @@ import type {
   HostPreStepDecision,
   HostSessionEvent,
   HostUserMessage,
+  HostWorkspaceRegistry,
 } from "./dsh.ts"
-import { liveRootAgents } from "./dsh.ts"
+import { liveRootAgents, workspaceDirectoryPath } from "./dsh.ts"
 import type { Insight, RememberRequest, SearchRequest } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type { RuntimeMemoryMutation } from 'dsh-tingfeng-source-runtime/contracts'
 import type { DocumentMutation } from 'dsh-tingfeng-source-documents/contracts'
@@ -1416,9 +1417,12 @@ export class MnemonLifecycle {
   }
 
   private registeredWorkspaces(): string[] {
-    const registry = this.ctx.get('workspaceRegistry') as { list?: () => Array<{ path?: unknown }> } | undefined
+    const registry = this.ctx.get('workspaceRegistry') as HostWorkspaceRegistry | undefined
     const listed = typeof registry?.list === 'function' ? registry.list() : []
-    return listed.flatMap(workspace => typeof workspace?.path === 'string' && workspace.path.trim() !== '' ? [resolve(workspace.path)] : [])
+    return listed.flatMap(workspace => {
+      const directory = workspaceDirectoryPath(workspace, registry)
+      return typeof directory === 'string' && directory.trim() !== '' ? [resolve(directory)] : []
+    })
   }
 
   /** Resolve a complete task route for both status admission and actual creation. */

@@ -14,6 +14,7 @@
 
 - 宿主 0.4 删掉了 `agent/request-error`，一次模型请求的结束改由 `agent/request-finish` 广播，载荷里带的是归一化的结束原因 `reason`。子代理续跑纠正改听 `agent/request-finish`：只在结束原因是 `error` 或 `aborted` 且带有失败详情时读取 `reason.failure`，正常结束（`stop`、`tool-calls`、`max-tokens`）以及没有失败详情的结束直接交给下一个监听器。
 - 纠正行为原样保留：适配器在派发前以 `MALFORMED_RESPONSE` 拒绝 `mnemon_subagent_result` 时，每个子代理只纠正一次（含末尾多余字符的专门指引）；无用户查询（`no user query found in messages`）的拒绝仍从第 2 步起每个 `turn:step` 只纠正一次；成功时都是追加一条 `user/message` 并返回 `{ kind: 'retry' }`。监听器仍挂在瀑布链最前（`{ prepend: true }`）。
+- 兼容 DSH 0.4 的工作区记录变化：0.4 把目录路径从工作区记录的 `path` 字段移到了它的默认环境（`defaultEnvironmentId` + `workspaceRegistry.environments.mainDirectory`）。新增 `workspaceDirectoryPath` 统一取目录——旧宿主仍给 `path` 时优先用它，0.4 则读默认环境的主目录；取不到时返回 `undefined` 让调用方回退，不再对 `undefined` 调 `resolve` 而抛 `The "paths[0]" argument must be of type string`。`runtime`/`rpc`/`view-rpc`/`lifecycle` 里原先裸读 `workspace.path` 的地方都改走它，记忆系统状态页因此在 0.4 上能正常加载。客户端投影（`WorkspaceView`）在 0.4 仍带 `path`，前端无需改动。
 - 支持范围追加 DSH `>=0.4.0-alpha.1 <0.5.0-0`：主包 `engines.dsh` 与两个框架 peer（`@deepseek-ai/dsh-app-boot`、`@deepseek-ai/dsh-typert-protocol`）都在原有范围后追加这一段，旧版本段原样保留。子包的 `dsh-tingfeng` peer 范围、各包 `license` 与许可正文不动。
 - 主包与 9 个子包版本统一为 `2.0.1`，主包对这 9 个子包的精确依赖同步为 `2.0.1`，`provider-mnemon-native` 的提供者版本声明与 `scripts/fixtures/plugin-consumer/package.json` 的 8 个内部包钉定同步为 `2.0.1`。
 - 仓库内开发依赖更新到 DSH `0.4.0-alpha.1`（`@deepseek-ai/cordis` 到 `4.2.2-alpha.3`），并移除了 8 个在 npm 上已不存在的旧外部 provider 的 `devDependencies` 钉定（其 1.0.1 从未发布，测试夹具的 import 本来就找不到）。

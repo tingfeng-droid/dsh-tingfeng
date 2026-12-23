@@ -2,6 +2,7 @@ import { isDefaultSourceInstance, isWorkspaceStorageScope, type MnemonSyncAutoBa
 import { resolve } from 'node:path'
 import type { ResolvedConfig } from './config.ts'
 import type { HostAgent, HostAgentsService, HostWorkspace, HostWorkspaceRegistry } from './dsh.ts'
+import { workspaceDirectoryPath } from './dsh.ts'
 import { MnemonPackManager } from './pack.ts'
 import { MnemonReviewLedger } from './review-ledger.ts'
 import { MnemonGitSync } from './git-sync.ts'
@@ -281,7 +282,13 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
   forWorkspaceId(workspaceId: string): MnemonRuntimeGraph {
     this.assertOpen()
     const workspace = this.requireWorkspace(workspaceId)
-    return isWorkspaceStorageScope(this.current.config.storageScope) ? this.forWorkspacePath(workspace.path) : this.current
+    const directory = workspaceDirectoryPath(workspace, this.workspaceRegistry)
+    return isWorkspaceStorageScope(this.current.config.storageScope) && directory !== undefined ? this.forWorkspacePath(directory) : this.current
+  }
+
+  /** The directory of a registry workspace, across the DSH ≤0.3 / 0.4 record shapes. */
+  workspaceDirectory(workspace: HostWorkspace | undefined): string | undefined {
+    return workspaceDirectoryPath(workspace, this.workspaceRegistry)
   }
 
   /** Resolve a Web request, preferring its explicit inspection workspace. */
@@ -305,11 +312,13 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     const selectedWorkspace = request.workspaceId === undefined || request.workspaceId.trim() === ''
       ? effectiveWorkspace
       : this.requireWorkspace(request.workspaceId)
+    const effectiveDirectory = workspaceDirectoryPath(effectiveWorkspace, this.workspaceRegistry)
+    const selectedDirectory = workspaceDirectoryPath(selectedWorkspace, this.workspaceRegistry)
     const effectiveGraph = effectiveAgent !== undefined ? this.forAgent(effectiveAgent)
-      : effectiveWorkspace !== undefined && isWorkspaceStorageScope(this.current.config.storageScope) ? this.forWorkspacePath(effectiveWorkspace.path) : this.current
+      : effectiveDirectory !== undefined && isWorkspaceStorageScope(this.current.config.storageScope) ? this.forWorkspacePath(effectiveDirectory) : this.current
     const graph = selectedWorkspace === undefined
       ? effectiveGraph
-      : isWorkspaceStorageScope(this.current.config.storageScope) ? this.forWorkspacePath(selectedWorkspace.path) : this.current
+      : isWorkspaceStorageScope(this.current.config.storageScope) && selectedDirectory !== undefined ? this.forWorkspacePath(selectedDirectory) : this.current
     const selectedRoot = resolve(graph.directory)
     const effectiveRoot = resolve(effectiveGraph.directory)
     return {
@@ -427,6 +436,9 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     const normalized = path?.trim()
     if (normalized === undefined || normalized === '') return undefined
     const canonical = resolve(normalized)
-    return this.workspaceRegistry?.list().find(workspace => resolve(workspace.path) === canonical)
+    return this.workspaceRegistry?.list().find(workspace => {
+      const directory = workspaceDirectoryPath(workspace, this.workspaceRegistry)
+      return directory !== undefined && resolve(directory) === canonical
+    })
   }
 }

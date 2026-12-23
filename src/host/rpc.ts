@@ -41,7 +41,7 @@ function scoped(runtime: LiveMnemonRuntime, payload: Record<string, unknown>, li
   const route = runtime.route(requested)
   // Browser workspace ids, and sessions whose Agents are not loaded, resolve through the
   // authenticated DSH registry.
-  const workspaceId = route.selectedWorkspace?.path ?? lifecycle?.workspaceRoot(requested.sessionId)
+  const workspaceId = runtime.workspaceDirectory(route.selectedWorkspace) ?? lifecycle?.workspaceRoot(requested.sessionId)
   const scope: MemoryOperationScope = {
     storage: route.graph.config.storageScope,
     ...(workspaceId === undefined ? {} : { workspaceId }),

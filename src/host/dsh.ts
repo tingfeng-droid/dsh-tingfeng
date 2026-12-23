@@ -339,7 +339,10 @@ export function subagentProviderNames(service: HostSubagentsService): string[] {
 
 export interface HostWorkspace {
   readonly id: string
-  readonly path: string
+  /** DSH ≤0.3 named the directory on the record; 0.4 moved it to the default environment. */
+  readonly path?: string
+  /** DSH 0.4: the environment whose main directory is this workspace's directory. */
+  readonly defaultEnvironmentId?: string
   readonly title: string
   /** Sessions the workspace lists, whether or not their Agents are loaded. */
   readonly sessionIds?: readonly string[]
@@ -348,6 +351,33 @@ export interface HostWorkspace {
 export interface HostWorkspaceRegistry {
   get(id: string): HostWorkspace | undefined
   list(): HostWorkspace[]
+  /** DSH 0.4: directories live on environments; mainDirectory reads one by id. */
+  readonly environments?: { mainDirectory(id: string): string } | undefined
+}
+
+/**
+ * The directory a workspace's memory lives in. DSH ≤0.3 named it on the record
+ * (`path`); DSH 0.4 moved it to the workspace's default environment, read through
+ * the registry's `environments.mainDirectory`. Prefer the legacy field when a Host
+ * still supplies it, otherwise resolve the environment; an unresolvable workspace
+ * yields undefined so callers fall back rather than crash on `resolve(undefined)`.
+ */
+export function workspaceDirectoryPath(
+  workspace: HostWorkspace | undefined,
+  registry?: HostWorkspaceRegistry,
+): string | undefined {
+  if (workspace === undefined) return undefined
+  if (typeof workspace.path === 'string' && workspace.path.trim() !== '') return workspace.path
+  const environmentId = workspace.defaultEnvironmentId
+  if (typeof environmentId === 'string' && environmentId !== '' && registry?.environments !== undefined) {
+    try {
+      const directory = registry.environments.mainDirectory(environmentId)
+      if (typeof directory === 'string' && directory.trim() !== '') return directory
+    } catch {
+      // The environment record is gone or unreadable; treat the workspace as having no directory.
+    }
+  }
+  return undefined
 }
 
 export interface HostSubagentResult {
