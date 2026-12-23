@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-provider-mnemon-native",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Native Mnemon CLI Provider child for Memory Spaces.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -29,7 +29,7 @@
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/cordis": "^4.2.0 || ~4.2.2-alpha.3",
     "dsh-tingfeng-source-memory-spaces": "*"
   },
   "devDependencies": {
