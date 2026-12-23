@@ -108,7 +108,7 @@ npx @deepseek-ai/dsh web
 4. 使用记忆空间时，可用 `npm install --global @mnemon-dev/mnemon` 安装 Mnemon Native 所需的 CLI，或在记忆空间页面启用其他 Provider。
 5. 在**插件 → 可组合记忆**中选择主策略与增强。
 
-dsh-tingfeng 支持已发布的 DSH `0.3.0-rc.1`，同时保留对 `0.2.2-rc.1`、`0.2.1` RC 系列和 `0.2.0-rc.2` 的支持。RC1 及以后要求 Node.js >=24.9.0；旧版宿主遵循其各自的 Node.js 要求。同一个包也用于桌面版的插件页、命令行 `dsh plugin --profile web add dsh-tingfeng`，以及 Headless：`dsh plugin --profile headless add dsh-tingfeng`；更早的宿主请继续使用[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)为其列出的版本。接下来可以看[入门指南](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/getting-started.md)，已有安装的升级见[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)。
+dsh-tingfeng 支持 DSH `0.4.0-alpha.1` 和已发布的 `0.3.0-rc.1`，同时保留对 `0.2.2-rc.1`、`0.2.1` RC 系列和 `0.2.0-rc.2` 的支持。RC1 及以后要求 Node.js >=24.9.0；旧版宿主遵循其各自的 Node.js 要求。同一个包也用于桌面版的插件页、命令行 `dsh plugin --profile web add dsh-tingfeng`，以及 Headless：`dsh plugin --profile headless add dsh-tingfeng`；更早的宿主请继续使用[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)为其列出的版本。接下来可以看[入门指南](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/getting-started.md)，已有安装的升级见[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)。
 
 **从 0.2.x 升到 0.3.0 要多做一步。** 插件的框架依赖必须与宿主对齐，否则应用本身能启动、但**每个会话都打不开**。重启前把 profile 的 `package.json` 里 `@deepseek-ai/cordis` 提到 `4.2.0`、`@deepseek-ai/dsh-typert-protocol` 提到 `0.3.0-rc.1`；宿主的兼容门禁只读 `engines.dsh`，**不会替你发现这个问题**。详见[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)。
 

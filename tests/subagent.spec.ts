@@ -1766,12 +1766,12 @@ describe('Mnemon memory subagent coordinator', () => {
     } }
     const coordinator = new MnemonSubagentCoordinator(publishing, runtimeSource(), registry.value)
     await coordinator.remember(parent(), { content: 'Durable choice' }, new AbortController().signal)
-    expect([...handlers.keys()].sort()).toEqual(['agent/pre-step', 'agent/request-error'])
+    expect([...handlers.keys()].sort()).toEqual(['agent/pre-step', 'agent/request-finish'])
     const live = new AbortController().signal
     const step = handlers.get('agent/pre-step')!
     // Nothing changes before a refusal.
     await expect(step({ messages: [], step: 2, signal: live } as never, async () => ({ kind: 'enter', messages: [] }))).resolves.toEqual({ kind: 'enter', messages: [] })
-    await expect(handlers.get('agent/request-error')!({ turn: 1, step: 3, failure: { message: 'no user query found in messages', code: 'SERVER_ERROR' }, signal: live } as never, async () => undefined))
+    await expect(handlers.get('agent/request-finish')!({ turn: 1, step: 3, reason: { kind: 'error', failure: { message: 'no user query found in messages', code: 'SERVER_ERROR' } }, signal: live } as never, async () => undefined))
       .resolves.toEqual({ kind: 'retry' })
     expect(append).toHaveBeenCalledExactlyOnceWith('user/message', expect.objectContaining({ content: [{ type: 'text', text: CONTINUATION_TEXT }] }), { surfaceOp: 'append' })
     await expect(step({ messages: [], step: 4, signal: live } as never, async () => ({ kind: 'enter', messages: [] })))

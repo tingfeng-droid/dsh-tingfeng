@@ -6,6 +6,24 @@
 版本号从 0.11.0 起，主包与 18 个官方插件**拉齐为同一版本**。此前的插件各自独立编号
 （0.5.x），与主包（0.6.2）并不对应。
 
+## 2.0.1
+
+**适配 DSH `0.4.0-alpha.1`：行为不变，只跟随宿主把所监听的事件换到新名字。**
+
+### 改了什么
+
+- 宿主 0.4 删掉了 `agent/request-error`，一次模型请求的结束改由 `agent/request-finish` 广播，载荷里带的是归一化的结束原因 `reason`。子代理续跑纠正改听 `agent/request-finish`：只在结束原因是 `error` 或 `aborted` 且带有失败详情时读取 `reason.failure`，正常结束（`stop`、`tool-calls`、`max-tokens`）以及没有失败详情的结束直接交给下一个监听器。
+- 纠正行为原样保留：适配器在派发前以 `MALFORMED_RESPONSE` 拒绝 `mnemon_subagent_result` 时，每个子代理只纠正一次（含末尾多余字符的专门指引）；无用户查询（`no user query found in messages`）的拒绝仍从第 2 步起每个 `turn:step` 只纠正一次；成功时都是追加一条 `user/message` 并返回 `{ kind: 'retry' }`。监听器仍挂在瀑布链最前（`{ prepend: true }`）。
+- 支持范围追加 DSH `>=0.4.0-alpha.1 <0.5.0-0`：主包 `engines.dsh` 与两个框架 peer（`@deepseek-ai/dsh-app-boot`、`@deepseek-ai/dsh-typert-protocol`）都在原有范围后追加这一段，旧版本段原样保留。子包的 `dsh-tingfeng` peer 范围、各包 `license` 与许可正文不动。
+- 主包与 9 个子包版本统一为 `2.0.1`，主包对这 9 个子包的精确依赖同步为 `2.0.1`，`provider-mnemon-native` 的提供者版本声明与 `scripts/fixtures/plugin-consumer/package.json` 的 8 个内部包钉定同步为 `2.0.1`。
+- 仓库内开发依赖更新到 DSH `0.4.0-alpha.1`（`@deepseek-ai/cordis` 到 `4.2.2-alpha.3`），并移除了 8 个在 npm 上已不存在的旧外部 provider 的 `devDependencies` 钉定（其 1.0.1 从未发布，测试夹具的 import 本来就找不到）。
+
+### 升级须知
+
+- 2.0.0 仍然有效，它只是面向上一代宿主（DSH 0.3.0）的发布；本版没有改动 2.0.0 的许可条款，只做宿主适配与版本号递增。
+- 运行在 DSH 0.4.0-alpha.1 上的 profile，其 `@deepseek-ai/cordis` 需要是 `4.2.2-alpha.3` 这一代，`@deepseek-ai/dsh-typert-protocol` 到 `0.4.0-alpha.1`。
+- 锁文件已按 0.4 开发依赖重新解析；若在其他机器上 `pnpm install --frozen-lockfile` 报不一致，请在有网环境重跑 `pnpm install --lockfile-only`。
+
 ## 2.0.0
 
 **只换许可的版本：代码逻辑不变，许可改为“上游保留 MIT、本 fork 新增和修改的部分用 MITNA-1.0”。**

@@ -89,10 +89,10 @@ interface PreStepPayload {
   signal: AbortSignal
 }
 
-interface RequestErrorPayload {
+interface RequestFinishPayload {
   turn: number
   step: number
-  failure?: { code?: string; message?: string }
+  reason: { kind: string; failure?: { code?: string; message?: string } }
   signal: AbortSignal
 }
 
@@ -104,6 +104,11 @@ function hasUserText(message: HostUserMessage): boolean {
 }
 
 /**
+ * DSH 0.4 reports a finished model-request attempt through
+ * `agent/request-finish`, which replaced the earlier request-failure event. Only
+ * an errored or aborted attempt carries the normalized adapter failure; a
+ * successful finish has no failure and is left to the next handler.
+ *
  * Some chat templates refuse a request without a user query: Ollama 0.33
  * serving Qwen3.x answers 500 "no user query found in messages" (#327). A
  * delegated child's only user turn is its prompt. Once tool results fill the
@@ -124,14 +129,16 @@ function continueAfterRefusal(agent: HostAgent): Array<() => unknown> {
   const retried = new Set<string>()
   const turn = () => createPluginMessage(CONTINUATION_TEXT, 'instructions')
   return [
-    agent.ctx.on('agent/request-error', (async (payload: RequestErrorPayload, next: () => Promise<unknown>) => {
+    agent.ctx.on('agent/request-finish', (async (payload: RequestFinishPayload, next: () => Promise<unknown>) => {
+      const failure = payload.reason?.kind === 'error' || payload.reason?.kind === 'aborted' ? payload.reason.failure : undefined
+      if (failure === undefined) return next()
       const step = `${payload.turn}:${payload.step}`
       const session = agent.session
       if (payload.signal.aborted || typeof session.append !== 'function') return next()
       // A completion tool the adapter refused before dispatch ran nothing, so one
       // corrective request costs a single step and cannot repeat a finished write.
-      const failureMessage = payload.failure?.message ?? ''
-      if (payload.failure?.code === 'MALFORMED_RESPONSE' && MALFORMED_RESULT.test(failureMessage)) {
+      const failureMessage = failure.message ?? ''
+      if (failure.code === 'MALFORMED_RESPONSE' && MALFORMED_RESULT.test(failureMessage)) {
         noteMalformedResult(failureMessage, retriedResult)
         if (retriedResult) return next()
         retriedResult = true

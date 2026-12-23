@@ -1,4 +1,5 @@
 import { Context } from '@deepseek-ai/cordis'
+import { createVolatile } from '@deepseek-ai/cosmokit'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryCompositionUnavailableError } from '../src/core/generation.ts'
@@ -13,8 +14,17 @@ function setup() {
   const agentContext = new Context()
   // DSH 0.3.0's Config makes both persona templates required `Volatile<string>`
   // references (each assembly reads the current value); 0.2.x accepted a bare `{}`.
-  const persona = (text: string) => ({ get: () => text }) as never
-  const prompt = new SystemPrompt(agentContext, { personaPrefix: persona(''), personaSuffix: persona('') })
+  // DSH 0.4 makes `includeHarnessIdentity`, `includeRuntimeContext` and `toolOrder` required
+  // `Volatile` config references as well; the defaults mirror SystemPrompt's own schema.
+  const volatile = <T>(value: T) => createVolatile(value)
+  const persona = (text: string) => volatile(text)
+  const prompt = new SystemPrompt(agentContext, {
+    includeHarnessIdentity: volatile(true),
+    includeRuntimeContext: volatile(true),
+    personaPrefix: persona(''),
+    personaSuffix: persona(''),
+    toolOrder: volatile(undefined),
+  })
   const events: HostSessionEvent[] = [{ type: 'turn/start', data: { turn: 1 } }]
   const agent = {
     id: 'real-prompt-session',

@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-strategy-scoped",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Additive Source selection and write narrowing for any Mnemon main Strategy.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
