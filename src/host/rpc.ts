@@ -232,6 +232,19 @@ function modelRoute(input: Record<string, unknown>, missing = 'a draft model nee
  * Model View, Source list or prompt. Injected rather than looked up on the
  * runtime so a read-only or memory-less Host still serves its skill page.
  */
+/** One installed package the updater may move aside before running pnpm. */
+export interface UpdateBackup { directory: string; packageDir: string; version?: string | undefined }
+
+/**
+ * Windows update recovery: when pnpm fails with ERR_PNPM_EPERM and leaves
+ * the package directory as an empty shell, restore the pre-update snapshot
+ * instead of leaving a broken install. Kept next to the skill port because
+ * both are optional Host capabilities looked up on demand.
+ */
+export interface VersionUpdateRecoveryPort {
+  /** Restore the previous package files and profile metadata, returning whether the package is usable again. */
+  restore(component: string, backup: UpdateBackup, profileDir: string): Promise<boolean>
+}
 export interface SkillLibraryPort {
   overview(workspace?: string): Promise<unknown>
   detail(target: unknown, workspace?: string): Promise<unknown>

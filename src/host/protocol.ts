@@ -1037,4 +1037,8 @@ export interface VersionUpdateResult {
   updated: boolean
   restartRequired: boolean
   output?: string
+  /** Where the previous package was backed up before this update, when it still exists. */
+  backupPath?: string
+  /** Set when an ERR_PNPM_EPERM retry recovered the previous package instead of completing the update. */
+  restored?: boolean
 }

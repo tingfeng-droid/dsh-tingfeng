@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { accessSync, constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -178,6 +178,56 @@ export function pluginPackageVersion(): string {
 }
 const CHECK_TIMEOUT_MS = 10_000
 const UPDATE_TIMEOUT_MS = 10 * 60_000
+
+/** Windows file locks surface as EPERM/EBUSY from pnpm's rename step; on POSIX they are ordinary failures. */
+export function windowsUpdateLockError(output: string): boolean {
+  return /\b(?:ERR_PNPM_EPERM|ERR_PNPM_EBUSY|ERR_PNPM_EACCES|EPERM|EBUSY|EACCES)\b/u.test(output)
+}
+
+/** A package directory that pnpm emptied before its rename failed (EPERM leaves an empty shell). */
+function emptyPackageShell(directory: string): boolean {
+  try { return readdirSync(directory).length === 0 } catch { return !existsSync(directory) }
+}
+
+interface UpdateBackup {
+  directory: string
+  packageDir: string
+  version?: string | undefined
+  profileManifest?: Buffer | undefined
+  lockfile?: Buffer | undefined
+}
+
+/** Copy the installed package (and the profile's manifest and lockfile) aside before pnpm replaces it. */
+function captureUpdateBackup(profileDir: string, packageDir: string, version: string | undefined, backupRoot: string): UpdateBackup | undefined {
+  if (!existsSync(join(packageDir, 'package.json'))) return undefined
+  try {
+    mkdirSync(backupRoot, { recursive: true })
+    const directory = join(backupRoot, 'package-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8))
+    const copy = join(directory, 'package')
+    mkdirSync(directory, { recursive: true })
+    cpSync(packageDir, copy, { recursive: true, verbatimSymlinks: true })
+    const profileManifest = readFileSync(join(profileDir, 'package.json'))
+    let lockfile: Buffer | undefined
+    try { lockfile = readFileSync(join(profileDir, 'pnpm-lock.yaml')) } catch { /* no lockfile yet */ }
+    writeFileSync(join(directory, 'profile-package.json'), profileManifest)
+    if (lockfile !== undefined) writeFileSync(join(directory, 'pnpm-lock.yaml'), lockfile)
+    return { directory, packageDir: copy, version, profileManifest, lockfile }
+  } catch { return undefined }
+}
+
+/** Put the backed-up package and profile metadata back in place; true only when the package is usable again. */
+function restoreUpdateBackup(backup: UpdateBackup, profileDir: string, component: string): boolean {
+  try {
+    const packageDir = join(profileDir, 'node_modules', component)
+    if (!emptyPackageShell(packageDir)) return false
+    rmSync(packageDir, { recursive: true, force: true })
+    mkdirSync(dirname(packageDir), { recursive: true })
+    cpSync(backup.packageDir, packageDir, { recursive: true, verbatimSymlinks: true })
+    if (backup.profileManifest !== undefined) writeFileSync(join(profileDir, 'package.json'), backup.profileManifest)
+    if (backup.lockfile !== undefined) writeFileSync(join(profileDir, 'pnpm-lock.yaml'), backup.lockfile)
+    return manifest(join(packageDir, 'package.json'))?.name === component
+  } catch { return false }
+}
 /** A check waits this long for an update that is finishing, within the browser's 15 s check deadline. */
 const IN_FLIGHT_WAIT_MS = 3_000
 const MAX_UPDATE_OUTPUT_BYTES = 16 * 1024
@@ -773,11 +823,49 @@ export class VersionUpdateManager {
     }
     const pnpm = this.executable('pnpm')
     if (install.mode !== 'npm' || install.profileDir === undefined || pnpm === undefined) throw new Error('This dsh-tingfeng installation cannot be updated automatically')
-    const output = await resultOrThrow(this.processRunner, pnpm, ['add', `${component}@${latest}`, '--save-exact'], UPDATE_TIMEOUT_MS, { cwd: install.profileDir })
+    const spec = `${component}@${latest}`
+    const previousInstalledVersion = manifest(join(install.profileDir, 'node_modules', component, 'package.json'))?.version
+    if (previousInstalledVersion !== previousVersion) throw new Error(`${component} changed on disk before the update (${previousInstalledVersion ?? 'absent'}); recheck versions and try again`)
+    const packageDir = join(install.profileDir, 'node_modules', component)
+    // Windows: pnpm's rename of the old package directory fails with ERR_PNPM_EPERM while files are
+    // loaded. Keep a copy outside the profile so an empty shell can be restored instead of leaving a broken install.
+    const backup = process.platform === 'win32' ? captureUpdateBackup(install.profileDir, packageDir, previousVersion, join(install.profileDir, 'update-backups')) : undefined
+    const args = ['add', spec, '--save-exact']
+    const first = await this.processRunner(pnpm, args, { timeoutMs: UPDATE_TIMEOUT_MS, maxOutputBytes: MAX_UPDATE_OUTPUT_BYTES, cwd: install.profileDir })
+    let output = first
+    let restored = false
+    const locked = first.exitCode !== 0 && windowsUpdateLockError((first.stderr ?? '') + '\n' + (first.stdout ?? ''))
+    if (locked && emptyPackageShell(packageDir)) {
+      // Remove the empty directory pnpm could not rename, then retry once. A non-empty directory is never touched.
+      try { rmSync(packageDir, { recursive: true, force: true }) } catch { /* retry will report it */ }
+      output = await this.processRunner(pnpm, args, { timeoutMs: UPDATE_TIMEOUT_MS, maxOutputBytes: MAX_UPDATE_OUTPUT_BYTES, cwd: install.profileDir })
+      const afterRetry = manifest(join(packageDir, 'package.json'))?.version
+      if (output.exitCode !== 0 && (afterRetry !== latest || emptyPackageShell(packageDir))) {
+        const didRestore = backup !== undefined && restoreUpdateBackup(backup, install.profileDir, component)
+        const detail = ((output.stderr ?? '').trim() || (output.stdout ?? '').trim() || 'exit ' + String(output.exitCode)).slice(-1_500)
+        const repair = `Quit DSH completely, run pnpm add ${spec} --save-exact in ${install.profileDir}, then start DSH again.`
+        const where = backup !== undefined && existsSync(backup.directory) ? ` Backup of the previous package: ${join(backup.directory, 'package')}.` : ''
+        throw Object.assign(new Error(`${locked ? 'Windows file lock (ERR_PNPM_EPERM) prevented updating ' + component : component + ' update failed'}: ${detail}. ${didRestore ? `Restored ${component}@${previousVersion}; the previous installation is intact.` : 'The previous installation could not be restored automatically.'}${where} ${repair}`), { backupPath: backup?.directory, restored: didRestore })
+      }
+    }
+    if (output.exitCode !== 0) {
+      if (backup !== undefined && emptyPackageShell(packageDir)) {
+        // A non-lock failure can still leave an empty shell; restore it rather than leaving nothing.
+        const didRestore = restoreUpdateBackup(backup, install.profileDir, component)
+        const detail = ((output.stderr ?? '').trim() || (output.stdout ?? '').trim() || 'exit ' + String(output.exitCode)).slice(-1_500)
+        throw Object.assign(new Error(`${component} update failed: ${detail}.${didRestore ? ` Restored ${component}@${previousVersion}.` : ' The previous installation could not be restored automatically.'} Quit DSH completely, run pnpm add ${spec} --save-exact in ${install.profileDir}, then start DSH again.${backup !== undefined && existsSync(backup.directory) ? ` Backup of the previous package: ${join(backup.directory, 'package')}.` : ''}`), { backupPath: backup?.directory, restored: didRestore })
+      }
+      const detail = (output.stderr ?? '').trim() || (output.stdout ?? '').trim() || 'exit ' + String(output.exitCode)
+      throw new Error(detail)
+    }
     // The running module may still reside in pnpm's old versioned directory.
     // Read the profile's current public link, not that stale package path.
-    const installedVersion = manifest(join(install.profileDir, 'node_modules', component, 'package.json'))?.version
-    if (installedVersion !== latest) throw new Error(`${component} update did not install the requested version ${latest}; found ${installedVersion ?? 'no package'}`)
+    const installedVersion = manifest(join(packageDir, 'package.json'))?.version
+    if (installedVersion !== latest) {
+      if (backup !== undefined && emptyPackageShell(packageDir)) restored = restoreUpdateBackup(backup, install.profileDir, component)
+      throw Object.assign(new Error(`${component} update did not install the requested version ${latest}; found ${installedVersion ?? 'no package'}`), { restored, backupPath: backup?.directory })
+    }
+    if (backup !== undefined) { try { rmSync(backup.directory, { recursive: true, force: true }) } catch { /* a leftover backup is harmless */ } }
     const outputText = updateOutput(output)
     if (component === DSH_MNEMON_PACKAGE) this.dshMnemonVersion = installedVersion
     this.remember(component, previousVersion)
