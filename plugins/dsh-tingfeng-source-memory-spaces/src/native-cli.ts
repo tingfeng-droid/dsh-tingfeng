@@ -1,7 +1,7 @@
 import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { createRequire } from 'node:module'
-import { dirname, join, posix, win32 } from 'node:path'
+import { dirname, join, posix, resolve, win32 } from 'node:path'
 
 interface NpmManifest { name?: string; version?: string; optionalDependencies?: Record<string, string> }
 function manifest(path: string): NpmManifest | undefined {
@@ -34,8 +34,34 @@ export function mnemonNpmLauncher(command: string): string | undefined {
       if (manifest(join(dirname(dirname(launcher)), 'package.json'))?.name === MNEMON_NPM_PACKAGE
         && existsSync(launcher) && readFileSync(command, 'utf8').replaceAll('\\', '/').includes('node_modules/@mnemon-dev/mnemon/bin/mnemon.js')) return launcher
     } catch {}
+    // Yarn Classic writes a multi-layer shim: %LOCALAPPDATA%\Yarn\bin\mnemon.cmd points at
+    // ..\Data\global\node_modules\@mnemon-dev\mnemon\bin\mnemon.js. Read the launcher the
+    // shim names, verify its package identity, and execute it with Node (never the .cmd itself).
+    try {
+      const script = readFileSync(command, 'utf8').replaceAll('\\', '/')
+      const match = /([^"\r\n]*node_modules\/@mnemon-dev\/mnemon\/bin\/mnemon\.js)/u.exec(script)
+      if (match !== null) {
+        // Yarn's shim spells the directory as %dp0% (the file's own folder); strip that prefix and
+        // resolve what remains from the shim's folder, keeping ..\Data\global intact.
+        const relativeTarget = match[1]!.trim().replace(/^~?\/?/u, '').replace(/^(?:%~?dp0%)?[\\/]*/iu, '')
+        const candidates = [resolve(dirname(command), relativeTarget), resolve(dirname(command), '..', 'Data', 'global', relativeTarget)]
+        for (const candidate of candidates) {
+          const launcher = resolve(candidate)
+          if (existsSync(launcher) && manifest(join(dirname(dirname(launcher)), 'package.json'))?.name === MNEMON_NPM_PACKAGE) return launcher
+        }
+      }
+    } catch {}
   }
   return undefined
+}
+
+/** Windows NVM for Windows v2 shim mode puts hard-linked proxy programs in NVM_HOME; never execute those as a CLI. */
+export function isWindowsNvmShimExecutable(path: string, platform = process.platform, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (platform !== 'win32') return false
+  const nvmHome = envValue(env, 'NVM_HOME', 'win32')?.trim()
+  if (nvmHome === undefined || nvmHome === '') return false
+  const relative = win32.relative(hostToWin32(nvmHome), hostToWin32(path))
+  return relative !== '' && !relative.startsWith('..') && !win32.isAbsolute(relative)
 }
 
 /** The version of the recognized npm package behind a launcher, for crash diagnostics. */
@@ -103,10 +129,19 @@ export interface CommandDiscoveryOptions {
 function pathApi(platform: NodeJS.Platform): typeof posix | typeof win32 {
   return platform === 'win32' ? win32 : posix
 }
+/** A win32 spelling of a concrete directory on this machine (for simulated-Windows lookups). */
+function hostToWin32(path: string): string {
+  return process.platform === 'win32' ? path : path.replaceAll('/', '\\')
+}
+/** The host spelling of a win32 path, so existence can be checked across platforms in tests. */
+function win32ToHost(path: string): string {
+  return process.platform === 'win32' ? path : win32.normalize(path).replaceAll('\\', '/')
+}
 
 function expandHome(path: string, home = homedir(), platform = process.platform): string {
   if (path === '~') return home
-  return path.startsWith('~/') || path.startsWith('~\\') ? pathApi(platform).join(home, path.slice(2)) : path
+  if (path.startsWith('~/') || path.startsWith('~\\')) return pathApi(platform).join(platform === 'win32' ? hostToWin32(home) : home, path.slice(2))
+  return path
 }
 
 function envValue(env: NodeJS.ProcessEnv, name: string, platform: NodeJS.Platform): string | undefined {
@@ -123,6 +158,80 @@ export function isMnemonExecutable(path: string, platform = process.platform): b
   } catch {
     return false
   }
+}
+
+const PACKAGE_BIN_ENV_KEYS = ['PNPM_CONFIG_GLOBAL_BIN_DIR', 'NPM_CONFIG_GLOBAL_BIN_DIR', 'NPM_CONFIG_PREFIX', 'NPM_CONFIG_USERCONFIG', 'NPM_CONFIG_GLOBALCONFIG', 'PNPM_CONFIG_HOME', 'XDG_CONFIG_HOME', 'YARN_PREFIX', 'YARN_CONFIG_PREFIX'] as const
+
+function iniSettings(text: string): string {
+  // Strip comments line by line; only top-level key=value lines are read.
+  return text.split(/\r?\n/u).map(line => line.replace(/^[ \t]*[#;].*$/u, '')).join('\n')
+}
+function unquote(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  const trimmed = value.trim()
+  if (trimmed === '') return undefined
+  if (trimmed.startsWith('~')) return undefined // expansion needs the home directory; handled by the caller through explicit paths
+  return trimmed.replace(/^"(.*)"$/u, '$1').replace(/^'(.*)'$/u, '$1').trim()
+}
+function readText(path: string): string | undefined {
+  try { return readFileSync(win32ToHost(path), 'utf8') } catch { return undefined }
+}
+
+/**
+ * Global command directories configured by pnpm, npm and Yarn Classic on Windows.
+ * Only user- and machine-level configuration is read (never a project's .npmrc):
+ *   - npm: NPM_CONFIG_PREFIX, npm_config_global_bin_dir, ~/.npmrc global-bin-dir / prefix
+ *   - pnpm: PNPM_CONFIG_GLOBAL_BIN_DIR, pnpm config/rc global-bin-dir, config/config.yaml globalBinDir
+ *   - Yarn Classic: the configured prefix/bin, YARN_PREFIX, %LOCALAPPDATA%\Yarn\bin
+ * Explicit PATH and cliPath matches still win because callers check them first.
+ */
+export function configuredWindowsBins(env: NodeJS.ProcessEnv, home: string): string[] {
+  const home32 = hostToWin32(home)
+  const get = (name: string): string | undefined => envValue(env, name, 'win32')?.trim()
+  /** An absolute directory from the environment: Windows spelling, or the host's own absolute spelling under simulation. */
+  const envDir = (value: string | undefined): string | undefined => {
+    const v = value?.trim(); if (v === undefined || v === '') return undefined
+    const w = hostToWin32(v)
+    return win32.isAbsolute(w) ? win32.normalize(w) : undefined
+  }
+  const directory = (value: string | undefined): string | undefined => { const v = unquote(value); return v !== undefined && win32.isAbsolute(v) ? win32.normalize(v) : undefined }
+  const localAppData = envDir(get('LOCALAPPDATA')) ?? win32.join(home32, 'AppData', 'Local')
+  const appData = envDir(get('APPDATA')) ?? win32.join(home32, 'AppData', 'Roaming')
+  const userNpmrc = envDir(get('NPM_CONFIG_USERCONFIG')) ?? win32.join(home32, '.npmrc')
+  const user = iniSettings(readText(userNpmrc) ?? '')
+  const globalBin = /^[ \t]*global-bin-dir[ \t]*=[ \t]*(.+)$/imu
+  const prefix = /^[ \t]*prefix[ \t]*=[ \t]*(.+)$/imu
+  const xdg = envDir(get('XDG_CONFIG_HOME'))
+  const pnpmHomeEnv = envDir(get('PNPM_HOME'))
+  const pnpmConfigDir = envDir(get('PNPM_CONFIG_HOME')) ?? (xdg !== undefined ? win32.join(xdg, 'pnpm') : win32.join(localAppData, 'pnpm', 'config'))
+  const pnpmRc = iniSettings(readText(win32.join(pnpmConfigDir, 'rc')) ?? '')
+  const pnpmYaml = iniSettings(readText(win32.join(pnpmConfigDir, 'config.yaml')) ?? '')
+  const nvm = envDir(get('NVM_SYMLINK'))
+  const npmGlobal = envDir(get('NPM_CONFIG_GLOBALCONFIG')) ?? (nvm !== undefined ? win32.join(nvm, 'etc', 'npmrc') : undefined)
+  const npmGlobalText = iniSettings(npmGlobal === undefined ? '' : readText(npmGlobal) ?? '')
+  const pnpmBin = envDir(get('PNPM_CONFIG_GLOBAL_BIN_DIR'))
+    ?? envDir(get('NPM_CONFIG_GLOBAL_BIN_DIR'))
+    ?? directory(pnpmYaml.match(/^globalBinDir:[ \t]*(.+)$/mu)?.[1])
+    ?? directory(user.match(globalBin)?.[1])
+    ?? directory(pnpmRc.match(globalBin)?.[1])
+  const npmPrefix = envDir(get('NPM_CONFIG_PREFIX'))
+    ?? directory(user.match(prefix)?.[1])
+    ?? directory(npmGlobalText.match(prefix)?.[1])
+  const yarnPrefixSetting = /^[ \t]*prefix[ \t]*:[ \t]*(.+)$/mu.exec(readText(win32.join(home32, '.yarnrc')) ?? '')?.[1]
+  const yarnPrefix = envDir(get('YARN_PREFIX')) ?? directory(unquote(yarnPrefixSetting))
+  const bins: Array<string | undefined> = [
+    pnpmBin,
+    npmPrefix === undefined ? undefined : win32.join(npmPrefix, 'node_modules', '.bin'),
+    npmPrefix,
+    yarnPrefix === undefined ? undefined : win32.join(yarnPrefix, 'bin'),
+    yarnPrefix,
+    win32.join(localAppData, 'Yarn', 'bin'),
+    pnpmHomeEnv, pnpmHomeEnv === undefined ? undefined : win32.join(pnpmHomeEnv, 'bin'),
+    nvm,
+    win32.join(localAppData, 'pnpm'), win32.join(localAppData, 'pnpm', 'bin'), win32.join(appData, 'npm'),
+    win32.join(nvm ?? win32.join(appData, '..', 'Local'), 'Data', 'global', 'node_modules', '.bin'),
+  ]
+  return [...new Set(bins.filter((value): value is string => value !== undefined && win32.isAbsolute(value)).map(win32ToHost))]
 }
 
 function windowsCommonCliPaths(env: NodeJS.ProcessEnv, home: string): string[] {
@@ -148,7 +257,10 @@ function windowsCommonCliPaths(env: NodeJS.ProcessEnv, home: string): string[] {
 }
 
 function commonCliPaths(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home: string): string[] {
-  if (platform === 'win32') return windowsCommonCliPaths(env, home)
+  if (platform === 'win32') {
+    const configured = configuredWindowsBins(env, home).flatMap(dir => [win32.join(dir, 'mnemon.exe'), win32.join(dir, 'mnemon.cmd')])
+    return [...new Set([...configured, ...windowsCommonCliPaths(env, home)])]
+  }
   return UNIX_COMMON_CLI_PATHS.map(candidate => expandHome(candidate, home, platform))
 }
 
@@ -164,6 +276,7 @@ export function findMnemonCommand(
   const paths = pathApi(platform)
   const resolveCommand = (command: string): string | undefined => {
     const expanded = expandHome(command, home, platform)
+    const hostPath = (value: string): string => platform === 'win32' ? win32ToHost(value) : value
     // Explicit paths remain authoritative even when missing, so execution
     // reports the configured path instead of silently choosing another CLI.
     if (expanded.includes('/') || expanded.includes('\\')) return expanded
@@ -171,7 +284,8 @@ export function findMnemonCommand(
     for (const directory of (envValue(env, 'PATH', platform) ?? '').split(paths.delimiter)) {
       if (directory === '') continue
       for (const name of names) {
-        const path = paths.join(directory, name)
+        const path = hostPath(paths.join(directory, name))
+        if (/\.exe$/i.test(name) && isWindowsNvmShimExecutable(path, platform, env)) continue
         if (/\.cmd$/i.test(name) && mnemonNpmLauncher(path) === undefined) continue
         if (isExecutable(path)) return path
       }
@@ -186,7 +300,9 @@ export function findMnemonCommand(
   }
   const fromPath = resolveCommand('mnemon')
   if (fromPath !== undefined) return fromPath
+  // Configured global directories (pnpm/npm/Yarn) come before guessed common locations; PATH still wins above.
   for (const path of commonCliPaths(platform, env, home)) {
+    if (/\.cmd$/i.test(path) && mnemonNpmLauncher(path) === undefined) continue
     if (isExecutable(path)) return path
   }
   return undefined
