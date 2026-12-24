@@ -277,7 +277,7 @@ export function apply(rawContext: unknown, rawConfig: MnemonConfig | LiveHostCon
   // Native DSH approval before any model-facing memory write tool runs; the
   // switch is read from the live runtime config, so it is opt-in and default off.
   ctx.effect(() => registerMemoryWriteApproval(ctx, runtime), 'dsh-tingfeng: memory write approval')
-  registerGuidance(ctx, resolved)
+  registerGuidance(ctx, resolved, runtime)
   ctx.inject(['connection', 'webServer'], (webContext) => {
     // `inject` guarantees the service at runtime; retain the defensive guard
     // because HostContextShape also models profiles where it is absent.

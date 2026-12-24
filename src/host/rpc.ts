@@ -5,6 +5,7 @@ import type { LiveMnemonRuntime } from './runtime.ts'
 import { assertParticipation } from './access.ts'
 import { sourceFailure } from './source-session.ts'
 import { errorMessage } from './error-message.ts'
+import { WORKSPACE_MEMORY_EXCLUDED } from './workspace-exclusion.ts'
 import { mainStrategyTypeId } from './main-strategy.ts'
 import { strategyDrives } from './strategy-workflows.ts'
 import { isVersionComponentId, VersionUpdateManager } from './version-updates.ts'
@@ -47,13 +48,20 @@ function scoped(runtime: LiveMnemonRuntime, payload: Record<string, unknown>, li
     ...(workspaceId === undefined ? {} : { workspaceId }),
     ...(requested.sessionId === undefined ? {} : { sessionId: requested.sessionId }),
   }
-  return { ...route, scope, source: (typeId: string) => route.graph.source(typeId, scope) }
+  const participation = runtime.workspaceParticipation?.(workspaceId ?? route.selectedRoot) ?? { excluded: false }
+  const workspaces = runtime.workspaceParticipations?.() ?? []
+  return { ...route, scope, participation, workspaces, source: (typeId: string) => route.graph.source(typeId, scope) }
 }
 type ScopedRuntime = ReturnType<typeof scoped>
+function requireIncluded(runtime: ScopedRuntime): void {
+  if (runtime.participation.excluded) throw new Error(WORKSPACE_MEMORY_EXCLUDED)
+}
 function requireAligned(runtime: ScopedRuntime): void {
+  if (runtime.participation.excluded) throw new Error(WORKSPACE_MEMORY_EXCLUDED)
   if (!runtime.aligned) throw new Error('the selected memory workspace differs from the current session; align the workbench before running an Agent-backed operation')
 }
 function requireWritable(runtime: ScopedRuntime): void {
+  requireIncluded(runtime)
   if (!runtime.graph.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
 }
 function requireCapability(runtime: ScopedRuntime, typeId: string, capability: MemoryCapability): void {
@@ -326,7 +334,12 @@ export function createReadHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLi
             ...(documents === undefined ? {} : { documents }),
             memorySystem: composition,
             storage: runtime.graph.storage.catalog(runtime.scope.workspaceId),
+            writeEnabled: status.writeEnabled === true && !runtime.participation.excluded,
+            participation: runtime.participation,
+            workspaces: runtime.workspaces,
             workspaceContext: {
+              participation: runtime.participation,
+              workspaces: runtime.workspaces,
               mode: runtime.graph.config.storageScope, selectedRoot: runtime.selectedRoot, effectiveRoot: runtime.effectiveRoot, aligned: runtime.aligned,
               ...(runtime.selectedWorkspace === undefined ? {} : { selectedWorkspace: runtime.selectedWorkspace }),
               ...(runtime.effectiveWorkspace === undefined ? {} : { effectiveWorkspace: runtime.effectiveWorkspace }),

@@ -33,6 +33,8 @@ function requireAgent(exec: ToolExecution) {
   return exec.agent
 }
 
+import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
+
 /**
  * The fields of a written Document the model needs to refer to it: never its body, which it just
  * wrote, nor a path under the storage root, which it could read as one in the workspace. The
@@ -122,7 +124,11 @@ export function registerTools(ctx: HostContextShape, runtimeSource: MnemonAgentR
 
 /** What the handlers of every family share: the calling Agent's runtime graph and Sources, its checks, and a Source Action call. */
 function toolHelpers(runtimeSource: MnemonAgentRuntimeSource) {
-  const runtimeFor = (exec: ToolExecution): MnemonRuntimeGraph => runtimeSource.forAgent(requireAgent(exec))
+  const runtimeFor = (exec: ToolExecution): MnemonRuntimeGraph => {
+    const agent = requireAgent(exec)
+    assertAgentMemoryIncluded(runtimeSource, agent)
+    return runtimeSource.forAgent(agent)
+  }
   const sourceFor = (exec: ToolExecution, typeId: string) => {
     const graph = runtimeFor(exec)
     return graph.source(typeId, agentScope(requireAgent(exec), graph.config))

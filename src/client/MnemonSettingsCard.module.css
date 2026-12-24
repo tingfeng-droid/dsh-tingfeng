@@ -637,3 +637,7 @@ details[open] > summary .providerChevron { transform: rotate(180deg); }
   .providerChevron, .advanced > summary > svg { transition: none; }
   .miniSpinner { animation: none; }
 }
+
+.workspaceExclusionList { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 18px; }
+.workspaceExclusionList li { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; }
+.workspaceExclusionList li[data-excluded] { color: var(--dsw-alias-state-warning-primary, inherit); }

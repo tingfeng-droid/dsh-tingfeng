@@ -61,6 +61,7 @@ export function createViewHandler(runtime: LiveMnemonRuntime, engine: MemoryRunt
             packageName: source.definition.manifest.packageName, role: source.definition.manifest.role,
             label: source.definition.manifest.management?.label ?? source.definition.manifest.typeId })),
           pluginInstallation: installation?.environment() ?? { supported: false, reason: 'loader-unavailable', suggestions: [] },
+          workspaces: runtime.workspaceParticipations?.(),
         }
         return { ok: true, value }
       }

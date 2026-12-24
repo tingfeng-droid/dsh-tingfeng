@@ -66,6 +66,8 @@ export interface MemoryViewDashboard {
   sources: Array<{ sourceInstanceKey: string; sourceTypeId: string; packageName: string; role: string; label: string }>
   pluginInstallation: MemoryPluginInstallationEnvironment
   diagnostics: string[]
+  /** Workspace exclusion state, for the Storage settings and the excluded-workspace notice. */
+  workspaces?: Array<{ id: string; directory?: string; participation: { excluded: boolean; reason?: 'workspace-unavailable'; invalidEntries?: number[] } }>
 }
 
 export interface MemoryViewConfigurationRequest {

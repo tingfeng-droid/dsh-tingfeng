@@ -17,6 +17,8 @@ import { allowsParticipation } from './access.ts'
 import { mainStrategyTypeId } from './main-strategy.ts'
 import type { CompileMemoryGenerationOptions } from '../core/composition.ts'
 import { MemoryExecutions } from './memory-executions.ts'
+import { WorkspaceMemoryPolicy } from './workspace-exclusion.ts'
+import type { WorkspaceMemoryParticipation } from './protocol.ts'
 
 export interface MnemonRuntimeGraph {
   readonly config: ResolvedConfig
@@ -35,10 +37,13 @@ export interface MnemonRuntimeGraph {
 export interface MnemonAgentRuntimeSource {
   readonly config: ResolvedConfig
   readonly executions: MemoryExecutions
+  get?(name:string):unknown
   forAgent(agent: HostAgent): MnemonRuntimeGraph
   bindAgentRuntime(agentId: string, graph: MnemonRuntimeGraph): () => void
   /** Synchronous notification after a committed live configuration swap. */
   onChanged?(listener: () => void): () => void
+  /** Whether the Agent's workspace opted out of memory through excludedWorkspaces. */
+  memoryParticipation?(agent: HostAgent): WorkspaceMemoryParticipation
 }
 
 export function agentScope(agent: HostAgent, config: ResolvedConfig): MemoryOperationScope {
@@ -160,8 +165,10 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
   readonly storage: StorageScopeInspector
   readonly packs: MnemonPackManager
   readonly reviews: MnemonReviewLedger
+  private readonly workspacePolicy: WorkspaceMemoryPolicy
 
   constructor(initial: MnemonRuntimeGraph, private readonly workspaceRegistry: HostWorkspaceRegistry | undefined, private readonly agents: Pick<HostAgentsService, 'get'> | undefined, private readonly extensions: MemoryRuntime) {
+    this.workspacePolicy = new WorkspaceMemoryPolicy(() => this.config.excludedWorkspaces, agents, workspaceRegistry)
     this.current = initial
     this.config = liveProxy(() => this.current.config)
     this.storage = liveProxy(() => this.current.storage)
@@ -226,6 +233,17 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     for (const stop of this.rediscoveries.values()) stop()
     this.rediscoveries.clear()
     for (const graph of graphs) graph.dispose()
+  }
+
+  memoryParticipation(agent: HostAgent): WorkspaceMemoryParticipation { return this.workspacePolicy.forAgent(agent) }
+
+  workspaceParticipation(path?: string): WorkspaceMemoryParticipation { return this.workspacePolicy.forWorkspace(path) }
+
+  workspaceParticipations(): Array<{ id: string; directory?: string; participation: WorkspaceMemoryParticipation }> {
+    return (this.workspaceRegistry?.list() ?? []).map(workspace => {
+      const directory = workspaceDirectoryPath(workspace, this.workspaceRegistry)
+      return { id: workspace.id, ...(directory === undefined ? {} : { directory }), participation: this.workspaceParticipation(directory) }
+    })
   }
 
   /** Resolve the runtime that must serve one Agent execution. */

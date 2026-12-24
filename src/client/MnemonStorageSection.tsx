@@ -137,6 +137,14 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
   const [pickerFailed, setPickerFailed] = useState(false)
   const pendingPick = useRef<{ active: boolean } | undefined>(undefined)
   const savedKey = JSON.stringify(saved)
+  // Workspace opt-out the Host already read, shown beside what the draft asks for.
+  const statuses = props.dashboard?.workspaces ?? []
+  const exclusions = useStaged({ paths: (value.excludedWorkspaces ?? []).join('\n') }, async draft => {
+    const paths = [...new Set(draft.paths.split(/\r?\n/u).map(path => path.trim()).filter(Boolean))]
+    await props.scope.mutate([{ op: 'set', path: ['excludedWorkspaces'], value: paths }])
+    props.onSaved()
+  })
+  const excludedPaths = (exclusions.draft.paths ?? '').split(/\r?\n/u).map(path => path.trim()).filter(Boolean)
   // A chooser can outlive a draft, workspace, permission or saved-setting change.
   // Its late answer must not overwrite the operator's newer intent.
   useEffect(() => {
@@ -211,6 +219,22 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
         </GlobalLocationSetting>}
       <PanelActions dirty={storage.dirty} saving={storage.saving} invalid={problem} failed={storage.failed} applied={storage.applied} disabled={props.disabled || storageMissing(draft)}
         note={t('storage.moveNote')} t={t} onDiscard={storage.discard} onApply={() => { void storage.apply() }} />
+      <SettingRow title={t('config.excludedWorkspacesTitle')} hint={t('config.excludedWorkspacesHint')}>
+        <textarea id="mnemon-excluded-workspaces" className={css.directoryInput} rows={3} value={exclusions.draft.paths} disabled={props.disabled}
+          aria-label={t('config.excludedWorkspacesTitle')} placeholder={t('config.excludedWorkspacesPlaceholder')} spellCheck={false} autoComplete="off"
+          onChange={event => exclusions.edit({ paths: event.target.value })} />
+        {statuses.length === 0 ? null : <ul className={css.workspaceExclusionList}>
+          {statuses.map(workspace => {
+            const excluded = workspace.participation.excluded || (workspace.directory !== undefined && excludedPaths.includes(workspace.directory))
+            return <li key={workspace.id} data-workspace={workspace.id} data-excluded={excluded || undefined}>
+              <strong>{workspace.id}</strong>{workspace.directory === undefined ? null : <Path value={workspace.directory} />}
+              <span>{t(excluded ? 'config.workspaceExcluded' : workspace.participation.reason === 'workspace-unavailable' ? 'config.workspaceUnavailable' : 'config.workspaceIncluded')}</span>
+            </li>
+          })}
+        </ul>}
+      </SettingRow>
+      <PanelActions dirty={exclusions.dirty} saving={exclusions.saving} invalid={null} failed={exclusions.failed} applied={exclusions.applied} disabled={props.disabled || exclusions.saving}
+        note={t('config.excludedWorkspacesNote')} t={t} onDiscard={exclusions.discard} onApply={() => { void exclusions.apply() }} />
       <MnemonPackSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
         {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} target={props.target}
         {...(props.onDataChanged === undefined ? {} : { onImported: props.onDataChanged })} t={t} />

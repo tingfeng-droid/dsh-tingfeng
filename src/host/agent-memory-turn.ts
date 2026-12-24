@@ -4,6 +4,7 @@ import { isMemoryCompositionUnavailable } from '../core/generation.ts'
 import type { ComposableMemoryTurn } from '../core/turns.ts'
 import type { HostAgent } from './dsh.ts'
 import { agentScope, type MnemonAgentRuntimeSource, type MnemonRuntimeGraph } from './runtime.ts'
+import { WORKSPACE_MEMORY_EXCLUDED } from './workspace-exclusion.ts'
 import { inspectMemoryView, modelMemoryWake } from './view-presentation.ts'
 import type { MemoryViewInspection } from './view-protocol.ts'
 
@@ -50,7 +51,7 @@ export class AgentMemoryTurn {
 
   constructor(
     private readonly agent: HostAgent,
-    private readonly runtime: Pick<MnemonAgentRuntimeSource, 'forAgent' | 'executions'>,
+    private readonly runtime: Pick<MnemonAgentRuntimeSource, 'forAgent' | 'executions' | 'memoryParticipation'>,
     private readonly delegation?: DelegatedMemoryView,
   ) {
     if (delegation === undefined) return
@@ -66,8 +67,11 @@ export class AgentMemoryTurn {
     return this.unavailable?.reason
   }
 
+  /** The Agent's workspace opted out; no View, tools or reminders reach this turn. */
+  get excluded(): boolean { return this.runtime.memoryParticipation?.(this.agent).excluded === true }
+
   inspect(workspaceRoot?: string): MemoryViewInspection | undefined {
-    if (this.lastInspection === undefined) return undefined
+    if (this.excluded || this.lastInspection === undefined) return undefined
     if (workspaceRoot !== undefined && resolve(workspaceRoot) !== this.lastWorkspace) return undefined
     return structuredClone({ ...this.lastInspection, state: this.pinned === undefined ? 'recent' : 'active' })
   }
@@ -93,6 +97,7 @@ export class AgentMemoryTurn {
     if (this.pinned?.turn === turn || this.unavailable?.turn === turn) return
     if (this.pending?.turn === turn) return this.pending.result
     this.end()
+    if (this.excluded) { this.unavailable = { turn, reason: WORKSPACE_MEMORY_EXCLUDED }; return }
     const generation = this.generation
     const controller = new AbortController()
     const abort = () => controller.abort(signal!.reason)

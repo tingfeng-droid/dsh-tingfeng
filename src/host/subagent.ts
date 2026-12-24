@@ -31,6 +31,7 @@ import { isTool, object, optionalObject, recoverStructuredResult, reviewReceipt,
 import { archivableElsewhere } from './archive-destinations.ts'
 import { runtimeArchiveSource, runtimeLocked, type RuntimeModelResult, type RuntimeWriteContext } from './runtime-capacity.ts'
 import { archiveDocumentLocked, documentLocked, type DocumentWorkflowHost } from './document-archive.ts'
+import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
 import { AutomaticReviewAdmission } from './review-admission.ts'
 
 export type { CoordinatedDocumentResult, CoordinatedRuntimeMemoryResult, DelegatedAnswerResult, DelegatedWriteResult, SubagentCounters } from "./protocol.ts"
@@ -467,6 +468,7 @@ export class MnemonSubagentCoordinator {
 
   async related(parent: HostAgent, id: string, memoryBodyId: string | undefined, signal: AbortSignal,
     options: { depth?: number; edge?: EdgeType; requirePinnedView?: boolean } = {}): Promise<RecallResult> {
+    assertAgentMemoryIncluded(this.runtimeSource, parent)
     const input = { id, ...(memoryBodyId === undefined ? {} : { memoryBodyId }),
       ...(options.depth === undefined ? {} : { depth: options.depth }), ...(options.edge === undefined ? {} : { edge: options.edge }) }
     const evidence = await this.readRoute(parent, 'memory-spaces', 'related', input, signal, options.requirePinnedView === true)
@@ -550,10 +552,12 @@ export class MnemonSubagentCoordinator {
    * A model's mnemon_remember call never does: it switches the space on first (#387).
    */
   remember(parent: HostAgent, request: RememberRequest, signal: AbortSignal, options: { activateTarget?: boolean } = {}): Promise<DelegatedWriteResult> {
+    assertAgentMemoryIncluded(this.runtimeSource, parent)
     return this.write(parent, 'remember', request, signal, options)
   }
 
   async runtime(parent: HostAgent, request: RuntimeMemoryMutation, signal: AbortSignal): Promise<CoordinatedRuntimeMemoryResult> {
+    assertAgentMemoryIncluded(this.runtimeSource, parent)
     const authority = this.turnAuthority(parent, false)
     if (authority !== undefined) {
       const lease = authority.graph.memoryComposition.acquire(authority.context.view.runtimeGeneration)
@@ -610,6 +614,7 @@ export class MnemonSubagentCoordinator {
 
   /** Named tools and generic Actions share one default-product write workflow. */
   action(parent: HostAgent, offerId: string, input: MemoryJsonValue, signal: AbortSignal): Promise<MemoryMutationReceipt> {
+    assertAgentMemoryIncluded(this.runtimeSource, parent)
     return this.viewAction(parent, this.turnAuthority(parent, true)!, offerId, input, signal)
   }
 
@@ -733,6 +738,7 @@ export class MnemonSubagentCoordinator {
   }
 
   document(parent: HostAgent, request: DocumentMutation, signal: AbortSignal): Promise<CoordinatedDocumentResult> {
+    assertAgentMemoryIncluded(this.runtimeSource, parent)
     const operation = this.documentQueue.then(() => documentLocked(this.documentWorkflow(), parent, request, signal))
     this.documentQueue = operation.catch(() => undefined)
     return operation

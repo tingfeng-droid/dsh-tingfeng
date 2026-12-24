@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { COMPOSABLE_MEMORY_API_VERSION } from '../src/core/contracts/index.ts'
 import type { InstalledMemorySource, InstalledMemoryStrategy, MemoryContributionSnapshot } from '../src/core/contributions.ts'
-import { MemoryGenerationHost, defineMemorySource, defineMemoryStrategy } from "../src/core/index.ts"
+import { MemoryGenerationHost, defineMemorySource, defineMemoryStrategy, isMemoryCompositionUnavailable } from "../src/core/index.ts"
 import { MemoryRuntime } from '../src/core/runtime.ts'
 
 function source(instance: string, dispose: () => void = () => {}, fail = false): InstalledMemorySource {
@@ -60,6 +60,29 @@ function snapshot(revision: number, sources: InstalledMemorySource[], strategies
 }
 
 describe('Memory generation lifecycle', () => {
+  it('reports a disposed host as an unavailable composition so a background turn can continue without memory (#810)', async () => {
+    const host = new MemoryGenerationHost()
+    host.reconcile(snapshot(1, [source('stable', () => {})]))
+    const lease = host.acquire()
+    expect(lease.id).toBeDefined()
+    lease.release()
+    await host.dispose()
+
+    let thrown: unknown
+    try {
+      host.acquire()
+    } catch (error) {
+      thrown = error
+    }
+    expect(isMemoryCompositionUnavailable(thrown)).toBe(true)
+    expect(thrown).toHaveProperty('evaluation', {
+      state: 'incomplete', contributionRevision: 1, sourceInstanceKeys: [],
+      diagnostics: [{ code: 'host-disposed', message: 'The memory generation host is disposed.' }],
+    })
+    // Two turns requesting memory on the same disposed host each get the same graceful degradation.
+    await expect(async () => host.acquire()).rejects.toThrow('The memory generation host is disposed.')
+  })
+
   it('reports cleanup failures even after a Host attachment has detached', async () => {
     const runtime = new MemoryRuntime()
     runtime.installContributions({ sources: [source('failure', () => { throw new Error('provider close failed') })], strategies: [strategy()] })

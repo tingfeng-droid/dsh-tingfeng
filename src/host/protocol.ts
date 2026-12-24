@@ -331,6 +331,8 @@ export interface Config {
   /** A gate that refuses the first write of a turn until the curator skill is read. */
   skillGate?: SkillGateConfig
   confirmMemoryWrites?: boolean
+  /** Existing absolute workspace directories whose conversations opt out of memory; data is retained. */
+  excludedWorkspaces?: string[]
 }
 
 /** Handle shape as a profile declares it. */
@@ -473,6 +475,15 @@ export interface ResolvedConfig {
   indexSync: ResolvedIndexSyncConfig
   skillGate: ResolvedSkillGateConfig
   confirmMemoryWrites: boolean
+  excludedWorkspaces: string[]
+}
+
+/** Whether one workspace, or the workspace an Agent inherits, may use memory at all. */
+export interface WorkspaceMemoryParticipation {
+  excluded: boolean
+  reason?: 'workspace-unavailable'
+  /** Zero-based positions of ignored invalid/unavailable configuration entries. */
+  invalidEntries?: number[]
 }
 
 export interface ResolvedInteractionConfig {
@@ -752,8 +763,14 @@ export interface StatusView {
     aligned: boolean
     selectedWorkspace?: { id: string; title: string; path: string }
     effectiveWorkspace?: { id: string; title: string; path: string }
+    participation?: WorkspaceMemoryParticipation
+    workspaces?: Array<{ id: string; directory?: string; participation: WorkspaceMemoryParticipation }>
   }
   stats?: MemorySpaceStats & { dbPath?: string }
+  /** Whether the inspected workspace opted out of memory through excludedWorkspaces. */
+  participation?: WorkspaceMemoryParticipation
+  /** Per-workspace exclusion state for the management pages. */
+  workspaces?: Array<{ id: string; directory?: string; participation: WorkspaceMemoryParticipation }>
 }
 
 export type MnemonPackComponent = 'runtime' | 'documents' | 'memory-spaces'

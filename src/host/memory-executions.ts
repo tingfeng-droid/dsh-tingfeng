@@ -3,6 +3,7 @@ import type { ComposableMemoryTurn } from '../core/turns.ts'
 import type { DelegatedMemoryView } from './agent-memory-turn.ts'
 import type { HostAgent } from './dsh.ts'
 import { agentScope, type MnemonAgentRuntimeSource, type MnemonRuntimeGraph } from './runtime.ts'
+import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
 
 interface MemoryExecution {
   readonly graph: MnemonRuntimeGraph
@@ -26,10 +27,11 @@ export class MemoryExecutions {
   private readonly pending = new Set<ExecutionSlot>()
   private closed = false
 
-  constructor(private readonly runtime: Pick<MnemonAgentRuntimeSource, 'forAgent' | 'bindAgentRuntime'>) {}
+  constructor(private readonly runtime: Pick<MnemonAgentRuntimeSource, 'forAgent' | 'bindAgentRuntime' | 'memoryParticipation'>) {}
 
   async turn(agent: HostAgent, turn: number, signal: AbortSignal, delegation?: DelegatedMemoryView): Promise<MemoryExecution> {
     signal.throwIfAborted()
+    assertAgentMemoryIncluded(this.runtime, agent)
     const slot = this.open(agent, 'turn', `${agent.id}:${turn}`, 'agent.root-turn', delegation)
     const abort = () => slot.controller.abort(signal.reason)
     signal.addEventListener('abort', abort, { once: true })
@@ -47,6 +49,7 @@ export class MemoryExecutions {
   async workflow(agent: HostAgent, operation: string, signal: AbortSignal): Promise<MemoryExecution & { signal: AbortSignal }> {
     this.assertOpen()
     signal.throwIfAborted()
+    assertAgentMemoryIncluded(this.runtime, agent)
     let slot = this.slots.get(agent.id)
     if (slot?.closing) slot = undefined
     if (slot === undefined) {
@@ -76,6 +79,7 @@ export class MemoryExecutions {
 
   retain(agent: HostAgent, delegation: DelegatedMemoryView): () => void {
     this.assertOpen()
+    assertAgentMemoryIncluded(this.runtime, agent)
     const releaseView = delegation.viewId === undefined ? undefined : delegation.graph.composableTurns.retainView(delegation.viewId)
     try {
       const releaseRuntime = this.runtime.bindAgentRuntime(agent.id, delegation.graph)

@@ -273,6 +273,9 @@ export const Config: z<Config> = z.object({
   // Off by default. Declared so the settings form can save it live, and DSH's
   // approval pipeline asks before every model-facing memory write tool runs.
   confirmMemoryWrites: z.boolean().default(false),
+  // Dead simple string list of existing absolute workspace directories; empty
+  // by default means every workspace participates.
+  excludedWorkspaces: z.array(z.string()).default([]),
 })
 
 export function resolveInteractionConfig(config: InteractionConfig = {}): ResolvedInteractionConfig {
@@ -471,6 +474,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     ...(cliPath === undefined ? {} : { cliPath }),
     ...(dataDir === undefined ? {} : { dataDir }),
     ...(store === undefined ? {} : { store }),
+    excludedWorkspaces: [...new Set((config.excludedWorkspaces ?? []).map(path => path.trim()).filter(Boolean))],
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     defaultRecallLimit: config.defaultRecallLimit ?? DEFAULT_RECALL_LIMIT,
     runtimeMemory: resolveRuntimeMemory(config.runtimeMemory),

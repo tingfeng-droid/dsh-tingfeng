@@ -38,8 +38,10 @@ import { createPluginMessage, MNEMON_PLUGIN_SOURCE } from './plugin-message.ts'
 import { retireSupersededSnapshots } from './memory-snapshot.ts'
 import { SkillGate } from './skill-gate.ts'
 import { IdleReviewWatermarkStore } from './idle-review-watermark.ts'
+import { MEMORY_TOOLS } from './memory-tools.ts'
+import { WORKSPACE_MEMORY_EXCLUDED } from './workspace-exclusion.ts'
 
-type AgentRuntimeSource = Pick<MnemonAgentRuntimeSource, 'forAgent' | 'executions' | 'onChanged'>
+type AgentRuntimeSource = Pick<MnemonAgentRuntimeSource, 'forAgent' | 'executions' | 'onChanged' | 'memoryParticipation'>
 
 interface HostDefaultModelService {
   currentSelection(): { provider: string; model: string; reasoningEffort?: string }
@@ -498,7 +500,7 @@ class MnemonAgentLifecycle {
     // or Mnemon can load while that waterfall is already running. The accepted
     // Agent step still needs its own durable turn's View before tools or Wake.
     if (!this.disposed && openAgentTurn(this.agent) === payload.turn) await this.memoryTurn?.begin(payload.turn, payload.signal)
-    if (!this.config.lifecycleEnabled) return decision
+    if (!this.config.lifecycleEnabled || this.memoryTurn?.excluded) return decision
     this.recordTurnMessages(payload.turn, decision.messages)
     if (payload.step !== 1) return decision
 
@@ -701,6 +703,7 @@ class MnemonAgentLifecycle {
 
   /** Resolve only the graph actually serving this parent, never a selected View or startup cwd. */
   private restoreWatermark(): boolean {
+    if (this.memoryTurn?.excluded) { this.watermarkEnabled = false; return false }
     if (!this.config.idleReview.persistWatermark) { this.watermarkEnabled = false; return true }
     try {
       const directory = this.runtimeDirectory?.()
@@ -790,7 +793,7 @@ class MnemonAgentLifecycle {
    * never a code change.
    */
   private idleReviewAllowed(reserved = false): boolean {
-    return !this.disposed && (!this.config.idleReview.persistWatermark || this.watermarkError === undefined)
+    return !this.disposed && !this.memoryTurn?.excluded && (!this.config.idleReview.persistWatermark || this.watermarkError === undefined)
       && this.config.lifecycleEnabled && this.config.writeEnabled && this.config.writebackMode === 'guided'
       && this.config.idleReview.enabled && (reserved || this.idleReviewAttempts < this.config.idleReview.maxPerSession)
       && idleReviewBlockReason(this.agent, this.config.idleReview.agentTeams) === undefined
@@ -924,6 +927,7 @@ export class MnemonLifecycle {
   private readonly owners = new Map<HostAgent, { lifecycle: MnemonAgentLifecycle; dispose: () => unknown }>()
   private readonly children = new Map<HostAgent, () => unknown>()
   private readonly memoryTurns = new Map<HostAgent, AgentMemoryTurn>()
+  private readonly workspacePolicies = new Map<HostAgent, { update(): void; dispose(): unknown }>()
   private readonly counters: LifecycleCounters = { primes: 0, recallCues: 0, writebackCues: 0, supervisedRequests: 0, failures: 0, retiredSnapshots: 0, retirementFailures: 0 }
   /** Creation ids reserved before DSH publishes clean task-root Agents. */
   private readonly taskAgentIds = new Set<string>()
@@ -949,18 +953,51 @@ export class MnemonLifecycle {
     // DSH creates a new Agent for startup, resume, clear and compaction alike.
     const stopChanged = this.runtimeSource?.onChanged?.(() => {
       for (const { lifecycle } of this.owners.values()) lifecycle.configurationChanged()
+      for (const policy of this.workspacePolicies.values()) policy.update()
+      for (const memory of this.memoryTurns.values()) if (memory.excluded) memory.end()
     })
     const stopCreated = this.ctx.on('agent/created', (({ agent, source }: SessionStartPayload) => { this.install(agent, source) }) as never)
     for (const agent of liveRootAgents(this.ctx.agents)) this.install(agent, 'adopted')
     return () => {
       stopChanged?.()
       stopCreated()
+      for (const policy of [...this.workspacePolicies.values()].reverse()) policy.dispose()
+      this.workspacePolicies.clear()
       for (const dispose of [...this.children.values()].reverse()) dispose()
       for (const owner of [...this.owners.values()].reverse()) owner.dispose()
       this.children.clear()
       this.owners.clear()
       this.memoryTurns.clear()
     }
+  }
+
+  /**
+   * Hide inherited memory tools and deny new scoped ones for an Agent whose
+   * workspace is opted out; removing the exclusion restores them live.
+   */
+  private watchWorkspacePolicy(agent: HostAgent): void {
+    if (this.workspacePolicies.has(agent) || this.runtimeSource?.memoryParticipation === undefined) return
+    let update!: () => void
+    const dispose = agent.ctx.effect(() => {
+      let stopRestriction: (() => unknown) | undefined
+      const excluded = () => this.runtimeSource?.memoryParticipation?.(agent).excluded === true
+      const stopGuard = agent.ctx.tools?.guard?.(execution => execution.name?.startsWith('mnemon_')
+        && this.runtimeSource?.memoryParticipation?.(execution.agent ?? agent).excluded ? WORKSPACE_MEMORY_EXCLUDED : undefined)
+      update = () => {
+        if (excluded()) {
+          if (stopRestriction !== undefined) return
+          const stop = agent.ctx.tools?.restrict?.({ deny: [...Object.keys(MEMORY_TOOLS), 'mnemon_subagent_result'] })
+          if (typeof stop === 'function') stopRestriction = stop as () => unknown
+        } else { stopRestriction?.(); stopRestriction = undefined }
+      }
+      update()
+      return () => {
+        stopRestriction?.()
+        if (typeof stopGuard === 'function') stopGuard()
+        this.workspacePolicies.delete(agent)
+      }
+    }, 'dsh-tingfeng.workspace-participation()')
+    this.workspacePolicies.set(agent, { update, dispose })
   }
 
   snapshot(sessionId?: string, workspaceRoot?: string): LifecycleSnapshot {
@@ -1505,7 +1542,8 @@ export class MnemonLifecycle {
     }
     if (!liveRootAgents(this.ctx.agents).includes(agent)) return
     const memoryTurn = this.runtimeSource === undefined ? undefined : new AgentMemoryTurn(agent, this.runtimeSource)
-    const lifecycle = new MnemonAgentLifecycle(agent, this.coordinator, this.config, this.counters, source, memoryTurn, () => this.runtimeSource?.forAgent(agent).directory)
+    const lifecycle = new MnemonAgentLifecycle(agent, this.coordinator, this.config, this.counters, source, memoryTurn,
+      () => memoryTurn?.excluded ? undefined : this.runtimeSource?.forAgent(agent).directory)
     let dispose: () => unknown
     dispose = agent.ctx.effect(() => {
       const stop = lifecycle.start()
@@ -1521,6 +1559,7 @@ export class MnemonLifecycle {
     }, 'dsh-tingfeng.lifecycle()')
     this.owners.set(agent, { lifecycle, dispose })
     if (memoryTurn !== undefined) this.memoryTurns.set(agent, memoryTurn)
+    this.watchWorkspacePolicy(agent)
   }
 
   /** Child memory ownership is independent of root-only reminders and idle review. */
@@ -1530,17 +1569,21 @@ export class MnemonLifecycle {
     const parent = parentId === undefined || parentId === '' ? undefined : this.ctx.agents.get(parentId)
     // A lineage string alone is not authority. Orphans get no model Recall pin.
     if (runtime === undefined || parent === undefined || parent === agent) return
-    const parentMemory = this.memoryTurns.get(parent)
-    let delegation: DelegatedMemoryView
-    if (parentMemory !== undefined) {
-      delegation = parentMemory.delegate()
-    } else {
-      const graph = runtime.forAgent(parent)
-      const parentPin = graph.composableTurns.activeTurn(parent.id)
-      delegation = {
-        graph,
-        scope: parentPin?.scope ?? agentScope(parent, graph.config),
-        ...(parentPin === undefined ? {} : { viewId: parentPin.view.id }),
+    this.watchWorkspacePolicy(agent)
+    const excluded = runtime.memoryParticipation?.(agent).excluded === true
+    let delegation: DelegatedMemoryView | undefined
+    if (!excluded) {
+      const parentMemory = this.memoryTurns.get(parent)
+      if (parentMemory !== undefined) {
+        delegation = parentMemory.delegate()
+      } else {
+        const graph = runtime.forAgent(parent)
+        const parentPin = graph.composableTurns.activeTurn(parent.id)
+        delegation = {
+          graph,
+          scope: parentPin?.scope ?? agentScope(parent, graph.config),
+          ...(parentPin === undefined ? {} : { viewId: parentPin.view.id }),
+        }
       }
     }
     let dispose: () => unknown
