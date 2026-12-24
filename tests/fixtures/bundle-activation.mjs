@@ -40,7 +40,7 @@ try {
   // composition that silently lost a member is the failure this guards, so the
   // total is a fact to update when the composition changes, not a value to
   // recompute from the thing under test.
-  assert.equal(names.length, 10)
+  assert.equal(names.length, 11)
   for (const name of names) {
     const directory = join(modules, name)
     await mkdir(directory, { recursive: true })
@@ -52,7 +52,7 @@ try {
     // `ctx.get`, the way any plugin reads a service.
     await writeFile(join(directory, 'index.js'), `
 export const name = ${JSON.stringify(name)}
-export const inject = ${JSON.stringify(name === 'dsh-tingfeng' || name.startsWith('dsh-tingfeng-provider-') ? [] : ['mnemonMemory'])}
+export const inject = ${JSON.stringify(name === 'dsh-tingfeng' || name.startsWith('dsh-tingfeng-provider-') || name === 'dsh-tingfeng-source-skills' ? [] : ['mnemonMemory'])}
 export async function apply(ctx, config) {
   const state = ctx.get('bundleFixture')
   ctx.effect(() => {
@@ -203,7 +203,7 @@ export async function apply(ctx, config) {
     // without making that upstream defect an accepted lifecycle contract.
     const groups = new Set([...ctx.loader.entries()].filter(entry => entry.options.group).map(entry => entry.options.id))
     const pluginComponents = components.filter(row => !groups.has(row.rowId))
-    assert.equal(pluginComponents.length, 9)
+    assert.equal(pluginComponents.length, 10)
     assert(pluginComponents.every(row => plugins.some(plugin => plugin.entryId === row.entryId)))
     if (process.argv.includes('--check-declared-rows')) {
       assert.deepEqual(components.filter(row => !plugins.some(plugin => plugin.entryId === row.entryId)), [],

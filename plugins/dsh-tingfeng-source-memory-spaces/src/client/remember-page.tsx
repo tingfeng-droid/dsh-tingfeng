@@ -12,6 +12,9 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
   const rememberFormId = useId()
   const candidateId = useId()
   const [content, setContent] = useState(props.seed)
+  // The memory editor input area starts collapsed (#607): the heading toggles it; the textarea
+  // stays mounted (hidden) so the draft, a seeded prompt and the surrounding controls survive.
+  const [composerOpen, setComposerOpen] = useState(false)
   const [category, setCategory] = useState<Category>('general')
   const [importance, setImportance] = useState(3)
   const [tags, setTags] = useState('')
@@ -55,10 +58,12 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
 
   const composer = <section className={css.supervisedComposer}>
     <form id={rememberFormId} className={css.supervisedForm} onSubmit={event => void supervise(event)}>
-      <div className={css.candidateHeading}><label htmlFor={candidateId}>{t('remember.candidate')}</label><TaskAgentTag available={props.agentAvailable} /></div>
-      <textarea id={candidateId} value={content} onChange={event => setContent(event.target.value)} maxLength={8000} rows={8} placeholder={t('remember.placeholder')} />
+      <div className={css.candidateHeading}><button type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', padding: 0, cursor: 'pointer' }} aria-expanded={composerOpen} aria-controls={candidateId} onClick={() => setComposerOpen(open => !open)}><label htmlFor={candidateId}>{t('remember.candidate')}</label><span>{composerOpen ? '收起输入框' : '展开输入框'}</span></button><TaskAgentTag available={props.agentAvailable} /></div>
+      <div hidden={!composerOpen} data-remember-editor={composerOpen ? 'open' : 'closed'}>
+      <textarea id={candidateId} title={t('remember.placeholder')} value={content} onChange={event => setContent(event.target.value)} maxLength={8000} rows={8} placeholder={t('remember.placeholder')} />
       {!props.agentAvailable && <p className={css.sessionHint}>{t('remember.taskAgentHint')}</p>}
       {outcome !== null && <WriteReceipt action={outcome.action} summary={outcome.summary} error={outcome.error} unembedded={outcome.unembedded} embeddingManaged={outcome.embeddingManaged} onView={props.onView} />}
+      </div>
     </form>
     <details className={css.advancedWrite}>
       <summary><span><strong>{t('remember.advanced')}</strong><small>{t('remember.advancedHint')}</small></span><span>{t('remember.expand')}</span></summary>

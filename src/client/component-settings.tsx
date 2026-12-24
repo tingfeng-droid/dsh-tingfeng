@@ -215,7 +215,7 @@ function IdleReviewRows(props: {
         { value: 'scoped', label: t('config.reviewTeamScoped'), detail: t('config.reviewTeamScopedHint') },
       ]} />
       <details className={css.advanced}>
-        <summary>{t('config.reviewLimits')}<IconChevronDownOutlineRegular size={12} /></summary>
+        <summary title={`${t('config.review.minIntervalMs')} ${limits.draft.minIntervalMs}s · ${t('config.review.maxPerSession')} ${limits.draft.maxPerSession} · ${t('config.review.maxContextChars')} ${limits.draft.maxContextChars} · ${t('config.review.maxTokens')} ${limits.draft.maxTokens}`}>{t('config.reviewLimits')}<small className={css.foldSummary}> · {t('config.review.minIntervalMs')} {limits.draft.minIntervalMs}s · {t('config.review.maxPerSession')} {limits.draft.maxPerSession} · {t('config.review.maxContextChars')} {limits.draft.maxContextChars} · {t('config.review.maxTokens')} {limits.draft.maxTokens}</small><IconChevronDownOutlineRegular size={12} /></summary>
         <div className={css.fieldGrid}>
           {LIMITS.map(limit => <label key={limit.key}>{t(`config.review.${limit.key}`)}
             <input type="number" step="1" inputMode="numeric" value={limits.draft[limit.key]} disabled={props.disabled}

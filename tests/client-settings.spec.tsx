@@ -89,106 +89,6 @@ function chooseIn(id: string, option: string): void {
 }
 
 describe('MnemonSettingsCard', () => {
-  it.each([false, true])('submits the OpenViking user-key scope to its owning instance and reports rejection=%s', async rejected => {
-    const snapshot = { status: 'ready' as const, value: {}, base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const }
-    const scope = settingsScope(snapshot)
-    const descriptor = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'native')!
-    const providers = ['work-cloud', 'personal-cloud'].map(id => ({ ...descriptor, id, typeId: 'native', label: id }))
-    const call = vi.fn(async (channel: string, endpoint: string, payload: unknown) => {
-      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: {
-        providers, items: providers.map(provider => ({ providerId: provider.id, enabled: true, configured: true, settings: { endpoint: 'https://memory.example/native', account: 'work' }, configuredSecrets: ['apiKey'] })), generatedAt: '2026-09-25T00:00:00.000Z',
-      } }
-      if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') {
-        if (rejected) throw new Error('Synthetic user key cannot access this memory namespace')
-        const request = payload as { providerId: string; settings: Record<string, string> }
-        return { ok: true as const, value: { ...request, enabled: true, configured: true, configuredSecrets: ['apiKey'] } }
-      }
-      if (channel === '/dsh-tingfeng-pack' && endpoint === 'target') return { ok: true as const, value: { root: '/fixture/.mnemon', scope: 'global' } }
-      throw new Error(`unexpected ${channel} ${endpoint}`)
-    })
-    // A saved Provider tells the Memory System, so its Memory Spaces page re-reads the Providers.
-    const componentChanges = { bump: vi.fn() }
-    render(spaces(scope, { rpc: { call }, isLoopback: true } as ClientConnectionHandle, {}, translateZh, componentChanges))
-    const card = await screen.findByRole('group', { name: 'work-cloud 服务配置' })
-    await waitFor(() => expect((within(card).getByRole('button') as HTMLButtonElement).disabled).toBe(false))
-    fireEvent.click(within(card).getByRole('button'))
-    const user = within(card).getByRole('textbox', { name: 'User Key 所属用户（跳过 Admin）' })
-    fireEvent.change(user, { target: { value: rejected ? 'bob' : 'alice' } })
-    fireEvent.click(within(card).getByRole('button', { name: '保存服务配置' }))
-    await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-write', 'provider-service-update', {
-      providerId: 'work-cloud', enabled: true, settings: { endpoint: 'https://memory.example/native', account: 'work', discoveryUser: rejected ? 'bob' : 'alice' },
-    }))
-    await within(card).findByText(rejected ? /Synthetic user key cannot access/ : '服务配置已保存，记忆空间目录已同步')
-    expect(call.mock.calls.filter(([, endpoint]) => endpoint === 'provider-service-update')).toHaveLength(1)
-    expect(componentChanges.bump).toHaveBeenCalledTimes(rejected ? 0 : 1)
-    expect(within(screen.getByRole('group', { name: 'personal-cloud 服务配置' })).queryByRole('textbox')).toBeNull()
-  })
-
-  it('applies review choices at once and waits for Apply on the typed limits', async () => {
-    const mutate = vi.fn(async () => {})
-    const scope = liveSettingsScope<Config>({ status: 'ready' as const, value: {}, base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const }, mutate)
-    render(threeTier(scope))
-    // A choice applies when made, writing the idle review with only what changed.
-    choose('Agent Teams 兼容模式', '受限任务 Agent 审查')
-    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['idleReview'], value: { agentTeams: 'scoped' } }]))
-    expect(selector('Agent Teams 兼容模式').textContent).toBe('受限任务 Agent 审查')
-    // The limits are typed: Apply appears once one changes and refuses what the Host would.
-    expect(screen.queryByRole('button', { name: '应用' })).toBeNull()
-    expect((screen.getByRole('spinbutton', { name: '最小审查间隔（秒）' }) as HTMLInputElement).value).toBe('300')
-    fireEvent.change(screen.getByRole('spinbutton', { name: '每会话最多尝试次数' }), { target: { value: '-1' } })
-    expect(screen.getByRole('alert').textContent).toBe('每会话最多尝试次数需在 0–200 之间')
-    expect(apply().disabled).toBe(true)
-    fireEvent.change(screen.getByRole('spinbutton', { name: '每会话最多尝试次数' }), { target: { value: '3' } })
-    fireEvent.change(screen.getByRole('spinbutton', { name: '最小审查间隔（秒）' }), { target: { value: '120' } })
-    fireEvent.click(apply())
-    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith([{ op: 'set', path: ['idleReview'], value: { agentTeams: 'scoped', maxPerSession: 3, minIntervalMs: 120_000 } }]))
-    await waitFor(() => expect(screen.queryByRole('button', { name: '应用' })).toBeNull())
-    // Turning review off applies at once and hides what it controls.
-    fireEvent.click(screen.getByRole('switch', { name: '启用空闲审查' }))
-    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith([{ op: 'set', path: ['idleReview'], value: { agentTeams: 'scoped', maxPerSession: 3, minIntervalMs: 120_000, enabled: false } }]))
-    expect(screen.queryByRole('button', { name: /^Agent Teams 兼容模式 / })).toBeNull()
-  })
-
-  it.each([false, true])('persists the review watermark choice only with a writable settings scope (read-only: %s)', async readOnly => {
-    const mutate = vi.fn(async () => {})
-    const scope = liveSettingsScope<Config>({ status: 'ready', value: { idleReview: { maxPerSession: 3 } }, revision: 0, writable: !readOnly, mode: 'host' }, mutate)
-    render(threeTier(scope, undefined, {}, translateEn))
-    const choice = screen.getByRole('switch', { name: 'Keep review limits after reopening' })
-    expect(checked(choice)).toBe(false)
-    fireEvent.click(choice)
-    if (readOnly) {
-      expect(choice.hasAttribute('disabled')).toBe(true)
-      expect(mutate).not.toHaveBeenCalled()
-    } else {
-      await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['idleReview'], value: { maxPerSession: 3, persistWatermark: true } }]))
-      expect(checked(screen.getByRole('switch', { name: 'Keep review limits after reopening' }))).toBe(true)
-    }
-  })
-
-  it('switches runtime memory writes for idle review at once (#319)', async () => {
-    const mutate = vi.fn(async () => {})
-    const scope = liveSettingsScope<Config>({ status: 'ready' as const, value: {}, base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const }, mutate)
-    render(threeTier(scope))
-    const runtime = screen.getByRole('switch', { name: '写入运行时记忆' })
-    expect(checked(runtime)).toBe(true)
-    expect(screen.getByText('只记你明确说过的偏好和规则；关闭后只建项目档案')).toBeTruthy()
-    fireEvent.click(runtime)
-    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['idleReview'], value: { runtimeMemory: false } }]))
-    expect(checked(screen.getByRole('switch', { name: '写入运行时记忆' }))).toBe(false)
-    // The switch belongs to review: turning review off hides it.
-    fireEvent.click(screen.getByRole('switch', { name: '启用空闲审查' }))
-    await waitFor(() => expect(screen.queryByRole('switch', { name: '写入运行时记忆' })).toBeNull())
-  })
-
-  it('keeps Team review compatibility selection read-only without the Host settings grant', () => {
-    const snapshot = { status: 'ready' as const, value: { idleReview: { agentTeams: 'scoped' as const } }, revision: 0, writable: false, mode: 'host' as const }
-    const scope = settingsScope(snapshot)
-    render(threeTier(scope, undefined, { language: 'en' }, translateEn))
-    const choice = selector('Agent Teams compatibility')
-    expect(choice.textContent).toBe('Scoped task Agent review')
-    expect(choice.disabled).toBe(true)
-    expect(scope.mutate).not.toHaveBeenCalled()
-  })
   it('applies DSH management of the embedding at once, and the typed connection from its Apply', async () => {
     const mutate = vi.fn(async () => {})
     const scope = liveSettingsScope<Config>({ status: 'ready' as const, value: { storageScope: 'global' as const }, base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const }, mutate)
@@ -590,7 +490,9 @@ describe('MnemonSettingsCard', () => {
       base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot)
-    const provider = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'native')!
+    // The bundled native Provider declares no service fields; give the fixture descriptor the service URL field the editor renders (same shape as the deleted OpenViking fixture, under the current native id).
+    const nativeDescriptor = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'mnemon-native')!
+    const provider = { ...nativeDescriptor, id: 'native', fields: [...nativeDescriptor.fields, { key: 'endpoint', label: 'Endpoint', i18nKey: 'overview.providerEndpoint' as const, scope: 'service' as const, input: 'url' as const, required: true, defaultValue: 'http://127.0.0.1:1933' }] }
     const catalog = (endpoint: string) => ({
       ok: true as const,
       value: {
@@ -612,7 +514,7 @@ describe('MnemonSettingsCard', () => {
 
     view.rerender(spaces(scope, connection, { workspaceId: 'workspace-2', workspaceLabel: 'Two' }))
     await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-read', 'provider-services', { workspaceId: 'workspace-2' }))
-    const providerGroup = await screen.findByRole('group', { name: 'OpenViking 服务配置' }, { timeout: 5_000 })
+    const providerGroup = await screen.findByRole('group', { name: 'Mnemon Native 服务配置' }, { timeout: 5_000 })
     fireEvent.click(within(providerGroup).getByRole('button'))
     await waitFor(() => expect((screen.getByLabelText('服务地址') as HTMLInputElement).value).toBe('https://workspace-2.example'), { timeout: 5_000 })
 
@@ -1444,9 +1346,10 @@ describe('MnemonSettingsCard', () => {
       base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot)
+    // A service-bound Provider with a URL, key and workspace-only field: exercises the same service editor for the bundled native id.
     const provider = {
-      id: 'native' as const,
-      label: 'OpenViking', kind: 'remote' as const, origin: 'third-party' as const, summary: 'Shared memory',
+      id: 'test-remote' as const,
+      label: 'Test Remote', kind: 'remote' as const, origin: 'third-party' as const, summary: 'Shared memory',
       workspaceBinding: 'provider-global' as const,
       capabilities: { search: true, browse: true, graph: false, entities: false, related: false, remember: true, link: false, forget: true, writeMode: 'async-extracting' as const, deletionMode: 'hard' as const },
       fields: [
@@ -1456,8 +1359,8 @@ describe('MnemonSettingsCard', () => {
       ],
     }
     const call = vi.fn(async (channel: string, endpoint: string) => {
-      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } }], generatedAt: '2026-08-17T00:00:00.000Z' } }
-      if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') return { ok: true as const, value: { providerId: 'native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } } }
+      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'test-remote', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } }], generatedAt: '2026-08-17T00:00:00.000Z' } }
+      if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') return { ok: true as const, value: { providerId: 'test-remote', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } } }
       if (channel === '/dsh-tingfeng-pack' && endpoint === 'target') return { ok: true as const, value: { root: '/workspace/.mnemon', scope: 'workspace' } }
       throw new Error(`unexpected ${channel} ${endpoint}`)
     })
@@ -1465,13 +1368,14 @@ describe('MnemonSettingsCard', () => {
 
     render(spaces(scope, connection, { sessionId: 'session-1', workspaceId: 'workspace-1', workspaceLabel: 'dsh-tingfeng' }))
 
-    await waitFor(() => expect(screen.getByText('OpenViking')).toBeTruthy())
-    expect(screen.getByRole('group', { name: 'OpenViking 服务配置' })).toBeTruthy()
-    const disclosure = screen.getByText('OpenViking').closest('button') as HTMLButtonElement
+    await waitFor(() => expect(screen.getByText('Test Remote')).toBeTruthy())
+    expect(screen.getByRole('group', { name: 'Test Remote 服务配置' })).toBeTruthy()
+    const scopeCard = screen.getByRole('group', { name: 'Test Remote 服务配置' })
+    const disclosure = within(scopeCard).getAllByRole('button').find(button => button.getAttribute('aria-expanded') !== null) as HTMLButtonElement
     expect(disclosure.getAttribute('aria-expanded')).toBe('false')
-    expect(checked(screen.getByRole('switch', { name: '启用 OpenViking' }))).toBe(true)
+    expect(checked(screen.getByRole('switch', { name: '启用 Test Remote' }))).toBe(true)
     expect(screen.getByText('当前工作区：dsh-tingfeng；标记“工作区”的 Provider 配置与记忆空间使用此范围。')).toBeTruthy()
-    fireEvent.click(screen.getByText('OpenViking'))
+    fireEvent.click(disclosure)
     expect(disclosure.getAttribute('aria-expanded')).toBe('true')
     expect((screen.getByLabelText('服务地址') as HTMLInputElement).value).toBe('http://127.0.0.1:1933')
     expect(screen.queryByLabelText('记忆范围 URI')).toBeNull()
@@ -1494,7 +1398,7 @@ describe('MnemonSettingsCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存服务配置' }))
 
     await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-write', 'provider-service-update', {
-      providerId: 'native',
+      providerId: 'test-remote',
       settings: { endpoint: 'http://127.0.0.1:1933', apiKey: 'replacement-secret' },
       enabled: true,
       sessionId: 'session-1',

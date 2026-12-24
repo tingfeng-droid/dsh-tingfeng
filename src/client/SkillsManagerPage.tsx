@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import type { ClientConnectionHandle } from '../host/protocol.ts'
 import { MnemonClient } from './api.ts'
 import css from './SkillsManagerPage.module.css'
+import { Tooltip } from './Tooltip.tsx'
 import {
   SKILL_ROOT_LABEL, SKILL_TABS, SKILL_THIRD_PARTY_NOTICE,
   encodeBase64, filterSkills, groupSkillsForView, installBlockedReason, loadSkillUiState, nextInvocation, saveSkillUiState, skillOverviewSignature, stagedSourceLabel, toggleCollapsed,
@@ -470,7 +471,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
                   {item.invocation?.modelInvocable === false && <span className={css.badge + ' ' + css.warnBadge}>{lang === 'zh' ? '模型已停用' : 'model off'}</span>}
                   {item.invocation?.userInvocable === false && <span className={css.badge}>{lang === 'zh' ? '斜杠菜单已隐藏' : 'slash hidden'}</span>}
                 </span>
-                <span className={css.rowDesc}>{item.description}</span>
+                <span className={css.rowDesc} title={item.description}>{item.description}</span>
                 <span className={css.muted}>{t.bytes(item.bytes)} · {t.resourcesLabel(item.resources ?? 0)}</span>
               </button>)}
             </div>}
@@ -496,7 +497,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
             <span className={css.badge}>{rootLabel(selected.root)}</span>
           </div>
           <p className={css.muted} style={{ margin: 0 }}>{selected.description}</p>
-          <p className={css.muted} style={{ margin: 0 }}>{selected.path} · {t.bytes(selected.bytes)} · {t.resourcesLabel(selected.resources ?? 0)} · {t.at(selected.modifiedAt)}</p>
+          <p className={css.muted} style={{ margin: 0 }}><Tooltip label={String(selected.path)}><span>{selected.path}</span></Tooltip> · {t.bytes(selected.bytes)} · {t.resourcesLabel(selected.resources ?? 0)} · {t.at(selected.modifiedAt)}</p>
           {selected.shadowedBy && <p className={css.warningLine}>{t.shadowed}：{t.shadowedHint(selected.shadowedBy)}</p>}
           {selected.linked === true && <div className={css.warningLine}>
             <strong>{t.linked}</strong> — {t.linkedHint}

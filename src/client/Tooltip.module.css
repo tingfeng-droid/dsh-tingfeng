@@ -1,0 +1,4 @@
+.wrap { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.bubble { position: absolute; z-index: 1200; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: 320px; width: max-content; padding: 5px 8px; border-radius: 6px; background: var(--dsw-alias-bg-tooltip, #1f2328); color: #fff; font-size: 12px; line-height: 1.45; white-space: normal; overflow-wrap: anywhere; pointer-events: none; opacity: 0; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+.wrap:hover > .bubble, .wrap:focus-within > .bubble { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }
