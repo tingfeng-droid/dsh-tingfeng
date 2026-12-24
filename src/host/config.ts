@@ -270,6 +270,9 @@ export const Config: z<Config> = z.object({
     enabled: z.boolean().default(false),
     instruction: z.string().max(600).default(''),
   }).default({ enabled: false, instruction: '' }),
+  // Off by default. Declared so the settings form can save it live, and DSH's
+  // approval pipeline asks before every model-facing memory write tool runs.
+  confirmMemoryWrites: z.boolean().default(false),
 })
 
 export function resolveInteractionConfig(config: InteractionConfig = {}): ResolvedInteractionConfig {
@@ -492,6 +495,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     taskAgentModel: resolveTaskAgentModel(config.taskAgentModel),
     shortIds: resolveShortIds(config.shortIds),
     indexSync: resolveIndexSync(config.indexSync),
+    confirmMemoryWrites: config.confirmMemoryWrites === true,
     skillGate: {
       enabled: config.skillGate?.enabled === true,
       instruction: (config.skillGate?.instruction ?? '').trim(),

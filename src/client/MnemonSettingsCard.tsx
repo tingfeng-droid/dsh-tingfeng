@@ -146,6 +146,9 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
   // locality is not a capability signal.
   const writable = coreSnapshot.writable && interactionSnapshot.writable
   const display = useLive(normalizeDisplayMode(coreSnapshot.value?.displayMode), async value => { await scope.mutate([{ op: 'set', path: ['displayMode'], value }]) })
+  // Native write confirmation lives in the main `mnemon` settings, so a toggle
+  // reaches the Host's approval gate live without a restart.
+  const confirmWrites = useLive(coreSnapshot.value?.confirmMemoryWrites === true, async value => { await scope.mutate([{ op: 'set', path: ['confirmMemoryWrites'], value }]) })
   const turnBar = useLive(interactionSnapshot.value?.turnBar !== false, async value => { await interactionScope.mutate([{ op: 'set', path: ['turnBar'], value }]) })
   const saveAction = useLive(interactionSnapshot.value?.saveAction !== false, async value => { await interactionScope.mutate([{ op: 'set', path: ['saveAction'], value }]) })
 
@@ -199,10 +202,11 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
               { value: 'sidebar', label: t('config.displaySidebar'), detail: t('config.displaySidebarHint') },
               { value: 'builtin', label: t('config.displayBuiltin'), detail: t('config.displayBuiltinHint') },
             ]} />
+            <ToggleRow id="mnemon-confirm-writes" label={t('config.confirmWrites')} hint={t('config.confirmWritesHint')} checked={confirmWrites.value} disabled={coreDisabled} onChange={confirmWrites.set} />
             <ToggleRow id="mnemon-interaction-turn-bar" label={t('config.interactionTurnBar')} hint={t('config.interactionTurnBarHint')} checked={turnBar.value} disabled={interactionDisabled} onChange={turnBar.set} />
             <ToggleRow id="mnemon-interaction-save-action" label={t('config.interactionSaveAction')} hint={t('config.interactionSaveActionHint')} checked={saveAction.value} disabled={interactionDisabled} onChange={saveAction.set} />
           </div>
-          <WriteFailure error={display.failed ?? turnBar.failed ?? saveAction.failed} t={t} />
+          <WriteFailure error={display.failed ?? confirmWrites.failed ?? turnBar.failed ?? saveAction.failed} t={t} />
         </section>
 
         {/* DSH draws the bundle's component list right below this configuration. */}

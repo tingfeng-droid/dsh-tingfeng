@@ -18,6 +18,7 @@ import { MnemonSubagentCoordinator } from './subagent.ts'
 import { createStorageRoot } from './storage-root.ts'
 import { ShortIdStore } from './short-ids.ts'
 import { registerTools } from './tools.ts'
+import { registerMemoryWriteApproval } from './write-approval.ts'
 import { registerMnemonSubagentTokenUsageProjection } from './subagent-token-usage.ts'
 import { provideMemoryRuntime } from '../core/runtime.ts'
 import { MemoryPluginManagement } from './plugin-management.ts'
@@ -273,6 +274,9 @@ export function apply(rawContext: unknown, rawConfig: MnemonConfig | LiveHostCon
     return registerTools(ctx, runtime, coordinator, extensions, loader?.await?.(), shortIds, index === undefined ? undefined : () => { index.notify() }, dataDir)
   }, 'dsh-tingfeng: Source tool lifecycle')
   registerCommands(ctx.commands, runtime, coordinator)
+  // Native DSH approval before any model-facing memory write tool runs; the
+  // switch is read from the live runtime config, so it is opt-in and default off.
+  ctx.effect(() => registerMemoryWriteApproval(ctx, runtime), 'dsh-tingfeng: memory write approval')
   registerGuidance(ctx, resolved)
   ctx.inject(['connection', 'webServer'], (webContext) => {
     // `inject` guarantees the service at runtime; retain the defensive guard

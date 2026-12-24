@@ -76,7 +76,7 @@ const MUTABLE_FIELDS = [
   'embedding',
   'recallQuality',
   'routingGuidance', 'lifecycleEnabled', 'recallMode', 'writebackMode', 'idleReviewMs', 'idleReview',
-  'displayMode', 'tabEnabled', 'writeEnabled', 'persistenceStrategy', 'taskAgentModel',
+  'displayMode', 'tabEnabled', 'writeEnabled', 'persistenceStrategy', 'taskAgentModel', 'confirmMemoryWrites',
 ]
 // remoteAccess is intentionally absent: changing the remote management grant
 // requires a local configuration edit and a Host restart.
