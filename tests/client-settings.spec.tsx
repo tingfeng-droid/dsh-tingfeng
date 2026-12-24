@@ -1088,7 +1088,7 @@ describe('MnemonSettingsCard', () => {
   it('uses native disabled semantics for a read-only settings scope', () => {
     const snapshot = {
       status: 'ready' as const,
-      value: { storageScope: 'global' as const },
+      value: { storageScope: 'global' as const, idleReview: { enabled: true } },
       base: {},
       user: {},
       revision: 0,

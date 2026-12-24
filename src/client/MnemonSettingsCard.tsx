@@ -189,6 +189,7 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
   // in-conversation surfaces behave.
   return (
     <section ref={root} className={css.page} aria-label={t('config.aria')} aria-busy={loading} data-settings-tab={settingsTab}>
+      {!writable && !loading && <p className={css.readOnlyNotice}>{readOnlyNotice}</p>}
       <header style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>{language.startsWith('zh') ? '这里管理 dsh-tingfeng 记忆插件：先看记忆由哪些组件和策略组合（组合），再到数据存在哪里（存储），以及聊天界面上的通用开关（通用）。点一下开关就立即保存；带输入框的数值需要点该组的“应用”。' : 'Configure dsh-tingfeng memory: how components and strategies compose, where data lives, and the general conversation switches. Toggles save at once; typed values wait for their group\'s Apply.'} <a href="https://github.com/tingfeng-droid/dsh-tingfeng#readme" target="_blank" rel="noreferrer" style={{ marginLeft: 6 }}>{language.startsWith('zh') ? '查看文档' : 'Documentation'}</a></p>
         <div role="tablist" aria-label={language.startsWith('zh') ? '设置分组' : 'Settings groups'} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, borderBottom: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.25))', paddingBottom: 6 }}>
@@ -197,8 +198,6 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
         {partialUnavailable && <p role="alert" style={{ margin: 0, color: '#8a5a08' }}>{language.startsWith('zh') ? '部分设置暂时读取失败，其余设置仍可使用。' : 'Part of the settings could not be read; the rest remain usable.'} <button type="button" onClick={() => { void (scope as unknown as { refresh?: () => Promise<void> }).refresh?.(); void (interactionScope as unknown as { refresh?: () => Promise<void> }).refresh?.() }}>{language.startsWith('zh') ? '重试' : 'Retry'}</button></p>}
       </header>
       {loading ? <p className={css.loading} role="status">{t('common.loading')}</p> : <>
-        {/* Like DSH's own settings forms, a read-only document says so above its controls. */}
-        {!writable && <p className={css.readOnlyNotice}>{readOnlyNotice}</p>}
         <div data-settings-panel="composition" data-settings-active={settingsTab === 'composition'}>
           <CompositionBoard view={view} system={memorySystem} systemPending={memorySystemState === 'loading'} layers={layerSettings} readOnly={!coreSnapshot.writable} language={language} t={t}
             pages={pages} {...(settingsRenderer === undefined ? {} : { componentSettings: settingsRenderer })} />
