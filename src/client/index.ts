@@ -11,6 +11,7 @@ import {
 import { MnemonComponentRowHost, MnemonSettingsHost } from './MnemonSettingsHost.tsx'
 import { createComponentSettingsDirectory, type MemoryComponentSettingsProps, MNEMON_COMPONENT_SETTINGS_SLOT, MNEMON_COMPONENT_STATUS_SLOT, renderComponentRegion } from './component-ui.tsx'
 import { directoryPicker } from './picker.ts'
+import { installSkillsMemoryUI } from './skill-page-registration.tsx'
 import { createComponentHosts } from './component-host.ts'
 import { installShippedComponentSettings } from './component-settings.tsx'
 import { installShippedComponentStatus } from './component-status.tsx'

@@ -251,6 +251,7 @@ export interface SkillLibraryPort {
   emptyTrash(input: Record<string, unknown>): Promise<unknown>
   stagePackage(input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
   installStaged(input: Record<string, unknown>): Promise<unknown>
+  discardStaged(input: Record<string, unknown>): Promise<unknown>
 }
 function skillTarget(payload: Record<string, unknown>, workspaceId: string | undefined): Record<string, unknown> {
   const target = typeof payload.target === 'object' && payload.target !== null && !Array.isArray(payload.target) ? payload.target as Record<string, unknown> : {}
@@ -276,7 +277,7 @@ export function createReadHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLi
         return success(await lifecycle.taskAgentModels(payload.includeCatalog !== false, requested.sessionId))
       }
       const runtime = scoped(input, payload, lifecycle)
-      if (endpoint.startsWith('skills-')) return success(await skillDispatch(resolveSkills(skillSource), false, endpoint, skillTarget(payload, runtime.scope.workspaceId), signal))
+      if (endpoint.startsWith('skills-')) return success(await skillDispatch(resolveSkills(skillSource), false, endpoint, skillTarget(payload, runtime.selectedDirectory ?? runtime.scope.workspaceId), signal))
       if (Object.hasOwn(SPACE_READ_CAPABILITIES, endpoint)) {
         // Inspection remains available when model participation is disabled.
         if (SPACE_READ_CAPABILITIES[endpoint] !== 'status') requireCapability(runtime, 'memory-spaces', SPACE_READ_CAPABILITIES[endpoint]!)
@@ -557,7 +558,7 @@ export function createReviewHandler(input: LiveMnemonRuntime, lifecycle?: Mnemon
 
 /** Management endpoints owned by each channel's skill-library dispatch. */
 const SKILL_READ_OPS = new Set(['overview', 'read', 'file', 'trash-preview', 'market', 'preview', 'staged', 'staged-file'])
-const SKILL_WRITE_OPS = new Set(['save', 'invocation', 'rename', 'rollback', 'remove', 'restore', 'purge', 'empty-trash', 'stage', 'install'])
+const SKILL_WRITE_OPS = new Set(['save', 'invocation', 'rename', 'rollback', 'remove', 'restore', 'purge', 'empty-trash', 'stage', 'install', 'discard-staged'])
 /**
  * Dispatch one local skill-library management endpoint. The library is the
  * separate `dsh-tingfeng-source-skills` component; it is a tool component and
@@ -588,13 +589,21 @@ async function skillDispatch(skills: SkillLibraryPort | undefined, write: boolea
     if (op === 'empty-trash') return skills.emptyTrash(payload)
     if (op === 'stage') return publishSkillPreview(await skills.stagePackage(payload, signal))
     if (op === 'install') return skills.installStaged(payload)
+    if (op === 'discard-staged') return skills.discardStaged(payload)
   }
   throw new Error('Unknown skill-management operation: ' + op)
 }
 /** Keep file bytes out of the RPC payload; previews carry digests and the full text separately. */
 function publishSkillPreview(result: any) {
-  if (!result || !Array.isArray(result.files)) return result
-  return { ...result, files: result.files.map((f: any) => ({ path: f.path, bytes: f.bytes ?? f.data?.length ?? 0, ...(f.sha256 === undefined ? {} : { sha256: f.sha256 }) })) }
+  if (!result || typeof result !== 'object') return result
+  const { packages: _packages, ...rest } = result
+  if (!Array.isArray(result.files)) return rest
+  return { ...rest, files: result.files.map((f: any) => ({
+    path: f.path, bytes: f.bytes ?? f.data?.length ?? 0,
+    ...(f.sha256 === undefined ? {} : { sha256: f.sha256 }),
+    ...(typeof f.text === 'string' ? { text: f.text } : {}),
+    ...(f.binary === true ? { binary: true } : {}),
+  })) }
 }
 
 export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, nativeDirectoryPicker?: () => boolean, skills?: SkillLibrarySource): {

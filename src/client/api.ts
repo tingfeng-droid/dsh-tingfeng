@@ -217,4 +217,18 @@ export class MnemonClient {
     return this.call(MNEMON_REVIEW_CHANNEL, 'apply', this.scoped({ id, ...(operations === undefined ? {} : { operations }) }))
   }
 
+  /** Management-page operations. These do not create a memory Source or enter any Model View. */
+  skillOp<T = any>(operation: string, input: Record<string, unknown> = {}): Promise<T> {
+    const n = Number.isInteger(input.expectedRevision) ? input.expectedRevision as number : undefined
+    return this.call(MNEMON_WRITE_CHANNEL, ('skills-' + operation) as never, this.scoped(input))
+  }
+  skillsOverview(): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-overview' as never, this.scoped()) }
+  skillRead(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-read' as never, this.scoped(input)) }
+  skillFile(input: Record<string, unknown>, path: string): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-file' as never, this.scoped({ ...input, path })) }
+  skillTrashPreview(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-trash-preview' as never, this.scoped(input)) }
+  skillMarket(): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-market' as never, this.scoped()) }
+  skillPreview(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-preview' as never, this.scoped(input)) }
+  skillStaged(): Promise<any[]> { return this.call(MNEMON_READ_CHANNEL, 'skills-staged' as never, this.scoped()) }
+  skillStagedFile(input: Record<string, unknown>, path = 'SKILL.md'): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-staged-file' as never, this.scoped({ ...input, path })) }
+
 }

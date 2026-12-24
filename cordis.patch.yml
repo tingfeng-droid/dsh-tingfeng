@@ -59,6 +59,8 @@
             providers:
               - use: dsh-tingfeng-provider-mnemon-native
                 instanceId: mnemon-native
+        - id: mnemon-skills
+          name: dsh-tingfeng-source-skills
         - id: mnemon-strategy-default-three-tier
           name: dsh-tingfeng-strategy-default-three-tier
         # A second main Strategy; memoryView.strategyTypeId selects which one

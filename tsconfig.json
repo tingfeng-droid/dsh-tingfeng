@@ -91,6 +91,9 @@
       ],
       "dsh-tingfeng-source-memory-spaces/space-identity": [
         "./plugins/dsh-tingfeng-source-memory-spaces/src/space-identity.ts"
+      ],
+      "dsh-tingfeng-source-skills": [
+        "./plugins/dsh-tingfeng-source-skills/src/index.ts"
       ]
     },
     "resolveJsonModule": true

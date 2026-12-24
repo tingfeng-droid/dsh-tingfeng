@@ -280,6 +280,8 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     effectiveWorkspace?: HostWorkspace
     selectedRoot: string
     effectiveRoot: string
+    /** Filesystem path of the selected DSH workspace, when one is selected (for workspace-aware Tools pages). */
+    selectedDirectory?: string
     aligned: boolean
     /** The request names a session whose Agent is loaded, so work can run in that conversation. */
     liveSession: boolean
@@ -309,6 +311,7 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
       ...(effectiveWorkspace === undefined ? {} : { effectiveWorkspace }),
       selectedRoot,
       effectiveRoot,
+      ...(selectedDirectory === undefined ? {} : { selectedDirectory }),
       aligned: selectedRoot === effectiveRoot,
       liveSession: effectiveAgent !== undefined,
     }

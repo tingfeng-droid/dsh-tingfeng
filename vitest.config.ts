@@ -5,6 +5,8 @@ import { clientCssPlugin } from './tsdown.config.ts'
 export default defineConfig({
   // Compile the real class maps; JSDOM does not implement the browser CSS layout engine.
   plugins: [{ ...clientCssPlugin(false), enforce: 'pre' } as never],
+  // DSH primitives ship as browser loader chunks in lib/; tests read their TSX source, which uses the classic JSX runtime.
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: Object.entries({
       'dsh-tingfeng/client': fileURLToPath(new URL('./src/client/extension-sdk.ts', import.meta.url)),
@@ -26,6 +28,7 @@ export default defineConfig({
       'dsh-tingfeng-source-skills/client': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-skills/src/client.ts', import.meta.url)),
       'dsh-tingfeng-source-skills/contracts': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-skills/src/contracts.ts', import.meta.url)),
       'dsh-tingfeng-source-skills': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-skills/src/index.ts', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', import.meta.url)),
       'dsh-tingfeng-source-memory-spaces': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-memory-spaces/src/index.ts', import.meta.url)),
       'dsh-tingfeng-strategy-default-three-tier/extension-sdk': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-default-three-tier/src/extension-sdk.ts', import.meta.url)),
       'dsh-tingfeng-strategy-scoped': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-scoped/src/index.ts', import.meta.url)),

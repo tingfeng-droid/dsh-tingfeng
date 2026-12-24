@@ -112,7 +112,7 @@ export function useSourceCatalog(client: MnemonClient, taskClient: MnemonClient,
   }, [client, onSourceChanged, sourceCatalog, sourceInstances, taskClient, viewContextKey])
   const visibleSourcePages = useMemo(() => {
     const visibleTypes = new Set(sourceInstances.map(source => source.sourceTypeId))
-    return sourcePageEntries.filter(entry => visibleTypes.has(entry.sourceTypeId))
+    return sourcePageEntries.filter(entry => visibleTypes.has(entry.sourceTypeId) || entry.sourceTypeId === 'skills' && entry.navigation?.group === 'tools')
   }, [sourceInstances, sourcePageEntries])
   const managedSourceTypes = useMemo(() => {
     const byType = new Map<string, MemorySourceManagementInstance[]>()

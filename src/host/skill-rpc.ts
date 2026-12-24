@@ -45,6 +45,8 @@ export function skillRpc(host: { get(name: string): unknown }, _directory: strin
   }
 }
 function publishPreview(result: any) {
-  if (!result || !Array.isArray(result.files)) return result
-  return { ...result, files: result.files.map((f: any) => ({ path: f.path, bytes: f.bytes ?? f.data?.length ?? 0, sha256: f.sha256 })) }
+  if (!result || typeof result !== 'object') return result
+  const { packages: _packages, ...rest } = result
+  if (!Array.isArray(result.files)) return rest
+  return { ...rest, files: result.files.map((f: any) => ({ path: f.path, bytes: f.bytes ?? f.data?.length ?? 0, ...(f.sha256 === undefined ? {} : { sha256: f.sha256 }), ...(typeof f.text === 'string' ? { text: f.text } : {}), ...(f.binary === true ? { binary: true } : {}) })) }
 }

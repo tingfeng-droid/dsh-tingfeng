@@ -85,7 +85,9 @@ export function useWorkspaceNavigation(options: {
   const t = useT()
   const [page, setPage] = useState<Page>(home)
   const isDisabled = useCallback((target: Page) => {
-    const type = sourcePageEntryId(target)?.split('/')[0] ?? managedSourceTypeId(target) ?? stoppedSourceTypeId(target)
+    const first = sourcePageEntryId(target)?.split('/')[0]
+    if (first === 'skills') return false
+    const type = first ?? managedSourceTypeId(target) ?? stoppedSourceTypeId(target)
     return type !== undefined && disabledTypes.has(type)
   }, [disabledTypes])
   // A view with a home of its own goes there once its page is known, and stays.

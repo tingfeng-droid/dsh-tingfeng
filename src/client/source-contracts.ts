@@ -32,6 +32,8 @@ export interface MemorySourcePageProps {
   management?: MnemonSourceManagementClient
   /** Presentation hint only; the Host still authenticates every mutation. */
   writable?: boolean
+  /** Authenticated connection for management-only Tools pages that have no memory Source instance. */
+  connection?: import('../host/protocol.ts').ClientConnectionHandle
   /** False while a retained panel is hidden; pause polling and focus refreshes. Defaults to true. */
   active?: boolean
   sessionId?: string

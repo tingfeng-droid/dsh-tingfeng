@@ -84,7 +84,7 @@ export const MNEMON_RPC_ENDPOINTS = {
   [MNEMON_WRITE_CHANNEL]: [
     'runtime-memory', 'document', 'supervise', 'remember', 'link', 'forget', 'body-create', 'body-update', 'body-delete', 'body-merge',
     'body-metadata-maintain', 'provider-service-update', 'embedding-fill', 'source-management-mutate', 'source-assistance', 'version-update',
-    'skills-save', 'skills-invocation', 'skills-rename', 'skills-rollback', 'skills-remove', 'skills-restore', 'skills-purge', 'skills-empty-trash', 'skills-stage', 'skills-install',
+    'skills-save', 'skills-invocation', 'skills-rename', 'skills-rollback', 'skills-remove', 'skills-restore', 'skills-purge', 'skills-empty-trash', 'skills-stage', 'skills-install', 'skills-discard-staged',
   ],
   [MNEMON_PACK_CHANNEL]: ['target', 'export', 'inspect', 'import'],
   [MNEMON_REVIEW_CHANNEL]: ['view', 'opinion', 'decide', 'reopen', 'reconcile', 'apply'],

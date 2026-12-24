@@ -18,6 +18,7 @@ import { requestComponentPage } from './component-page-request.ts'
 import { translateZh, type MnemonTranslate } from "./locales.ts"
 
 import { MNEMON_SOURCE_PAGE_SLOT, type MemorySourcePageDirectory, type MemorySourcePageEntry } from "./source-pages.tsx"
+import { SkillsManagerPage } from './SkillsManagerPage.tsx'
 import type { MnemonActionSeat } from './action-seat.ts'
 import type { MnemonChangeSignal } from './change-signal.ts'
 import type { MnemonDisplayMode } from '../host/protocol.ts'
@@ -402,6 +403,15 @@ function MnemonWorkspace({ connection, settingsScope, sessionId, workspaceId, wo
   const allInstancesFor = (sourceTypeId: string): MemorySourceManagementInstance[] => sourceInstances.filter(source => source.sourceTypeId === sourceTypeId)
   const instancesFor = (sourceTypeId: string): MemorySourceManagementInstance[] => allInstancesFor(sourceTypeId)
   const renderSourceContribution = (entryId: string): ReactNode => {
+    if (entryId === 'skills/skills') return <SkillsManagerPage
+      connection={connection}
+      locale={locale}
+      writable={writeEnabled}
+      active={active}
+      refreshKey={refreshKey}
+      {...(sessionId === undefined ? {} : { sessionId })}
+      {...(workspaceId === undefined ? {} : { workspaceId })}
+    />
     const sourceTypeId = entryId.split('/')[0]!
     const instances = instancesFor(sourceTypeId)
     const selectedKey = selectedSourceInstances[sourceTypeId]
@@ -466,8 +476,10 @@ function MnemonWorkspace({ connection, settingsScope, sessionId, workspaceId, wo
   const activeSourceInstances = activeSourcePage === undefined ? [] : instancesFor(activeSourcePage.sourceTypeId)
   const activeSelectedKey = activeSourcePage === undefined ? undefined : selectedSourceInstances[activeSourcePage.sourceTypeId]
   const activeSelectedInstance = activeSourceInstances.find(instance => instance.sourceInstanceKey === activeSelectedKey) ?? activeSourceInstances.find(instance => isDefaultSourceInstance(instance.sourceInstanceKey, activeSourcePage?.sourceTypeId ?? '')) ?? activeSourceInstances[0]
-  const customSourcePage = activeSourcePage === undefined || activeSelectedInstance === undefined ? null : <div className={css.page} data-source-page={activeSourcePage.id}>
-    {activeSourceInstances.length > 1 && <SelectField inline size="sm" className={css.workspacePicker} label={t('sourcePage.instance')} ariaLabel={t('sourcePage.instanceAria')} value={activeSelectedInstance.sourceInstanceKey} options={activeSourceInstances.map(instance => ({ value: instance.sourceInstanceKey, label: instance.management.label, detail: instance.sourceInstanceKey }))} onChange={value => setSelectedSourceInstances(current => ({ ...current, [activeSourcePage.sourceTypeId]: value }))} />}
+  // A Tools component (技能管理) has a page but no memory Source instance; it still draws its own page.
+  const toolsContribution = activeSourcePage !== undefined && activeSourceInstances.length === 0
+  const customSourcePage = activeSourcePage === undefined || (activeSelectedInstance === undefined && !toolsContribution) ? null : <div className={css.page} data-source-page={activeSourcePage.id}>
+    {activeSourceInstances.length > 1 && activeSelectedInstance !== undefined && <SelectField inline size="sm" className={css.workspacePicker} label={t('sourcePage.instance')} ariaLabel={t('sourcePage.instanceAria')} value={activeSelectedInstance.sourceInstanceKey} options={activeSourceInstances.map(instance => ({ value: instance.sourceInstanceKey, label: instance.management.label, detail: instance.sourceInstanceKey }))} onChange={value => setSelectedSourceInstances(current => ({ ...current, [activeSourcePage.sourceTypeId]: value }))} />}
     {renderSourceContribution(activeSourcePage.id)}
   </div>
   const activeManagedSourceTypeId = managedSourceTypeId(page)
