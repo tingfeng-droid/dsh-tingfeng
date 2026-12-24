@@ -241,9 +241,9 @@ describe('centralized workspace persistence', () => {
     await firstRuntime.mutate('mutate', { action: 'add', target: 'user', content: 'Prefer compact answers' })
     await first.source('documents').mutate('mutate', { action: 'create', title: 'One design', content: '# One only' })
     const spaces = first.source('memory-spaces')
-    await spaces.mutate('provider-service-update', { providerId: 'holographic', settings: {}, enabled: true })
+    await spaces.mutate('provider-service-update', { providerId: 'fixture-facts', settings: {}, enabled: true })
     const catalog = await spaces.read<{ items: Array<{ id: string; provider: { id: string } }> }>('body-directory')
-    const body = catalog.items.find(item => item.provider.id === 'holographic')!
+    const body = catalog.items.find(item => item.provider.id === 'fixture-facts')!
     expect(body).toBeDefined()
     await spaces.mutate('remember', { memoryBodyId: body.id, content: 'Project One durable sentinel' })
     for (const area of ['runtime', 'data', 'documents', 'state']) expect(existsSync(join(first.directory, area)), area).toBe(true)

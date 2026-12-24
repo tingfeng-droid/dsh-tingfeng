@@ -96,6 +96,14 @@ export function createGeneralStrategy(config: GeneralStrategyConfig = {}): Memor
       const weight = (source: MemoryAvailableSource) => resident.has(source.sourceInstanceKey) ? RESIDENT_WEIGHT : 1
       const totalWeight = projected.reduce((sum, source) => sum + weight(source), 0)
       const allocation = new Map(projected.map(source => [source.sourceInstanceKey, Math.floor(characters * weight(source) / totalWeight)]))
+      // Reservations stated by Sources (for example pinned Runtime memory) are
+      // honoured inside the same View budget; an insufficient budget is visible.
+      const reserved = projected.reduce((sum, source) => sum + minimumProjectionCharacters(source), 0)
+      if (reserved > characters) throw new Error(`Pinned Runtime entries need ${reserved} projection characters, but the View grants ${characters}. Unpin some entries or increase the View budget; pinned entries were not truncated.`)
+      for (const source of projected) {
+        const minimum = minimumProjectionCharacters(source)
+        if (minimum > allocation.get(source.sourceInstanceKey)!) allocation.set(source.sourceInstanceKey, minimum)
+      }
       let remainder = characters - [...allocation.values()].reduce((sum, value) => sum + value, 0)
       // The rounding remainder belongs to the earlier, preferred Sources.
       for (const source of projected) {
@@ -134,6 +142,13 @@ export function createGeneralStrategy(config: GeneralStrategyConfig = {}): Memor
       return spec
     },
   })
+}
+
+/** Characters a Source's pinned block needs before ordinary projection content. */
+function minimumProjectionCharacters(source: MemoryAvailableSource): number {
+  const hints = source.hints
+  const value = hints !== null && typeof hints === 'object' && !Array.isArray(hints) ? hints.minimumProjectionCharacters : undefined
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : 0
 }
 
 export const GENERAL_VIEW_STRATEGY = createGeneralStrategy()

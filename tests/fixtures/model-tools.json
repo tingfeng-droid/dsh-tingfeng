@@ -345,6 +345,10 @@
             "type": "string"
           },
           "description": "Optional git branch names restricting where a target=memory entry is injected. Omit for cross-branch facts; on replace an empty list clears the scope and an omitted list keeps it. For target=user, omit or pass []; non-empty branches are rejected."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Only when the user explicitly asks to pin or unpin this memory. true pins it so automatic capacity maintenance keeps its text and scope unchanged; false unpins it. On replace, omitted keeps the existing pin state."
         }
       },
       "required": [

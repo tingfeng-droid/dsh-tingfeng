@@ -17,6 +17,7 @@ export interface RuntimeMemoryEntry {
   importance: RuntimeMemoryImportance
   /** Optional git branch names that limit where this entry is projected. Absent means every branch. */
   branches?: string[]
+  pinned?: boolean
   /** Which installation wrote this entry, so a merge can tell two machines apart. */
   origin?: RuntimeMemoryEntryOrigin
 }
@@ -30,6 +31,8 @@ export interface RuntimeMemoryTargetView extends RuntimeMemoryUsage {
   target: RuntimeMemoryTarget
   entryCount: number
   markdownPath: string
+  /** Pinned projection usage for this target: count of entries, rendered characters, and the per-target pin budget. */
+  pinned?: { count: number; characters: number; limit: number }
 }
 
 export interface RuntimeMemorySnapshot {
@@ -44,6 +47,8 @@ export interface RuntimeMemorySnapshot {
 export interface RuntimeMemoryCompactedEntry {
   content: string
   importance: RuntimeMemoryImportance
+  /** Pin state carried through compaction; a pinned entry is immutable. */
+  pinned?: boolean
   /** Branch scope carried through compaction; absent means the entry is visible on every branch. */
   branches?: string[]
 }
@@ -56,6 +61,8 @@ export interface RuntimeMemoryMutation {
   importance?: RuntimeMemoryImportance
   /** Git branch names limiting where a target=memory entry is projected. Absent keeps the current scope on replace; an empty list clears it. */
   branches?: string[]
+  /** Explicit pin change; replace keeps prior state when omitted. */
+  pinned?: boolean
 }
 
 export type RuntimeMemoryMutationResult = {
@@ -96,6 +103,28 @@ export interface RuntimeMemoryMaintenancePlan {
 import { DEFAULT_RUNTIME_MEMORY_LIMIT_BYTES, DEFAULT_RUNTIME_USER_LIMIT_BYTES, MAX_RUNTIME_MEMORY_LIMIT_BYTES } from './defaults.ts'
 export const RUNTIME_MEMORY_VERSION = 1
 export const RUNTIME_ENTRY_DELIMITER = '\n§\n'
+/** Per-target cap on pinned projection characters, including labels and annotations. */
+export const RUNTIME_PINNED_PROJECTION_LIMIT = 1536
+
+/**
+ * The pinned block prepended to a turn's runtime projection. Only pins visible
+ * in the current branch are handed in, so branch scoping still applies.
+ */
+export function runtimePinnedProjection(entries: readonly RuntimeMemoryEntry[], target: RuntimeMemoryTarget): string {
+  const pinned = entries.filter(entry => entry.target === target && entry.pinned === true)
+  if (pinned.length === 0) return ''
+  return `${target === 'user' ? 'USER.md' : 'MEMORY.md'} pinned entries:\n` + pinned.map(entry => `[pinned; importance=${entry.importance}]\n${entry.content}`).join(RUNTIME_ENTRY_DELIMITER) + '\n'
+}
+
+/** Refuse a pinned set that would overflow the per-target projection budget. */
+export function assertRuntimePinnedBudget(entries: readonly RuntimeMemoryEntry[]): void {
+  for (const target of ['user', 'memory'] as const) {
+    const characters = runtimePinnedProjection(entries, target).length
+    if (characters > RUNTIME_PINNED_PROJECTION_LIMIT) {
+      throw new Error(`Pinned ${target} projection requires ${characters} characters; limit ${RUNTIME_PINNED_PROJECTION_LIMIT}. Unpin or shorten entries before retrying; no data was changed.`)
+    }
+  }
+}
 export interface RuntimeMemoryLimits {
   readonly memory: number
   readonly user: number

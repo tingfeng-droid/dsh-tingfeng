@@ -18,12 +18,14 @@ function runtimeMutation(value: MemoryJsonValue): RuntimeMemoryMutation {
   if (!TARGETS.has(target)) throw new Error(`unsupported Runtime Memory target: ${target}`)
   const importance = text(input.importance, 'importance', 20, false) as RuntimeMemoryImportance | undefined
   if (importance !== undefined && !IMPORTANCE.has(importance)) throw new Error(`unsupported Runtime Memory importance: ${importance}`)
+  if (input.pinned !== undefined && typeof input.pinned !== 'boolean') throw new Error('pinned must be a boolean')
   return {
     action,
     target,
     ...(text(input.content, 'content', 100_000, false) === undefined ? {} : { content: text(input.content, 'content', 100_000, false)! }),
     ...(text(input.oldText ?? input.old_text, 'oldText', 100_000, false) === undefined ? {} : { oldText: text(input.oldText ?? input.old_text, 'oldText', 100_000, false)! }),
     ...(importance === undefined ? {} : { importance }),
+    ...(input.pinned === undefined ? {} : { pinned: input.pinned as boolean }),
     ...(input.branches === undefined ? {} : { branches: stringArray(input.branches, 'branches', 100) ?? [] }),
   }
 }
@@ -53,6 +55,8 @@ export function createRuntimeMemorySource(config: Config = {}): MemorySourceDefi
           content: { type: 'string' },
           oldText: { type: 'string', description: 'Full content of the existing entry, or a unique substring, excluding the generated metadata line. A unique full-content match takes precedence within the selected target. Required for replace and remove.' },
           importance: { type: 'string', enum: ['critical', 'normal', 'low'] },
+          /** Only set when the user explicitly asks to pin or unpin this entry. */
+          pinned: { type: 'boolean', description: 'Only when the user explicitly asks to pin or unpin this memory.' },
           branches: { type: 'array' },
         },
       },
@@ -85,6 +89,7 @@ export function createRuntimeMemorySource(config: Config = {}): MemorySourceDefi
           role: 'working-context',
           availability: 'ready',
           revision: current.revision,
+          ...(current.minimumCharacters === 0 ? {} : { hints: { minimumProjectionCharacters: current.minimumCharacters } }),
           capabilities: ['status', 'project', 'write'],
           routeIds: [],
           actionIds: ['mutate'],
@@ -95,6 +100,7 @@ export function createRuntimeMemorySource(config: Config = {}): MemorySourceDefi
         const current = prepared.get(request.scope) ?? projection(request.scope.workspaceId)
         prepared.delete(request.scope)
         if (current.revision !== request.expectedRevision) throw new Error('Runtime projection revision changed during composition')
+        if (current.minimumCharacters > request.maxCharacters) throw new Error(`Pinned Runtime entries need ${current.minimumCharacters} projection characters, but the View grants ${request.maxCharacters}. Unpin entries or increase the View budget; pinned entries were not truncated.`)
         return {
           fragments: [{
             id: `${context.sourceInstanceKey}/projection`,
@@ -125,15 +131,21 @@ export function createRuntimeMemorySource(config: Config = {}): MemorySourceDefi
         }
         if (!request.confirmed) throw new Error('Runtime management mutation requires explicit confirmation')
         let result: unknown
-        if (request.operation === 'mutate') result = await controller.mutate(runtimeMutation(request.input), { preserveImportance: input.preserveImportance === true })
-        else if (request.operation === 'compact-and-mutate') {
+        if (request.operation === 'mutate') result = await controller.mutate(runtimeMutation(request.input), { preserveImportance: input.preserveImportance === true, preservePinned: input.preservePinned === true })
+        else if (request.operation === 'pin') {
+          const target = text(input.target, 'target', 20)! as RuntimeMemoryTarget
+          if (!TARGETS.has(target) || typeof input.pinned !== 'boolean') throw new Error('Pin requires a valid target and boolean pinned state')
+          result = await controller.setPinned(target, text(input.content, 'content', 100_000)!, input.pinned)
+        } else if (request.operation === 'compact-and-mutate') {
           if (!Array.isArray(input.compacted)) throw new Error('compacted must be an array')
           const compacted = input.compacted.map(value => {
             const entry = record(value, 'compacted entry')
             const importance = text(entry.importance, 'importance', 20)! as RuntimeMemoryImportance
             if (!IMPORTANCE.has(importance)) throw new Error('invalid compacted importance')
+            if (entry.pinned !== undefined && typeof entry.pinned !== 'boolean') throw new Error('invalid compacted pin state')
             return {
               content: text(entry.content, 'content', 100_000)!, importance,
+              ...(entry.pinned === undefined ? {} : { pinned: entry.pinned as boolean }),
               ...(entry.branches === undefined ? {} : { branches: stringArray(entry.branches, 'branches', 100) ?? [] }),
             } satisfies RuntimeMemoryCompactedEntry
           })

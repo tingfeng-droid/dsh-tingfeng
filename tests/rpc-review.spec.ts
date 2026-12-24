@@ -60,7 +60,7 @@ function fixture(options: Config = {}): Fixture {
     reviews: ledger,
   }
   const route = { graph, selectedWorkspace: { id: 'workspace', title: 'Fixture', path: '/fixture/workspace' }, selectedRoot: root, effectiveRoot: root, aligned: true, liveSession: true }
-  const runtime = { config: graph.config, route: vi.fn(() => route), reviews: ledger } as unknown as LiveMnemonRuntime
+  const runtime = { config: graph.config, route: vi.fn(() => route), reviews: ledger, workspaceDirectory: (workspace: { path?: string } | undefined) => workspace?.path ?? '/fixture/workspace' } as unknown as LiveMnemonRuntime
   return { runtime, graph, ledger, root, runtimeSource, documentsSource }
 }
 

@@ -35,7 +35,7 @@ export function fixtureProvider(): MemorySpaceProviderEntry {
           packageName: 'dsh-tingfeng-provider-fixture-facts', version: '0.0.0-test', label: 'Fixture facts',
           summary: 'In-memory Provider for tests; never shipped.', origin: 'third-party', locality: 'local',
           workspaceBinding: 'provider-global', fields: [], secrets: [], scoreSemantics: 'normalized-relevance',
-          capabilities: { search: true, browse: true, graph: true, entities: true, related: true, remember: true, link: true, forget: true, writeMode: 'exact', deletionMode: 'soft' },
+          capabilities: { search: true, browse: true, graph: true, entities: true, related: true, remember: true, link: false, forget: true, writeMode: 'exact', deletionMode: 'hard' },
         },
         create: () => ({
           id: 'fixture-facts', scoreSemantics: NORMALIZED_RELEVANCE_SCORE,
@@ -51,7 +51,8 @@ export function fixtureProvider(): MemorySpaceProviderEntry {
             const stamp = new Date().toISOString()
             const row = { id: 'fixture-' + (rows.length + 1), content: request.content, category: request.category ?? 'fact', importance: request.importance ?? 3, tags: [...(request.tags ?? [])], entities: [...(request.entities ?? [])], source: request.source ?? 'external', createdAt: stamp, updatedAt: stamp }
             rows.push(row)
-            return { action: 'stored', memoryId: row.id }
+            // Same receipt shape a real exact-write Provider returns: a committed action with the stored id.
+            return { action: 'stored', id: row.id }
           },
           related: async (_body, id, depth = 1) => rows.filter(row => row.id !== id).slice(0, depth).map(row => ({ ...row, depth: 1 })),
           get: async (_body, id) => rows.find(row => row.id === id),
@@ -68,6 +69,13 @@ export function fixtureProvider(): MemorySpaceProviderEntry {
 export async function compositionFixture(options: Config = {}, host: {
   workspaceRegistry?: HostWorkspaceRegistry; agents?: Pick<HostAgentsService, 'get'>; providers?: MemorySpaceProviderEntry[]
   entryPrefix?: string; documentsLimitBytes?: number
+  /**
+   * Mount the in-memory fixture Provider (default true) so memorySpace() can
+   * create a durable test namespace without a real Mnemon CLI. Tests that
+   * assert the production Provider catalog (which ships no third-party
+   * service) turn it off.
+   */
+  fixtureProvider?: boolean
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mnemon-composition-'))
   const workspace = join(root, 'workspace')
@@ -97,7 +105,7 @@ export async function compositionFixture(options: Config = {}, host: {
     await mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
       await spacesPlugin.installMemorySpaces(ctx, [
         { instanceId: native.id, module: native, config: undefined },
-        fixtureProvider(),
+        ...(host.fixtureProvider === false ? [] : [fixtureProvider()]),
         ...(host.providers ?? []),
       ])
     } }, { instanceId: entryId('mnemon-source-memory-spaces') }),

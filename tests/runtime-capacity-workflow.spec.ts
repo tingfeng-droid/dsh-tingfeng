@@ -17,7 +17,7 @@ import { agentScope, createRuntimeGraph } from '../src/host/runtime.ts'
 import { MnemonSubagentCoordinator, type RuntimeMaintenanceTaskRunner } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { createWriteHandler } from '../src/host/rpc.ts'
-import { compositionFixture } from './fixtures/composition.ts'
+import { compositionFixture, fixtureProvider } from './fixtures/composition.ts'
 import { sessionLog } from './fixtures/session-log.ts'
 
 const runtimeKey = 'source:mnemon-source-runtime'
@@ -105,7 +105,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
   })
 
   it('archives into a namespace created and activated by its own View (issue 250)', async () => {
-    const f = await fixture(undefined, { persistenceStrategy: { mode: 'manual', providerId: 'native' } })
+    const f = await fixture(undefined, { persistenceStrategy: { mode: 'manual', providerId: 'fixture-facts' } })
     const spaces = f.graph.source('memory-spaces')
     const original = await f.memorySpace()
     await spaces.mutate('body-update', { memoryBodyId: original.id, active: false })
@@ -126,7 +126,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const original = await f.memorySpace()
     await spaces.mutate('body-update', { memoryBodyId: original.id, active: false })
     await f.begin()
-    await spaces.mutate('body-create', { name: 'Foreign View archive', description: 'Synthetic foreign namespace.', providerId: 'native', active: true })
+    await spaces.mutate('body-create', { name: 'Foreign View archive', description: 'Synthetic foreign namespace.', providerId: 'fixture-facts', active: true })
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
       .rejects.toThrow('current View write scope')
     expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
@@ -232,10 +232,11 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const otherKey = 'source:other-spaces'
     await f.mount({ inject: ['mnemonMemory'], apply: ctx => installMemorySpaces(ctx, [
       { instanceId: native.id, module: native, config: undefined },
+      fixtureProvider(),
     ], { config: { dataDir: join(f.fixtureRoot, 'other-spaces') } }) }, { instanceId: 'other-spaces' })
     await f.mount(scoped, { instanceId: 'scoped', config: { sourceKeys: [runtimeKey, otherKey] } })
     const other = f.graph.source('memory-spaces').forInstance(otherKey)
-    await other.mutate('provider-service-update', { providerId: 'native', enabled: true, settings: { dataPath: join(f.fixtureRoot, 'other-facts.json') } })
+    await other.mutate('provider-service-update', { providerId: 'fixture-facts', enabled: true, settings: {} })
     await f.begin()
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
       .resolves.toMatchObject({ added: pending })
@@ -249,7 +250,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
       output: [], stopReason: 'completed', structured: { action: 'planned', summary: 'Split synthetic checkpoints.', routes },
     } }), { cliPath: process.env.MNEMON_NATIVE_TEST_CLI! })
     const spaces = f.graph.source('memory-spaces')
-    await spaces.mutate('provider-service-update', { providerId: 'native', enabled: false, settings: {} })
+    
     const runtime = f.graph.source('runtime')
     await runtime.mutate('mutate', { action: 'remove', target: 'memory', oldText: saved })
     const checkpoints = ['Issue250 architecture checkpoint. '.repeat(6).trim(), 'Issue250 release checkpoint. '.repeat(6).trim()]
@@ -495,7 +496,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const route = f.live.route({ workspaceId: 'second', sessionId: parent.id })
     expect(route.aligned).toBe(false)
     await route.graph.source('memory-spaces').mutate('provider-service-update', {
-      providerId: 'native', enabled: true, settings: { dataPath: join(otherWorkspace, 'facts.json') },
+      providerId: 'fixture-facts', enabled: true, settings: {},
     })
     await route.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: saved + ' Second workspace.' })
     const coordinator = new MnemonSubagentCoordinator({} as never, f.live)

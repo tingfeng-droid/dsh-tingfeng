@@ -843,8 +843,10 @@ export interface MnemonMachineIdentity {
 }
 
 export const MNEMON_MACHINE_LABEL_MAX = 100
+/** A machine name is shown on one line of a history row, so it carries no control characters. */
+const MACHINE_LABEL_CONTROL = /[\p{Cc}\u2028\u2029]/u
 export function machineLabelValid(value: string): boolean {
-  return value.trim().length > 0 && value.trim().length <= MNEMON_MACHINE_LABEL_MAX && !/[\r\n]/u.test(value)
+  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= MNEMON_MACHINE_LABEL_MAX && !MACHINE_LABEL_CONTROL.test(value)
 }
 
 /**

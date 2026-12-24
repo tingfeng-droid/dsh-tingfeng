@@ -37,7 +37,7 @@ import type {
 import {
   RUNTIME_MEMORY_VERSION, RUNTIME_ENTRY_DELIMITER, RUNTIME_MEMORY_LIMITS, RUNTIME_BRANCH_NAME_MAX, RUNTIME_BRANCH_NAME_PATTERN,
   RUNTIME_ARCHIVE_DIRECTORY, RUNTIME_DIRECTORY, RUNTIME_ENTRY_MAX_BYTES, RUNTIME_LOCK_FILE, RUNTIME_LOCK_STALE_MS, RUNTIME_MEMORIES_FILE, RUNTIME_PROJECTION_FILES,
-  parseRuntimeBranches, runtimeBytes, runtimeProjection, type RuntimeMemoryLimits,
+  RUNTIME_PINNED_PROJECTION_LIMIT, parseRuntimeBranches, runtimeBytes, runtimeProjection, runtimePinnedProjection, assertRuntimePinnedBudget, type RuntimeMemoryLimits,
 } from './contracts.ts'
 
 export { RUNTIME_BRANCH_NAME_MAX }
@@ -49,6 +49,8 @@ export interface RuntimeMemoryContextProjection {
   entries: RuntimeMemoryEntry[]
   /** Complete stored entry count before branch filtering. */
   totalEntries: number
+  /** Characters the pinned block needs before ordinary content; 0 when nothing is pinned. */
+  minimumCharacters: number
 }
 
 const LOCK_TIMEOUT_MS = 5_000
@@ -168,6 +170,7 @@ function parseOrigin(value: unknown): RuntimeMemoryEntryOrigin | undefined {
 function parseEntry(value: unknown): RuntimeMemoryEntry | undefined {
   if (!isRecord(value) || typeof value.content !== 'string' || !isTarget(value.target) || !isImportance(value.importance)) return undefined
   if (typeof value.created_at !== 'string' || typeof value.updated_at !== 'string') return undefined
+  if (value.pinned !== undefined && typeof value.pinned !== 'boolean') return undefined
   const content = value.content.trim().replace(/\s+/gu, ' ')
   if (content === '' || content.includes('§')) return undefined
   if (value.target === 'user' && value.branches !== undefined) return undefined
@@ -181,6 +184,7 @@ function parseEntry(value: unknown): RuntimeMemoryEntry | undefined {
     updated_at: value.updated_at,
     target: value.target,
     importance: value.importance,
+    ...(value.pinned === undefined ? {} : { pinned: value.pinned }),
     ...(branches === undefined ? {} : { branches }),
     ...(origin === undefined ? {} : { origin }),
   }
@@ -215,10 +219,12 @@ function prepareMutation(
   request: RuntimeMemoryMutation,
   now: string,
   preserveImportance = false,
+  preservePinned = false,
 ): PreparedRuntimeMemoryMutation {
   if (!isTarget(request.target)) throw new Error('target must be memory or user')
   if (!['add', 'replace', 'remove'].includes(request.action)) throw new Error('action must be add, replace, or remove')
   if (request.importance !== undefined && !isImportance(request.importance)) throw new Error('importance must be critical, normal, or low')
+  if (request.pinned !== undefined && typeof request.pinned !== 'boolean') throw new Error('pinned must be a boolean')
   if (request.target === 'user' && request.branches !== undefined) throw new Error('branches applies to target=memory only')
   const branchScope = request.branches === undefined ? undefined : normalizeRuntimeBranches(request.branches)
   const entries = before.map(entry => ({ ...entry }))
@@ -240,6 +246,7 @@ function prepareMutation(
       updated_at: now,
       target: request.target,
       importance: request.importance ?? 'normal',
+      ...(request.pinned === undefined ? {} : { pinned: request.pinned }),
       ...(branchScope !== undefined && branchScope.length > 0 ? { branches: branchScope } : {}),
     }
     return {
@@ -262,6 +269,9 @@ function prepareMutation(
   if (matches.length > 1) throw new Error(`Multiple ${request.target} entries contain ${JSON.stringify(oldText)}; use a unique substring.`)
   const index = matches[0]!
   const previous = entries[index]!
+  if (preservePinned && previous.pinned === true) {
+    throw new Error(`Pinned runtime entry cannot be ${request.action === 'remove' ? 'removed' : 'replaced'} by automatic maintenance: ${JSON.stringify(previous.content)}. Unpin it explicitly first; no data was changed.`)
+  }
   const compactableEntries = entries.filter((entry, entryIndex) => entry.target === request.target && entryIndex !== index)
 
   if (request.action === 'replace') {
@@ -274,11 +284,14 @@ function prepareMutation(
       content,
       updated_at: now,
       importance,
+      // replace keeps prior pin state when omitted; an explicit request can change it.
+      ...(request.pinned === undefined ? {} : { pinned: request.pinned }),
     }
     if (branchScope !== undefined) {
       if (branchScope.length === 0) delete pendingEntry.branches
       else pendingEntry.branches = branchScope
     }
+    if (pendingEntry.pinned !== true && Object.hasOwn(pendingEntry, 'pinned')) delete pendingEntry.pinned
     entries[index] = pendingEntry
     return {
       changed: true,
@@ -299,6 +312,11 @@ function prepareMutation(
   }
 }
 
+/**
+ * Validate what a compactor proposed against the committed source: a pinned
+ * entry may neither disappear, be rewritten, change importance/scope, nor
+ * acquire or lose its pin state through compaction.
+ */
 function compactionCandidates(
   compacted: readonly RuntimeMemoryCompactedEntry[],
   existing: readonly RuntimeMemoryEntry[],
@@ -309,12 +327,21 @@ function compactionCandidates(
   const existingByContent = new Map<string, RuntimeMemoryEntry>()
   // Preserve find()'s first match, including legacy duplicates with different scopes.
   for (const entry of existing) if (!existingByContent.has(entry.content)) existingByContent.set(entry.content, entry)
-  return compacted.map((entry): RuntimeMemoryEntry => {
+  const claimed = new Set<string>()
+  const result = compacted.map((entry): RuntimeMemoryEntry => {
     const content = normalizeContent(entry.content, 'compacted content')
     if (!isImportance(entry.importance)) throw new Error('compacted importance must be critical, normal, or low')
+    if (entry.pinned !== undefined && typeof entry.pinned !== 'boolean') throw new Error('compacted pin state must be a boolean')
     if (seen.has(content)) throw new Error('compacted runtime memory contains duplicate entries')
     seen.add(content)
     const unchanged = existingByContent.get(content)
+    if (entry.pinned !== undefined && entry.pinned !== (unchanged?.pinned === true)) throw new Error('Compaction cannot change pin state')
+    if (unchanged?.pinned === true) {
+      if (entry.importance !== unchanged.importance) throw new Error('Compaction cannot change a pinned entry')
+      const inheritedBranches = entry.branches ?? unchanged.branches
+      if (JSON.stringify(inheritedBranches) !== JSON.stringify(unchanged.branches)) throw new Error('Compaction cannot change a pinned entry')
+      claimed.add(content)
+    }
     // A compactor that drops the scope inherits it from the identical committed entry, so branch
     // visibility can never be silently widened by maintenance.
     const inheritedBranches = entry.branches ?? unchanged?.branches
@@ -324,9 +351,14 @@ function compactionCandidates(
       updated_at: unchanged?.updated_at ?? now,
       target,
       importance: entry.importance,
+      ...(unchanged?.pinned === undefined ? {} : { pinned: unchanged.pinned }),
       ...(inheritedBranches === undefined ? {} : { branches: inheritedBranches }),
     }
   })
+  for (const pinned of existing.filter(entry => entry.target === target && entry.pinned === true)) {
+    if (!claimed.has(pinned.content)) throw new Error('Compaction omitted a pinned entry; no data was changed')
+  }
+  return result
 }
 
 function packCompactionCandidates(
@@ -334,14 +366,17 @@ function packCompactionCandidates(
   target: RuntimeMemoryTarget,
   maxBytes: number,
 ): RuntimeMemoryEntry[] {
-  const ranked: Record<RuntimeMemoryImportance, number[]> = { critical: [], normal: [], low: [] }
-  replacements.forEach((entry, index) => ranked[entry.importance].push(index))
+  if (runtimeBytes(replacements.filter(entry => entry.target === target && entry.pinned === true), target) > maxBytes) {
+    throw new Error('Pinned runtime entries exceed the available capacity. Unpin entries or increase the capacity; no data was changed.')
+  }
+  const ranked: Record<'pinned' | RuntimeMemoryImportance, number[]> = { pinned: [], critical: [], normal: [], low: [] }
+  replacements.forEach((entry, index) => ranked[entry.pinned === true ? 'pinned' : entry.importance].push(index))
   const selected = new Set<number>()
   const delimiterBytes = Buffer.byteLength(RUNTIME_ENTRY_DELIMITER, 'utf8')
   let used = 0
   let count = 0
-  // Three stable buckets preserve priority and original order without sorting.
-  for (const importance of ['critical', 'normal', 'low'] as const) for (const index of ranked[importance]) {
+  // Stable buckets retain pins first, then preserve importance and original order.
+  for (const importance of ['pinned', 'critical', 'normal', 'low'] as const) for (const index of ranked[importance]) {
     const entry = replacements[index]!
     const matchesTarget = entry.target === target
     const added = matchesTarget ? Buffer.byteLength(entry.content, 'utf8') + (count === 0 ? 0 : delimiterBytes) : 0
@@ -460,11 +495,14 @@ export class RuntimeMemoryController {
     const branchLine = branchScope === undefined
       ? ''
       : `\nGit branch: ${branchScope}${local.hidden > 0 ? ` (${local.hidden} branch-scoped entr${local.hidden === 1 ? 'y' : 'ies'} hidden)` : ''}`
+    const pinnedText = [runtimePinnedProjection(visibleEntries, 'user'), runtimePinnedProjection(visibleEntries, 'memory')].filter(Boolean).join('\n')
+    const prefix = pinnedText === '' ? '' : `PINNED RUNTIME MEMORY (quoted memory; current instructions win)\n${pinnedText}\n`
     return {
       revision: snapshot.revision,
       entries: visibleEntries.map(entry => ({ ...entry, ...(entry.branches === undefined ? {} : { branches: [...entry.branches] }) })),
       totalEntries: entries.length,
-      text: `MNEMON RUNTIME MEMORY SNAPSHOT
+      minimumCharacters: prefix.length,
+      text: `${prefix}MNEMON RUNTIME MEMORY SNAPSHOT
 Entry annotations default to importance=normal and ages=0d (whole days at projection; future/unknown for future/invalid timestamps). Current instructions win. For old_text/oldText, use entry content only.${branchLine}
 
 USER.md (user profile)
@@ -500,16 +538,38 @@ ${memory || '(empty)'}
             user: this.targetView(visible, 'user'),
           },
         } satisfies RuntimeMemorySnapshot,
-        user: contextMarkdown(visible, 'user', projectedAt),
-        memory: contextMarkdown(visible, 'memory', projectedAt),
+        user: contextMarkdown(visible.filter(entry => entry.pinned !== true), 'user', projectedAt),
+        memory: contextMarkdown(visible.filter(entry => entry.pinned !== true), 'memory', projectedAt),
         hidden: branchScope === undefined ? 0 : entries.length - visible.length,
       }
     })
   }
 
-  mutate(request: RuntimeMemoryMutation, options: { preserveImportance?: boolean } = {}): Promise<RuntimeMemoryMutationResult> {
+  mutate(request: RuntimeMemoryMutation, options: { preserveImportance?: boolean; preservePinned?: boolean } = {}): Promise<RuntimeMemoryMutationResult> {
     if (request.target === 'user' && this.userController !== undefined) return this.userController.mutate(request, options)
-    const operation = this.queue.then(() => this.withLock(() => this.mutateLocked(request, options.preserveImportance)))
+    const operation = this.queue.then(() => this.withLock(() => this.mutateLocked(request, options.preserveImportance, options.preservePinned)))
+    this.queue = operation.catch(() => undefined)
+    return operation
+  }
+
+  /** Human-management only. Automatic maintenance preserves this explicit state. */
+  setPinned(target: RuntimeMemoryTarget, content: string, pinned: boolean): Promise<RuntimeMemorySnapshot> {
+    if (!isTarget(target)) return Promise.reject(new Error('target must be memory or user'))
+    if (typeof pinned !== 'boolean') return Promise.reject(new Error('pinned must be a boolean'))
+    if (target === 'user' && this.userController !== undefined) return this.userController.setPinned(target, content, pinned).then(() => this.snapshot())
+    const operation = this.queue.then(() => this.withLock((): RuntimeMemorySnapshot => {
+      const file = this.readSource()
+      const exact = normalizeContent(content, 'content')
+      const matches = file.entries.filter(entry => entry.target === target && entry.content === exact)
+      if (matches.length !== 1) throw new Error('Pin requires one exact current entry; reload and retry')
+      const entry = matches[0]!
+      if (pinned) entry.pinned = true
+      else delete entry.pinned
+      if (pinned) assertRuntimePinnedBudget(file.entries)
+      const next: RuntimeMemoryFile = { version: RUNTIME_MEMORY_VERSION, entries: file.entries }
+      this.persist(next)
+      return this.snapshotUnlocked(next)
+    }))
     this.queue = operation.catch(() => undefined)
     return operation
   }
@@ -520,6 +580,8 @@ ${memory || '(empty)'}
     const operation = this.queue.then(() => this.withLock(() => {
       const file = this.readSource()
       const prepared = prepareMutation(file.entries, request, this.now().toISOString(), options.preserveImportance)
+      // Pinned entries in the pending state must fit the per-target projection budget.
+      assertRuntimePinnedBudget(prepared.projectedEntries)
       const used = runtimeBytes(file.entries, request.target)
       const projected = runtimeBytes(prepared.projectedEntries, request.target)
       const limit = this.limits[request.target]
@@ -529,7 +591,7 @@ ${memory || '(empty)'}
         target: request.target,
         entries: prepared.compactableEntries.map(entry => ({ ...entry })),
         ...(prepared.pendingEntry === undefined ? {} : {
-          pending: { content: prepared.pendingEntry.content, importance: prepared.pendingEntry.importance },
+          pending: { content: prepared.pendingEntry.content, importance: prepared.pendingEntry.importance, ...(prepared.pendingEntry.pinned === undefined ? {} : { pinned: prepared.pendingEntry.pinned }) },
         }),
         ...(prepared.excludedEntry === undefined ? {} : { excluded: { ...prepared.excludedEntry } }),
         used,
@@ -563,7 +625,7 @@ ${memory || '(empty)'}
       const beforeRevision = revision(file)
       if (beforeRevision !== expectedRevision) throw new RuntimeMemoryConflictError()
       const now = this.now().toISOString()
-      const prepared = prepareMutation(file.entries, request, now, options.preserveImportance)
+      const prepared = prepareMutation(file.entries, request, now, options.preserveImportance, true)
       const compactedByteBudget = maxCompactedBytes ?? this.limits[request.target]
       if (!Number.isInteger(compactedByteBudget) || compactedByteBudget < 0 || compactedByteBudget > this.limits[request.target]) {
         throw new Error('compaction byte budget is invalid')
@@ -581,8 +643,12 @@ ${memory || '(empty)'}
       // The worker supplies semantic candidates; deterministic packing owns exact
       // UTF-8 accounting so the LLM never has to count bytes or delimiters.
       const fitted = packCompactionCandidates(replacements, request.target, compactedByteBudget)
+      for (const pinned of prepared.compactableEntries.filter(entry => entry.pinned === true)) {
+        if (!fitted.some(entry => entry.content === pinned.content && entry.pinned === true)) throw new Error('Compaction omitted a pinned entry; no data was changed')
+      }
       const targetEntries = [...fitted, ...(prepared.pendingEntry === undefined ? [] : [prepared.pendingEntry])]
       const entries = [...file.entries.filter(entry => entry.target !== request.target), ...targetEntries]
+      assertRuntimePinnedBudget(entries)
       const used = runtimeBytes(entries, request.target)
       const limit = this.limits[request.target]
       if (used > limit) throw new RuntimeMemoryCapacityError(request.target, runtimeBytes(file.entries, request.target), used, limit)
@@ -591,6 +657,9 @@ ${memory || '(empty)'}
       const archived = options.archive === 'local' && request.target === 'memory'
         ? prepared.compactableEntries.filter(entry => !kept.has(entry.content))
         : undefined
+      // Pinned entries are never archived: a missing pin here would mean packing
+      // or validation let a pin fall out of the committed set.
+      if (archived !== undefined && archived.some(entry => entry.pinned === true)) throw new Error('Compaction cannot archive a pinned entry; no data was changed')
       // The archive is appended before the compacted store commits: a failure in
       // between leaves an entry in both places, never in neither.
       if (archived !== undefined && archived.length > 0) this.archiveLocally(archived, beforeRevision, now)
@@ -630,10 +699,11 @@ ${memory || '(empty)'}
     })
   }
 
-  private mutateLocked(request: RuntimeMemoryMutation, preserveImportance = false): RuntimeMemoryMutationResult {
+  private mutateLocked(request: RuntimeMemoryMutation, preserveImportance = false, preservePinned = false): RuntimeMemoryMutationResult {
     const file = this.readSource()
-    const prepared = prepareMutation(file.entries, request, this.now().toISOString(), preserveImportance)
+    const prepared = prepareMutation(file.entries, request, this.now().toISOString(), preserveImportance, preservePinned)
     if (!prepared.changed) return this.result(request.target, prepared.projectedEntries, prepared.fields)
+    assertRuntimePinnedBudget(prepared.projectedEntries)
     const used = runtimeBytes(prepared.projectedEntries, request.target)
     const limit = this.limits[request.target]
     if (used > limit) throw new RuntimeMemoryCapacityError(request.target, runtimeBytes(file.entries, request.target), used, limit)
@@ -665,6 +735,11 @@ ${memory || '(empty)'}
       used: runtimeBytes(entries, target),
       limit: this.limits[target],
       markdownPath: target === 'memory' ? this.memoryPath : this.userPath,
+      pinned: {
+        count: entries.filter(entry => entry.target === target && entry.pinned === true).length,
+        characters: runtimePinnedProjection(entries, target).length,
+        limit: RUNTIME_PINNED_PROJECTION_LIMIT,
+      },
     }
   }
 

@@ -258,14 +258,14 @@ it('creates and archives a Document without a conversation, retaining its conten
 }, 30_000)
 
 it('chooses an eligible Memory Space Provider without a conversation or a visible task session', async () => {
-  const h = await host(() => ({ providerId: 'holographic', reason: 'Keep synthetic release records local.', confidence: 'high' }))
+  const h = await host(() => ({ providerId: 'fixture-facts', reason: 'Keep synthetic release records local.', confidence: 'high' }))
   const body = { name: 'Release planning', description: 'Release decisions and staged rollout checklists.' }
   const prepared = await h.f.graph.source('memory-spaces').read<PreparedMemoryPlacement>('prepare-body-placement', {
-    ...body, placement: { mode: 'automatic', rules: { allowedProviderIds: ['holographic'] } },
+    ...body, placement: { mode: 'automatic', rules: { allowedProviderIds: ['fixture-facts'] } },
   })
   const result = await h.lifecycle.placeProviderTask('', body, prepared, h.f.workspace)
   expect(prepared.candidates.map(candidate => candidate.id)).toContain(result.providerId)
-  expect(result.providerId).toBe('holographic')
+  expect(result.providerId).toBe('fixture-facts')
   await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)

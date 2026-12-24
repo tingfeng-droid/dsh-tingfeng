@@ -305,7 +305,7 @@ export interface MnemonReconcileSessions {
  */
 export function sourceApplier(sessions: MnemonReconcileSessions): MnemonReconcileApplier {
   return {
-    runtime: (mutation, signal) => sessions.runtime.mutate('mutate', { ...mutation, preservePinned: true } as RuntimeMemoryMutation, signal),
+    runtime: (mutation, signal) => sessions.runtime.mutate('mutate', mutation, signal),
     archive: async (documentId, reason, signal) => {
       const snapshot = await sessions.documents.read<{ documents?: Array<{ id: string; revision: number; status: string }> }>('snapshot', null, signal)
       const document = snapshot.documents?.find(candidate => candidate.id === documentId)

@@ -435,12 +435,13 @@ function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, co
         old_text: { type: 'string', description: 'Full content of the existing entry, or a unique substring. A unique full-content match takes precedence within the selected target. Required for replace and remove.' },
         importance: { type: 'string', enum: ['critical', 'normal', 'low'], description: 'critical for explicit must/always/never rules; low for transient facts; normal by default.' },
         branches: { type: 'array', items: { type: 'string' }, description: 'Optional git branch names restricting where a target=memory entry is injected. Omit for cross-branch facts; on replace an empty list clears the scope and an omitted list keeps it. For target=user, omit or pass []; non-empty branches are rejected.' },
+        pinned: { type: 'boolean', description: 'Only when the user explicitly asks to pin or unpin this memory. true pins it so automatic capacity maintenance keeps its text and scope unchanged; false unpins it. On replace, omitted keeps the existing pin state.' },
       },
       required: ['action', 'target'],
     },
     output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
       presentationMeta: namedToolPresentation('mnemon_runtime_memory') },
-    execute: (args: { action: 'add' | 'replace' | 'remove'; target: RuntimeMemoryTarget; content?: string; old_text?: string; importance?: RuntimeMemoryImportance; branches?: string[] }, exec: ToolExecution) => {
+    execute: (args: { action: 'add' | 'replace' | 'remove'; target: RuntimeMemoryTarget; content?: string; old_text?: string; importance?: RuntimeMemoryImportance; branches?: string[]; pinned?: boolean }, exec: ToolExecution) => {
       if (!config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
       requireSource(exec, 'runtime', 'write')
       composableTurn(exec)
@@ -450,6 +451,7 @@ function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, co
         ...(args.content === undefined ? {} : { content: args.content }),
         ...(args.old_text === undefined ? {} : { oldText: args.old_text }),
         ...(args.importance === undefined ? {} : { importance: args.importance }),
+        ...(args.pinned === undefined ? {} : { pinned: args.pinned }),
         ...(args.branches === undefined || (args.target === 'user' && Array.isArray(args.branches) && args.branches.length === 0) ? {} : { branches: args.branches }),
       }
       return coordinator.runtime(requireAgent(exec), request, exec.signal)

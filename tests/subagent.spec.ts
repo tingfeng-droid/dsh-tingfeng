@@ -641,7 +641,7 @@ describe('Mnemon memory subagent coordinator', () => {
     const created = await documents.mutate<DocumentMutationResult>('mutate', { action: 'create', title: 'Scoped document', content: 'Must not escape the active View.' })
     const agent = { ...parent(), session: { header: { cwd: f.workspace }, ...sessionLog() } } as HostAgent
     const turn = await f.graph.composableTurns.beginTurn('archive-scoped', agentScope(agent, f.config), 'test')
-    const outside = await spaces.mutate<{ id: string }>('body-create', { name: 'Outside pinned scope', description: 'Not in the immutable namespace grant.', providerId: 'holographic' })
+    const outside = await spaces.mutate<{ id: string }>('body-create', { name: 'Outside pinned scope', description: 'Not in the immutable namespace grant.', providerId: 'fixture-facts' })
     await spaces.mutate('body-update', { memoryBodyId: outside.id, request: { active: true } })
     const host = subagents({ action: 'planned', summary: 'No bypass.', memoryBodyId: outside.id })
     const coordinator = new MnemonSubagentCoordinator(host.value, f.live, toolRegistry().value)
@@ -3378,7 +3378,7 @@ describe('What delegated children read', () => {
       ],
       'reconcile': [
         { label: "Reconcile merged local memory", persona: '93c711b3dc920e849710fae0dc4e70106e1721d650bfd220a384b9140ab0631f',
-          completion: '38810bf8296a9665e4f24e234ccf3cb353f926921bf17df88d4104780043ae32', task: '3685f7a7d25e193650661872929df50fdf6b24fa1dbb876a2cc6b2ea1efef11f' },
+          completion: '38810bf8296a9665e4f24e234ccf3cb353f926921bf17df88d4104780043ae32', task: '1add47575e267e23a8b43d21007f7b6cd5466ed4f8503d54afc5afb030b5dec3' },
       ],
     })
   })

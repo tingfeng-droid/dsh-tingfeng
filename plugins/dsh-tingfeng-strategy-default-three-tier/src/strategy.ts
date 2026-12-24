@@ -8,6 +8,12 @@ const VIEW_ROLES = ['working-context', 'narrative', 'durable-evidence'] as const
 /** The Host accepts at most 32 ViewSpec diagnostics; the summary keeps us inside it. */
 const MAX_DIAGNOSTICS = 32
 
+function minimumProjectionCharacters(source: MemorySourceFacts): number {
+  const hints = source.hints
+  const value = hints !== null && typeof hints === 'object' && !Array.isArray(hints) ? hints.minimumProjectionCharacters : undefined
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.ceil(value) : 0
+}
+
 function soleSource(sources: readonly MemorySourceFacts[], role: typeof VIEW_ROLES[number]): MemorySourceFacts | undefined {
   const matches = sources
     .filter(source => source.role === role && source.availability !== 'unavailable')
@@ -97,7 +103,17 @@ function composeThreeTier(request: MemoryViewRequest, sources: readonly MemorySo
     const classicSources = runtime?.sourceTypeId === 'runtime' && documents?.sourceTypeId === 'documents' && durable
     const selected = [runtime, documents, memorySpaces].filter((source): source is MemorySourceFacts => source !== undefined)
     const projectionBudget = request.budget.maxProjectionCharacters
-    const runtimeBudget = runtime === undefined || !runtime.capabilities.includes('project') ? 0 : Math.max(1, Math.floor(projectionBudget * 0.9))
+    // A Source that pins working context states how many characters its pinned
+    // block needs before any ordinary content. Reserve that inside the existing
+    // View budget; a budget that cannot hold it is a visible error, never a
+    // truncated pin. The ordinary runtime share keeps its 90% target when the
+    // reservation fits below it.
+    const runtimeProjected = runtime !== undefined && runtime.capabilities.includes('project')
+    const runtimeMinimum = runtimeProjected ? minimumProjectionCharacters(runtime) : 0
+    if (runtimeMinimum > projectionBudget) throw new Error(`Pinned Runtime entries need ${runtimeMinimum} projection characters, but the View budget grants ${projectionBudget}. Unpin some entries or increase the View budget; pinned entries were not truncated.`)
+    // The working-context Source gets its 90% share; if its pinned block needs
+    // more, that share grows to cover it, taking characters from the others.
+    const runtimeBudget = runtimeProjected ? Math.min(projectionBudget, Math.max(runtimeMinimum, Math.max(1, Math.floor(projectionBudget * 0.9)))) : 0
     let remaining = Math.max(0, projectionBudget - runtimeBudget)
     const documentsBudget = documents === undefined || !documents.capabilities.includes('project') || remaining === 0 ? 0 : Math.max(1, Math.floor(remaining / (memorySpaces === undefined ? 1 : 2)))
     remaining -= documentsBudget
@@ -137,6 +153,15 @@ function composeSelected(request: MemoryViewRequest, sources: readonly MemoryAva
   const weight = (source: MemoryAvailableSource) => (source.role === 'working-context' ? 90 : 5) / counts.get(source.role as typeof VIEW_ROLES[number])!
   const totalWeight = projected.reduce((sum, source) => sum + weight(source), 0)
   const allocation = new Map(projected.map(source => [source.sourceInstanceKey, Math.floor(request.budget.maxProjectionCharacters * weight(source) / totalWeight)]))
+  // A Source with pinned content states the minimum characters its projection
+  // needs. Raise the working-context share to that minimum inside the same
+  // total budget; when the budget cannot hold the pins, refuse visibly.
+  const reserved = projected.reduce((sum, source) => sum + minimumProjectionCharacters(source), 0)
+  if (reserved > request.budget.maxProjectionCharacters) throw new Error(`Pinned Runtime entries need ${reserved} projection characters, but the View budget grants ${request.budget.maxProjectionCharacters}. Unpin some entries or increase the View budget; pinned entries were not truncated.`)
+  for (const source of projected) {
+    const minimum = minimumProjectionCharacters(source)
+    if (minimum > allocation.get(source.sourceInstanceKey)!) allocation.set(source.sourceInstanceKey, minimum)
+  }
   let remaining = request.budget.maxProjectionCharacters - [...allocation.values()].reduce((sum, value) => sum + value, 0)
   // Rounding remainder belongs to the earlier, explicitly preferred Sources.
   for (const source of projected) {

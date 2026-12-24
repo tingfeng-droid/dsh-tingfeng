@@ -13,7 +13,9 @@ const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const release of cleanup.splice(0)) await release() })
 
 async function fixture(config: Config = {}) {
-  const value = await compositionFixture(config)
+  // This file asserts the production Provider catalog (no third-party service);
+  // keep the in-memory fixture Provider out of that view.
+  const value = await compositionFixture(config, { fixtureProvider: false })
   cleanup.push(value.dispose)
   return value
 }
@@ -172,6 +174,8 @@ describe('Mnemon RPC Source boundaries', () => {
     expect(updated).toMatchObject({ ok: false, error: { message: expect.stringContaining('native configuration') } })
     const providers = await read('provider-services', {})
     expect(providers).toMatchObject({ ok: true, value: { providers: [], items: [] } })
+    expect(JSON.stringify(providers)).not.toContain('host-only-secret')
+    
     expect(JSON.stringify([updated, providers])).not.toContain('host-only-secret')
     expect(await write('provider-services', {})).toMatchObject({ ok: false, error: { code: 'bad-request' } })
   })
@@ -182,7 +186,7 @@ describe('Mnemon RPC Source boundaries', () => {
     const result = await write('embedding-fill', { memoryBodyId: 'project' })
     expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining('read-only') } })
     expect(f.generation.executeManagement).not.toHaveBeenCalled()
-    for (const [endpoint, input] of [['provider-service-update', { providerId: 'mnemon-native', enabled: true, settings: {} }], ['body-create', { name: 'New space', description: 'Test', providerId: 'mnemon-native' }], ['memory-body-create', { name: 'New space', description: 'Test', providerId: 'mnemon-native' }], ['remember', { content: 'SQLite is local', memoryBodyId: 'project', source: 'inferred' }]]) {
+    for (const [endpoint, input] of [['provider-service-update', { providerId: 'mnemon-native', enabled: true, settings: {} }], ['body-create', { name: 'New space', description: 'Test', providerId: 'mnemon-native' }], ['memory-body-create', { name: 'New space', description: 'Test', providerId: 'mnemon-native' }], ['remember', { content: 'SQLite is local', memoryBodyId: 'project', source: 'inferred' }]] as Array<[string, Record<string, unknown>]>) {
       expect(await createWriteHandler(f.runtime)(endpoint, input)).toMatchObject({ ok: false })
     }
     expect(f.generation.executeManagement).not.toHaveBeenCalled()
