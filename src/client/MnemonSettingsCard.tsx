@@ -78,6 +78,8 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
   const coreSnapshot = useScope(scope)
   const interactionSnapshot = useScope(interactionScope)
   const [targetRevision, setTargetRevision] = useState(0)
+  // Settings tabs: switching keeps every panel mounted so typed drafts and failed-save markers survive.
+  const [settingsTab, setSettingsTab] = useState<'composition' | 'storage' | 'general'>('composition')
   // A component switched below this configuration, on DSH's own list, changes the composition.
   const componentRevision = useSyncExternalStore(componentChanges.subscribe, componentChanges.getSnapshot, componentChanges.getSnapshot)
   // DSH 0.2.0 and earlier list the Starter's grouping row below, always off; DSH 0.2.1 lists only the components.
@@ -163,8 +165,12 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
   }, [componentSettings, language, sessionId, workspaceId, workspaceLabel])
 
   if (coreSnapshot.status === 'unavailable' && interactionSnapshot.status === 'unavailable') {
-    return <section className={css.page} aria-label={t('config.aria')}><p className={css.error} role="alert">{t('config.unavailable')}</p></section>
+    return <section className={css.page} aria-label={t('config.aria')}>
+      <p className={css.error} role="alert">{t('config.unavailable')}</p>
+      <p><button type="button" onClick={() => { void (scope as unknown as { refresh?: () => Promise<void> }).refresh?.(); void (interactionScope as unknown as { refresh?: () => Promise<void> }).refresh?.() }}>{language.startsWith('zh') ? '重试读取设置' : 'Retry reading settings'}</button></p>
+    </section>
   }
+  const partialUnavailable = coreSnapshot.status === 'unavailable' || interactionSnapshot.status === 'unavailable'
 
   const coreDisabled = loading || !coreSnapshot.writable
   const readOnlyNotice = connection !== undefined && isRemoteConnection(connection) ? t('config.remoteReadOnly') : t('config.readOnly')
@@ -182,19 +188,29 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
   // section. Composition comes first, then where memory lives, then how the
   // in-conversation surfaces behave.
   return (
-    <section ref={root} className={css.page} aria-label={t('config.aria')} aria-busy={loading}>
+    <section ref={root} className={css.page} aria-label={t('config.aria')} aria-busy={loading} data-settings-tab={settingsTab}>
+      <header style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6 }}>{language.startsWith('zh') ? '这里管理 dsh-tingfeng 记忆插件：先看记忆由哪些组件和策略组合（组合），再到数据存在哪里（存储），以及聊天界面上的通用开关（通用）。点一下开关就立即保存；带输入框的数值需要点该组的“应用”。' : 'Configure dsh-tingfeng memory: how components and strategies compose, where data lives, and the general conversation switches. Toggles save at once; typed values wait for their group\'s Apply.'} <a href="https://github.com/tingfeng-droid/dsh-tingfeng#readme" target="_blank" rel="noreferrer" style={{ marginLeft: 6 }}>{language.startsWith('zh') ? '查看文档' : 'Documentation'}</a></p>
+        <div role="tablist" aria-label={language.startsWith('zh') ? '设置分组' : 'Settings groups'} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, borderBottom: '1px solid var(--dsw-alias-border-subtle, rgba(127,127,127,.25))', paddingBottom: 6 }}>
+          {([['composition', language.startsWith('zh') ? '组合' : 'Composition', display.failed !== undefined || confirmWrites.failed !== undefined || turnBar.failed !== undefined || saveAction.failed !== undefined], ['storage', language.startsWith('zh') ? '存储' : 'Storage', false], ['general', language.startsWith('zh') ? '通用' : 'General', false]] as const).map(([id, label, dirty]) => <button key={id} type="button" role="tab" aria-selected={settingsTab === id} data-settings-tab-button={id} onClick={() => { setSettingsTab(id); const panel = document.querySelector('[data-settings-panel="' + id + '"]'); if (panel !== null && typeof (panel as HTMLElement).scrollIntoView === 'function') { try { (panel as HTMLElement).scrollIntoView({ block: 'start', behavior: 'auto' }) } catch { /* jsdom */ } } }} style={{ padding: '6px 12px', borderRadius: 8, border: 0, cursor: 'pointer', fontWeight: settingsTab === id ? 600 : 400, background: settingsTab === id ? 'var(--dsw-alias-fill-subtle, rgba(127,127,127,.14))' : 'transparent' }}>{label}{dirty ? <span aria-label={language.startsWith('zh') ? '有未保存或保存失败的修改' : 'Unsaved or failed change'} title={language.startsWith('zh') ? '有未保存或保存失败的修改' : 'Unsaved or failed change'}> •</span> : null}</button>)}
+        </div>
+        {partialUnavailable && <p role="alert" style={{ margin: 0, color: '#8a5a08' }}>{language.startsWith('zh') ? '部分设置暂时读取失败，其余设置仍可使用。' : 'Part of the settings could not be read; the rest remain usable.'} <button type="button" onClick={() => { void (scope as unknown as { refresh?: () => Promise<void> }).refresh?.(); void (interactionScope as unknown as { refresh?: () => Promise<void> }).refresh?.() }}>{language.startsWith('zh') ? '重试' : 'Retry'}</button></p>}
+      </header>
       {loading ? <p className={css.loading} role="status">{t('common.loading')}</p> : <>
         {/* Like DSH's own settings forms, a read-only document says so above its controls. */}
         {!writable && <p className={css.readOnlyNotice}>{readOnlyNotice}</p>}
-        <CompositionBoard view={view} system={memorySystem} systemPending={memorySystemState === 'loading'} layers={layerSettings} readOnly={!coreSnapshot.writable} language={language} t={t}
-          pages={pages} {...(settingsRenderer === undefined ? {} : { componentSettings: settingsRenderer })} />
-
-        <MnemonStorageSection scope={scope} value={coreSnapshot.value} user={coreUser} disabled={coreDisabled} dashboard={view.state.dashboard} target={target}
-          {...(directoryPicker === undefined ? {} : { directoryPicker })}
-          {...(connection === undefined ? {} : { connection })} {...(sessionId === undefined ? {} : { sessionId })} {...(workspaceId === undefined ? {} : { workspaceId })}
-          language={language} t={t} onOpen={entry => pages.open(entry.entryId, 'configuration')} onSaved={() => setTargetRevision(revision => revision + 1)}
-          onDataChanged={componentChanges.bump} />
-
+        <div data-settings-panel="composition" data-settings-active={settingsTab === 'composition'}>
+          <CompositionBoard view={view} system={memorySystem} systemPending={memorySystemState === 'loading'} layers={layerSettings} readOnly={!coreSnapshot.writable} language={language} t={t}
+            pages={pages} {...(settingsRenderer === undefined ? {} : { componentSettings: settingsRenderer })} />
+        </div>
+        <div data-settings-panel="storage" data-settings-active={settingsTab === 'storage'}>
+          <MnemonStorageSection scope={scope} value={coreSnapshot.value} user={coreUser} disabled={coreDisabled} dashboard={view.state.dashboard} target={target}
+            {...(directoryPicker === undefined ? {} : { directoryPicker })}
+            {...(connection === undefined ? {} : { connection })} {...(sessionId === undefined ? {} : { sessionId })} {...(workspaceId === undefined ? {} : { workspaceId })}
+            language={language} t={t} onOpen={entry => pages.open(entry.entryId, 'configuration')} onSaved={() => setTargetRevision(revision => revision + 1)}
+            onDataChanged={componentChanges.bump} />
+        </div>
+        <div data-settings-panel="general" data-settings-active={settingsTab === 'general'}>
         <section className={css.section} aria-labelledby="mnemon-interface-heading">
           <div className={css.sectionHeading}><h2 id="mnemon-interface-heading">{t('config.interfaceTitle')}</h2></div>
           <div className={css.rows}>
@@ -208,6 +224,7 @@ export function MnemonSettingsCard({ scope, interactionScope: suppliedInteractio
           </div>
           <WriteFailure error={display.failed ?? confirmWrites.failed ?? turnBar.failed ?? saveAction.failed} t={t} />
         </section>
+        </div>
 
         {/* DSH draws the bundle's component list right below this configuration. */}
         {groupRowListed && <p className={css.componentListNote}>{t('config.componentListNote')}</p>}

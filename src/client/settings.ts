@@ -47,22 +47,45 @@ export class MnemonSettingsScope<T extends object> implements ClientSettingsScop
         // Keep the snapshot the page already shows.
       }
     })
-    this.tail = task
+    this.tail = task.catch(() => undefined)
     return task
   }
 
-  private async load(): Promise<void> {
+  /**
+   * Initial read with one automatic retry (fails transiently such as a busy Host).
+   * A late answer from an earlier read never replaces a newer snapshot: every
+   * published answer carries a monotonically increasing generation and only the
+   * newest accepted generation is applied. A successful mutation bumps the
+   * generation, so a read that started before the save cannot roll it back.
+   */
+  private generation = 0
+  private applied = 0
+  private async load(attempt = 0): Promise<void> {
+    const generation = ++this.generation
     try {
       const response = await this.call('get', { namespace: this.namespace })
+      if (generation < this.applied) return
       if (!response.ok) {
-        this.publish({ status: 'unavailable', writable: false, mode: 'host' })
+        if (attempt === 0) return this.load(1)
+        if (generation === this.generation) { this.applied = generation; this.publish({ status: 'unavailable', writable: false, mode: 'host' }) }
         return
       }
-      this.publish(response.value as ClientSettingsSnapshot<T>)
+      if (generation === this.generation) { this.applied = generation; this.publish(response.value as ClientSettingsSnapshot<T>) }
+      else if (generation > this.applied) { // a newer read was superseded by a write; use the latest answer only when nothing newer was applied
+        if (this.snapshot.status === 'loading') { this.applied = generation; this.publish(response.value as ClientSettingsSnapshot<T>) }
+      }
     } catch {
-      this.publish({ status: 'unavailable', writable: false, mode: 'host' })
+      if (generation < this.applied) return
+      if (attempt === 0) return this.load(1)
+      if (generation === this.generation) { this.applied = generation; this.publish({ status: 'unavailable', writable: false, mode: 'host' }) }
     }
   }
+
+  /** A public, explicitly user-requested re-read (retry button); keeps an existing usable snapshot on failure. */
+  retry(): Promise<void> { return this.refresh() }
+
+  /** Whether the last read exhausted its retries and left no usable value. */
+  get failed(): boolean { return this.snapshot.status === 'unavailable' }
 
   private write(ops: SettingsOperation[]): Promise<void> {
     const task = this.tail.then(async () => {
@@ -75,6 +98,9 @@ export class MnemonSettingsScope<T extends object> implements ClientSettingsScop
         await this.load()
         throw new Error(response.error.message)
       }
+      // A saved answer always wins over any read that started before it.
+      const generation = ++this.generation
+      this.applied = generation
       this.publish(response.value as ClientSettingsSnapshot<T>)
     })
     this.tail = task.catch(() => {})
