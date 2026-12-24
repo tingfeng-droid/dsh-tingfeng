@@ -38,6 +38,14 @@ export function mnemonNpmLauncher(command: string): string | undefined {
   return undefined
 }
 
+/** The version of the recognized npm package behind a launcher, for crash diagnostics. */
+export function mnemonNpmPackageVersion(command: string): string | undefined {
+  const launcher = mnemonNpmLauncher(command)
+  if (launcher === undefined) return undefined
+  const version = manifest(join(dirname(dirname(launcher)), 'package.json'))?.version
+  return typeof version === 'string' ? version : undefined
+}
+
 /** Resolve only the platform package pinned by the recognized official launcher. */
 function npmNativeBinary(launcher: string): string | undefined {
   const pkg = manifest(join(dirname(dirname(launcher)), 'package.json'))

@@ -286,3 +286,59 @@ describe('Mnemon CLI output caps and failure messages', () => {
     await expect(fixture(plain).runner.runJson(['status'])).rejects.toThrow(/^spawn mnemon ENOENT\. Install/u)
   })
 })
+
+describe('Mnemon CLI crash diagnostics (#784)', () => {
+  function fixture(run: ProcessRunner) {
+    const root = temporaryDirectory()
+    const command = join(root, 'mnemon.exe')
+    return { root, command, runner: createRunner(resolveConfig({ cliPath: command, dataDir: root, timeoutMs: 4321 }), run) }
+  }
+
+  it('names the crashing CLI, its NTSTATUS exit code and how to upgrade when it dies with no output', async () => {
+    const run = vi.fn<ProcessRunner>(async (_command, args) => args.includes('--version')
+      ? { stdout: '', stderr: '', exitCode: 0xC0000005 }
+      : { stdout: '', stderr: '', exitCode: -1073741819 })
+    const { command, runner } = fixture(run)
+    const failure = await runner.runJson(['status']).then(() => '', (error: any) => error)
+    expect(failure.name).toBe('MnemonCliError')
+    expect(failure.reason).toBe('crash')
+    expect(failure.message).toContain('Mnemon CLI crashed')
+    expect(failure.message).toContain('0xC0000005')
+    expect(failure.message).toContain('STATUS_ACCESS_VIOLATION')
+    expect(failure.message).toContain(JSON.stringify(command))
+    expect(failure.message).toContain('npm install -g @mnemon-dev/mnemon@latest')
+    expect(failure.message).toContain('MNEMON_CLI_PATH')
+    // Probe asked the same command for its version.
+    expect(run.mock.calls[1]?.[0]).toBe(command)
+    expect(run.mock.calls[1]?.[1]).toEqual(['--version'])
+  })
+
+  it('reports a POSIX signal termination as a crash with the recovered version', async () => {
+    const run = vi.fn<ProcessRunner>(async (_command, args) => args.includes('--version')
+      ? { stdout: 'mnemon version 0.2.10\n', stderr: '', exitCode: 0 }
+      : { stdout: '', stderr: '', exitCode: null, signal: 'SIGSEGV' })
+    const { runner } = fixture(run)
+    const failure = await runner.runJson(['recall', 'x']).then(() => '', (error: any) => error)
+    expect(failure.reason).toBe('crash')
+    expect(failure.message).toContain('signal SIGSEGV')
+    expect(failure.message).toContain('version 0.2.10')
+    expect(failure.message).toContain('npm install -g @mnemon-dev/mnemon@latest')
+  })
+
+  it('reports a silent non-zero exit where the CLI cannot restart for --version as a startup failure', async () => {
+    const run = vi.fn<ProcessRunner>(async () => ({ stdout: '', stderr: '', exitCode: 2 }))
+    const { runner } = fixture(run)
+    const failure = await runner.runJson(['status']).then(() => '', (error: any) => error)
+    expect(failure.reason).toBe('crash')
+    expect(failure.message).toContain('could not start')
+    expect(failure.message).toContain('exited 2')
+    expect(failure.message).toContain('@mnemon-dev/mnemon@latest')
+  })
+
+  it('keeps a readable governed non-zero exit message when the CLI prints why', async () => {
+    const run = vi.fn<ProcessRunner>(async () => ({ stdout: '', stderr: 'store not found', exitCode: 1 }))
+    const { runner } = fixture(run)
+    await expect(runner.runJson(['status'])).rejects.toMatchObject({ message: 'mnemon status exited 1: store not found' })
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+})
