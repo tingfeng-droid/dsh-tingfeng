@@ -1,6 +1,6 @@
 import type { DocumentSnapshot } from 'dsh-tingfeng-source-documents/contracts'
 import type { RuntimeMemoryEntry, RuntimeMemoryMutation, RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
-import type { MnemonMachineIdentity, MnemonReconcileOperation, MnemonReviewEntry, MnemonSyncDiffConflict, MnemonSyncDiffEntry, MnemonTombstone } from './protocol.ts'
+import type { MnemonMachineIdentity, MnemonReconcileOperation, MnemonReviewEntry } from './protocol.ts'
 
 /**
  * Memory reconciliation is a proposal, never a write. One bounded model run reads the
@@ -12,8 +12,7 @@ import type { MnemonMachineIdentity, MnemonReconcileOperation, MnemonReviewEntry
 export const MAX_RECONCILE_OPERATIONS = 40
 const MAX_ENTRY_CHARS = 24_000
 const MAX_DOCUMENTS = 60
-const MAX_REMOTE_ENTRIES = 60
-const MAX_REMOTE_CHARS = 8_000
+const MAX_RECONCILE_BYTES = 8_000
 const MAX_GUIDANCE = 2_000
 const MAX_OPINIONS = 20
 const MAX_OPINION_CHARS = 4_000
@@ -75,26 +74,6 @@ export interface MnemonReconcileEvidence {
   documents: DocumentSnapshot
   /** Labels of the other installations whose entries this installation now holds. */
   foreignMachines: string[]
-  /**
-   * The branch's side of the difference, when a sync repository is configured and
-   * readable: entries published by another installation that this one has not
-   * merged, and the removals the branch recorded that this one has not applied.
-   * Absent means the plan is local, which is what it was before the branch could
-   * be read at all.
-   */
-  remote?: {
-    entries: MnemonSyncDiffEntry[]
-    /**
-     * The subjects both sides wrote down differently. They are the reason a plan is
-     * needed at all: an entry only one side holds is an addition, and the merge
-     * already brings it in, while two wordings of one subject cannot both stand.
-     */
-    conflicts?: MnemonSyncDiffConflict[]
-    truncated: boolean
-    tombstones: MnemonTombstone[]
-    branch: string
-    machine?: MnemonMachineIdentity
-  } | undefined
   /** What the reviewer asked the plan to do, in their own words. */
   guidance?: string | undefined
   /** What reviewers already wrote on the pending reviews, newest last. */
@@ -148,6 +127,7 @@ export function foreignMachines(entries: readonly RuntimeMemoryEntry[], machine:
 /** One numbered evidence block: what the model reads, and what a reviewer can trace back. */
 export function reconcilePrompt(evidence: MnemonReconcileEvidence): string {
   const { machine, runtime, documents, foreignMachines: others } = evidence
+  void machine
   const lines: string[] = []
   lines.push(`This installation: ${machine.label} (${machine.id}).`)
   lines.push(others.length === 0
@@ -160,7 +140,8 @@ export function reconcilePrompt(evidence: MnemonReconcileEvidence): string {
   for (const [index, entry] of runtime.entries.entries()) {
     const origin = originLabel(entry)
     const branches = entry.branches === undefined || entry.branches.length === 0 ? '' : ` branches=${entry.branches.join('|')}`
-    const line = `${index + 1}. [${entry.target}/${entry.importance}]${origin === undefined ? '' : ` (from ${origin})`}${branches} ${entry.content.replace(/\s*\n\s*/gu, ' ')}`
+    const pinned = entry.pinned === true ? ' pinned: do not replace or remove this entry' : ''
+    const line = `${index + 1}. [${entry.target}/${entry.importance}]${origin === undefined ? '' : ` (from ${origin})`}${branches}${pinned} ${entry.content.replace(/\s*\n\s*/gu, ' ')}`
     if (used + line.length > MAX_ENTRY_CHARS) break
     used += line.length
     shown += 1
@@ -176,56 +157,8 @@ export function reconcilePrompt(evidence: MnemonReconcileEvidence): string {
     lines.push(`- ${document.id} | ${document.title} | ${document.sizeBytes} bytes | ${description}`)
   }
   if (active.length > MAX_DOCUMENTS) lines.push(`... ${active.length - MAX_DOCUMENTS} further active documents were withheld to bound this request.`)
-  lines.push(...remoteSection(evidence.remote))
   lines.push(...guidanceSection(evidence.guidance, evidence.opinions))
   return lines.join('\n')
-}
-
-/**
- * What the branch holds that this installation does not, and what it removed. Named
- * separately from the local runtime memory, because an operation is still proposed
- * against the local memory: this side says what the other installation already has,
- * so the plan can merge it rather than duplicate it.
- */
-function remoteSection(remote: MnemonReconcileEvidence['remote']): string[] {
-  if (remote === undefined) return []
-  const lines = ['']
-  const owner = remote.machine === undefined ? undefined : `${remote.machine.label} (${remote.machine.id})`
-  lines.push(`The sync branch (${remote.branch}) holds ${remote.entries.length} entries this installation does not have${owner === undefined ? '' : `, published by ${owner}`}:`)
-  if (remote.entries.length === 0) lines.push('none')
-  let used = 0
-  let shown = 0
-  for (const entry of remote.entries.slice(0, MAX_REMOTE_ENTRIES)) {
-    const origin = entry.origin === undefined ? '' : ` (from ${entry.origin.label.trim() === '' ? entry.origin.machine : entry.origin.label})`
-    const line = `- [${entry.target}/${entry.importance}]${origin} ${entry.content.replace(/\s*\n\s*/gu, ' ')}`
-    if (used + line.length > MAX_REMOTE_CHARS) break
-    used += line.length
-    shown += 1
-    lines.push(line)
-  }
-  const withheld = remote.entries.length - shown
-  if (withheld > 0) lines.push(`... ${withheld} further entries were withheld to bound this request.`)
-  if (remote.truncated) lines.push('The branch may hold more entries than this list states.')
-  const conflicts = remote.conflicts ?? []
-  if (conflicts.length > 0) {
-    lines.push(`${conflicts.length} subjects are stated twice, once here and once on the branch. Both texts cannot stand: the plan has to say which one survives, and how the other side's meaning is kept.`)
-    let usedConflicts = 0
-    for (const conflict of conflicts.slice(0, MAX_REMOTE_ENTRIES)) {
-      const mine = `- [${conflict.target}] this installation: ${conflict.local.content.replace(/\s*\n\s*/gu, ' ')}`
-      const theirs = `  the branch: ${conflict.remote.content.replace(/\s*\n\s*/gu, ' ')}`
-      if (usedConflicts + mine.length + theirs.length > MAX_REMOTE_CHARS) break
-      usedConflicts += mine.length + theirs.length
-      lines.push(mine)
-      lines.push(theirs)
-    }
-    if (conflicts.length > MAX_REMOTE_ENTRIES) lines.push(`... ${conflicts.length - MAX_REMOTE_ENTRIES} further conflicting subjects were withheld to bound this request.`)
-  }
-  if (remote.tombstones.length > 0) {
-    lines.push(`The branch recorded ${remote.tombstones.length} removals this installation has not applied:`)
-    for (const tombstone of remote.tombstones.slice(0, MAX_REMOTE_ENTRIES)) lines.push(`- [${tombstone.target}] removed ${tombstone.deletedAt}`)
-    if (remote.tombstones.length > MAX_REMOTE_ENTRIES) lines.push(`... ${remote.tombstones.length - MAX_REMOTE_ENTRIES} further removals were withheld to bound this request.`)
-  }
-  return lines
 }
 
 /** The reviewer's words, and what reviewers already wrote on the pending proposals. */
@@ -310,6 +243,9 @@ function parseOperation(value: unknown, index: number, evidence: MnemonReconcile
   const address = addresses(entries, scope, oldText)
   if (address === 'missing') throw new Error(`reconcile operation ${index} addresses no ${scope} entry containing ${JSON.stringify(oldText)}`)
   if (address === 'ambiguous') throw new Error(`reconcile operation ${index} addresses more than one ${scope} entry; use a unique substring`)
+  const existing = entries.find(entry => entry.target === scope && entry.content === oldText)
+    ?? entries.find(entry => entry.target === scope && entry.content.includes(oldText))
+  if (existing?.pinned === true) throw new Error(`reconcile operation ${index} targets a pinned entry; unpin it explicitly first`)
   if (kind === 'runtime-remove') return { kind, target: scope, oldText, reason }
   const content = body(operation.content, index, 'content')
   const level = importance(operation.importance, index, false)
@@ -369,7 +305,7 @@ export interface MnemonReconcileSessions {
  */
 export function sourceApplier(sessions: MnemonReconcileSessions): MnemonReconcileApplier {
   return {
-    runtime: (mutation, signal) => sessions.runtime.mutate('mutate', mutation, signal),
+    runtime: (mutation, signal) => sessions.runtime.mutate('mutate', { ...mutation, preservePinned: true } as RuntimeMemoryMutation, signal),
     archive: async (documentId, reason, signal) => {
       const snapshot = await sessions.documents.read<{ documents?: Array<{ id: string; revision: number; status: string }> }>('snapshot', null, signal)
       const document = snapshot.documents?.find(candidate => candidate.id === documentId)

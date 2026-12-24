@@ -10,7 +10,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import { expect, it } from 'vitest'
-import holographic from 'dsh-tingfeng-provider-holographic'
+import native from 'dsh-tingfeng-provider-mnemon-native'
 import * as spaces from 'dsh-tingfeng-source-memory-spaces'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as general from 'dsh-tingfeng-strategy-general'
@@ -130,7 +130,7 @@ it('updates an already loaded Agent schema and keeps Documents/Runtime usable wi
     expect(receipts).toHaveLength(2)
     expect(JSON.stringify(receipts)).not.toContain('"isError":true')
     const release = await f.mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
-      await spaces.installMemorySpaces(ctx, [{ instanceId: holographic.id, module: holographic, config: undefined }])
+      await spaces.installMemorySpaces(ctx, [{ instanceId: native.id, module: native, config: undefined }])
     } }, { instanceId: 'mnemon-source-memory-spaces' })
     await f.turn('Inspect the next model schema.')
     expect(requests.at(-1)).toHaveLength(17)

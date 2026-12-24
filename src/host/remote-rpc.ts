@@ -8,7 +8,6 @@ export interface MnemonRemoteHandlers {
   readonly activation: HostRpcHandler
   readonly write: HostRpcHandler
   readonly pack: HostRpcHandler
-  readonly sync: HostRpcHandler
   readonly review: HostRpcHandler
   readonly settings: HostRpcHandler
   readonly view: HostRpcHandler
@@ -74,12 +73,6 @@ export class MnemonRemoteService extends TypertRemoteService {
   pack(endpoint: string, payload: unknown, signal: AbortSignal): Promise<RpcResult<unknown>> {
     if (!this.handlers.management) return Promise.resolve(denied())
     return this.handlers.pack(endpoint, payload, signal)
-  }
-
-  @Remote('sync')
-  sync(endpoint: string, payload: unknown, signal: AbortSignal): Promise<RpcResult<unknown>> {
-    if (!this.handlers.management) return Promise.resolve(denied())
-    return this.handlers.sync(endpoint, payload, signal)
   }
 
   @Remote('review')

@@ -1,3 +1,4 @@
+import { descriptor as native } from 'dsh-tingfeng-provider-mnemon-native'
 // @vitest-environment jsdom
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -5,10 +6,6 @@ import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentType } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { descriptor as hindsight } from 'dsh-tingfeng-provider-hindsight'
-import { descriptor as holographic } from 'dsh-tingfeng-provider-holographic'
-import { descriptor as mem0 } from 'dsh-tingfeng-provider-mem0'
-import { descriptor as openviking } from 'dsh-tingfeng-provider-openviking'
 import { createComponentHosts } from '../src/client/component-host.ts'
 import { installShippedComponentSettings, MEMORY_SPACES_PACKAGE } from '../src/client/component-settings.tsx'
 import { installMemoryComponentUI, MNEMON_COMPONENT_FALLBACK_PRIORITY, MNEMON_COMPONENT_SETTINGS_SLOT, renderComponentRegion, type MemoryComponentSettingsProps } from '../src/client/component-ui.tsx'
@@ -158,7 +155,7 @@ function host(options: { held?: boolean } = {}) {
   const held: Array<() => void> = []
   const answer = (endpoint: string) => {
     if (endpoint === 'status-summary') return { ok: true, value: { commandFound: false } }
-    if (endpoint === 'provider-services') return { ok: true, value: { providers: [openviking], items: [{ providerId: 'openviking', enabled: true, configured: true, settings: {}, configuredSecrets: [] }], generatedAt: 'now' } }
+    if (endpoint === 'provider-services') return { ok: true, value: { providers: [native], items: [{ providerId: 'native', enabled: true, configured: true, settings: {}, configuredSecrets: [] }], generatedAt: 'now' } }
     return { ok: false, error: { code: 'bad-request', message: endpoint, details: {} } }
   }
   const connection = { isLoopback: true, rpc: { call: vi.fn(async (_channel: string, endpoint: string) => {
@@ -260,7 +257,7 @@ describe('the built Memory Spaces client beside dsh-tingfeng 0.5.31', () => {
 
   it('draws the dialogs that share the Provider field', async () => {
     const spaces = await load()
-    const providers = [mem0, hindsight, holographic].map(descriptor => ({ ...descriptor, serviceConfigured: true }))
+    const providers = [native].map(descriptor => ({ ...descriptor, serviceConfigured: true }))
     const read = vi.fn(async (operation: string) => ({ revision: 'r1', value: operation === 'status-summary'
       ? { writeEnabled: true, memoryBodies: [], defaultRecallLimit: 12 }
       : operation === 'body-directory' || operation === 'bodies' ? { items: [], providers, total: 0, activeCount: 0, directory: '', generatedAt: '2026-10-17T00:00:00.000Z' }
@@ -271,7 +268,7 @@ describe('the built Memory Spaces client beside dsh-tingfeng 0.5.31', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create Memory Space' }))
     const dialog = screen.getByRole('dialog', { name: 'Create Memory Space' })
     // Each Provider's own fields: Mem0 a switch and text, Hindsight a choice and text, Holographic numbers.
-    for (const [descriptor, control] of [[mem0, 'input[type="checkbox"]'], [hindsight, 'button'], [holographic, 'input[type="number"]']] as const) {
+    for (const [descriptor,control] of [[native, 'button']] as const) {
       fireEvent.click(within(dialog).getByRole('radio', { name: new RegExp(descriptor.label, 'u') }))
       expect(dialog.querySelector(`[data-provider="${descriptor.id}"] ${control}`)).not.toBeNull()
     }

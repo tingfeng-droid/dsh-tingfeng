@@ -1,12 +1,10 @@
-import { isDefaultSourceInstance, isWorkspaceStorageScope, type MnemonSyncAutoBackup } from './protocol.ts'
+import { isDefaultSourceInstance, isWorkspaceStorageScope } from './protocol.ts'
 import { resolve } from 'node:path'
 import type { ResolvedConfig } from './config.ts'
 import type { HostAgent, HostAgentsService, HostWorkspace, HostWorkspaceRegistry } from './dsh.ts'
 import { workspaceDirectoryPath } from './dsh.ts'
 import { MnemonPackManager } from './pack.ts'
 import { MnemonReviewLedger } from './review-ledger.ts'
-import { MnemonGitSync } from './git-sync.ts'
-import type { MnemonGitHubAuth } from './github-auth.ts'
 import { StorageScopeInspector } from './storage-scope.ts'
 import { createStorageRoot } from './storage-root.ts'
 import { canonicalWorkspacePath } from '../sdk/workspace-storage.ts'
@@ -25,7 +23,6 @@ export interface MnemonRuntimeGraph {
   readonly directory: string
   readonly storage: StorageScopeInspector
   readonly packs: MnemonPackManager
-  readonly sync: MnemonGitSync
   /** Review proposals for merged memory. Never synced, never Packed. */
   readonly reviews: MnemonReviewLedger
   readonly memoryComposition: MemoryGenerationHost
@@ -92,7 +89,7 @@ export function createRuntimeGraph(config: ResolvedConfig, workspaceRoot: string
   const packs = new MnemonPackManager(root, config, () => {}, () => new Date())
   let disposed = false
   return {
-    config, directory, storage: new StorageScopeInspector(root, config), packs, sync: new MnemonGitSync(root, config, packs),
+    config, directory, storage: new StorageScopeInspector(root, config), packs,
     reviews: new MnemonReviewLedger(root),
     memoryComposition: attachment.host, composableTurns,
     source: (type, scope = { storage: config.storageScope, ...(workspaceRoot === undefined ? {} : { workspaceId: workspaceRoot }) }) => new SourceSession(attachment.host, composableTurns, type, scope),
@@ -156,15 +153,12 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
   private readonly retiredGraphs = new Set<MnemonRuntimeGraph>()
   /** The start-up rediscovery each graph has waiting or running, to stop when the graph goes. */
   private readonly rediscoveries = new Map<MnemonRuntimeGraph, () => void>()
-  private githubAuth: MnemonGitHubAuth | undefined
-  private autoBackupView: (() => MnemonSyncAutoBackup | undefined) | undefined
   private closed = false
   private readonly changeListeners = new Set<() => void>()
 
   readonly config: ResolvedConfig
   readonly storage: StorageScopeInspector
   readonly packs: MnemonPackManager
-  readonly sync: MnemonGitSync
   readonly reviews: MnemonReviewLedger
 
   constructor(initial: MnemonRuntimeGraph, private readonly workspaceRegistry: HostWorkspaceRegistry | undefined, private readonly agents: Pick<HostAgentsService, 'get'> | undefined, private readonly extensions: MemoryRuntime) {
@@ -172,38 +166,10 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     this.config = liveProxy(() => this.current.config)
     this.storage = liveProxy(() => this.current.storage)
     this.packs = liveProxy(() => this.current.packs)
-    this.sync = liveProxy(() => this.current.sync)
     this.reviews = liveProxy(() => this.current.reviews)
     this.rediscoverProviders(initial)
   }
 
-  /**
-   * Share one GitHub sign-in with every generation this runtime builds. The
-   * settings page and an Agent's workspace graph then resolve the same grant,
-   * and a later generation cannot silently lose the login.
-   */
-  useGitHubAuth(auth: MnemonGitHubAuth | undefined): void {
-    this.githubAuth = auth
-    this.applyGitHubAuth(this.current)
-  }
-
-  private applyGitHubAuth(graph: MnemonRuntimeGraph): void {
-    if (this.githubAuth !== undefined) graph.sync.useGitHubAuth(this.githubAuth)
-  }
-
-  /**
-   * Let the settings page read the background cadence without owning the timer.
-   * The timer belongs to the plugin root, one instance for the whole Host, so
-   * it is shared with every generation the same way the GitHub grant is.
-   */
-  useAutoBackup(view: (() => MnemonSyncAutoBackup | undefined) | undefined): void {
-    this.autoBackupView = view
-    if (view !== undefined) this.current.sync.useAutoBackup(view)
-  }
-
-  private applyAutoBackup(graph: MnemonRuntimeGraph): void {
-    if (this.autoBackupView !== undefined) graph.sync.useAutoBackup(this.autoBackupView)
-  }
 
   onChanged(listener: () => void): () => void {
     this.changeListeners.add(listener)
@@ -217,8 +183,6 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     }
     const previous = this.current
     this.current = next
-    this.applyGitHubAuth(next)
-    this.applyAutoBackup(next)
     this.rediscoverProviders(next)
     this.retireGraph(previous)
     for (const graph of this.workspaceGraphs.values()) this.retireGraph(graph)
@@ -337,8 +301,6 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     let graph = this.workspaceGraphs.get(key)
     if (graph === undefined) {
       graph = createRuntimeGraph(this.current.config, key, this.extensions)
-      this.applyGitHubAuth(graph)
-      this.applyAutoBackup(graph)
       this.rediscoverProviders(graph)
       this.workspaceGraphs.set(key, graph)
     }

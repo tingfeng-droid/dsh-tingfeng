@@ -62,15 +62,6 @@
       "dsh-tingfeng-source-documents": [
         "./plugins/dsh-tingfeng-source-documents/src/index.ts"
       ],
-      "dsh-tingfeng-source-skills/client": [
-        "./plugins/dsh-tingfeng-source-skills/src/client.ts"
-      ],
-      "dsh-tingfeng-source-skills/contracts": [
-        "./plugins/dsh-tingfeng-source-skills/src/contracts.ts"
-      ],
-      "dsh-tingfeng-source-skills": [
-        "./plugins/dsh-tingfeng-source-skills/src/index.ts"
-      ],
       "dsh-tingfeng-source-memory-spaces": [
         "./plugins/dsh-tingfeng-source-memory-spaces/src/index.ts"
       ],
@@ -94,30 +85,6 @@
       ],
       "dsh-tingfeng-provider-mnemon-native": [
         "./plugins/dsh-tingfeng-provider-mnemon-native/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-openviking": [
-        "./plugins/dsh-tingfeng-provider-openviking/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-honcho": [
-        "./plugins/dsh-tingfeng-provider-honcho/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-mem0": [
-        "./plugins/dsh-tingfeng-provider-mem0/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-hindsight": [
-        "./plugins/dsh-tingfeng-provider-hindsight/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-holographic": [
-        "./plugins/dsh-tingfeng-provider-holographic/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-retaindb": [
-        "./plugins/dsh-tingfeng-provider-retaindb/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-byterover": [
-        "./plugins/dsh-tingfeng-provider-byterover/src/index.ts"
-      ],
-      "dsh-tingfeng-provider-supermemory": [
-        "./plugins/dsh-tingfeng-provider-supermemory/src/index.ts"
       ],
       "dsh-tingfeng-source-memory-spaces/native-cli": [
         "./plugins/dsh-tingfeng-source-memory-spaces/src/native-cli.ts"

@@ -1,3 +1,4 @@
+import native from 'dsh-tingfeng-provider-mnemon-native'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,6 @@ import * as lightContext from 'dsh-tingfeng-strategy-light-context'
 import * as autoCapture from 'dsh-tingfeng-strategy-auto-capture'
 import * as runtimePlugin from 'dsh-tingfeng-source-runtime'
 import { installMemorySpaces } from 'dsh-tingfeng-source-memory-spaces'
-import holographic from 'dsh-tingfeng-provider-holographic'
 import { DEFAULT_THREE_TIER_VIEW_STRATEGY } from 'dsh-tingfeng-strategy-default-three-tier'
 import { defineMemoryStrategy, installMemory } from '../src/sdk/index.ts'
 import type { RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
@@ -105,7 +105,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
   })
 
   it('archives into a namespace created and activated by its own View (issue 250)', async () => {
-    const f = await fixture(undefined, { persistenceStrategy: { mode: 'manual', providerId: 'holographic' } })
+    const f = await fixture(undefined, { persistenceStrategy: { mode: 'manual', providerId: 'native' } })
     const spaces = f.graph.source('memory-spaces')
     const original = await f.memorySpace()
     await spaces.mutate('body-update', { memoryBodyId: original.id, active: false })
@@ -126,7 +126,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const original = await f.memorySpace()
     await spaces.mutate('body-update', { memoryBodyId: original.id, active: false })
     await f.begin()
-    await spaces.mutate('body-create', { name: 'Foreign View archive', description: 'Synthetic foreign namespace.', providerId: 'holographic', active: true })
+    await spaces.mutate('body-create', { name: 'Foreign View archive', description: 'Synthetic foreign namespace.', providerId: 'native', active: true })
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
       .rejects.toThrow('current View write scope')
     expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
@@ -231,11 +231,11 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const f = await fixture()
     const otherKey = 'source:other-spaces'
     await f.mount({ inject: ['mnemonMemory'], apply: ctx => installMemorySpaces(ctx, [
-      { instanceId: holographic.id, module: holographic, config: undefined },
+      { instanceId: native.id, module: native, config: undefined },
     ], { config: { dataDir: join(f.fixtureRoot, 'other-spaces') } }) }, { instanceId: 'other-spaces' })
     await f.mount(scoped, { instanceId: 'scoped', config: { sourceKeys: [runtimeKey, otherKey] } })
     const other = f.graph.source('memory-spaces').forInstance(otherKey)
-    await other.mutate('provider-service-update', { providerId: 'holographic', enabled: true, settings: { dataPath: join(f.fixtureRoot, 'other-facts.json') } })
+    await other.mutate('provider-service-update', { providerId: 'native', enabled: true, settings: { dataPath: join(f.fixtureRoot, 'other-facts.json') } })
     await f.begin()
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
       .resolves.toMatchObject({ added: pending })
@@ -249,7 +249,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
       output: [], stopReason: 'completed', structured: { action: 'planned', summary: 'Split synthetic checkpoints.', routes },
     } }), { cliPath: process.env.MNEMON_NATIVE_TEST_CLI! })
     const spaces = f.graph.source('memory-spaces')
-    await spaces.mutate('provider-service-update', { providerId: 'holographic', enabled: false, settings: {} })
+    await spaces.mutate('provider-service-update', { providerId: 'native', enabled: false, settings: {} })
     const runtime = f.graph.source('runtime')
     await runtime.mutate('mutate', { action: 'remove', target: 'memory', oldText: saved })
     const checkpoints = ['Issue250 architecture checkpoint. '.repeat(6).trim(), 'Issue250 release checkpoint. '.repeat(6).trim()]
@@ -495,7 +495,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const route = f.live.route({ workspaceId: 'second', sessionId: parent.id })
     expect(route.aligned).toBe(false)
     await route.graph.source('memory-spaces').mutate('provider-service-update', {
-      providerId: 'holographic', enabled: true, settings: { dataPath: join(otherWorkspace, 'facts.json') },
+      providerId: 'native', enabled: true, settings: { dataPath: join(otherWorkspace, 'facts.json') },
     })
     await route.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: saved + ' Second workspace.' })
     const coordinator = new MnemonSubagentCoordinator({} as never, f.live)

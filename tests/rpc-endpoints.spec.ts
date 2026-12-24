@@ -9,9 +9,9 @@ import type { HostConnectionHandle, HostRpcHandler, HostSettingsService, RpcResu
 import type { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import type { MemoryPluginManagement } from '../src/host/plugin-management.ts'
 import {
-  MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_RPC_ENDPOINTS, MNEMON_SETTINGS_CHANNEL,
-  MNEMON_SYNC_CHANNEL, MNEMON_VIEW_CHANNEL, MNEMON_VIEW_WRITE_CHANNEL, MNEMON_WRITE_CHANNEL,
+  MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_RPC_ENDPOINTS, MNEMON_SETTINGS_CHANNEL, MNEMON_WRITE_CHANNEL,
   type ClientConnectionHandle, type ClientSettingsScope, type Config, type MnemonRpcChannel,
+   MNEMON_VIEW_CHANNEL, MNEMON_VIEW_WRITE_CHANNEL,
 } from '../src/host/protocol.ts'
 import { registerRpc } from '../src/host/rpc.ts'
 import type { LiveMnemonRuntime } from '../src/host/runtime.ts'
@@ -35,7 +35,6 @@ const UNKNOWN: Record<MnemonRpcChannel, (endpoint: string) => readonly string[]>
   [MNEMON_ACTIVATION_CHANNEL]: endpoint => ['unknown activation endpoint: ' + endpoint],
   [MNEMON_WRITE_CHANNEL]: endpoint => ['unknown write endpoint: ' + endpoint],
   [MNEMON_PACK_CHANNEL]: endpoint => ['unknown Pack endpoint: ' + endpoint],
-  [MNEMON_SYNC_CHANNEL]: endpoint => ['unknown sync endpoint: ' + endpoint],
   [MNEMON_REVIEW_CHANNEL]: endpoint => ['unknown review endpoint: ' + endpoint],
   [MNEMON_SETTINGS_CHANNEL]: endpoint => ['unknown settings endpoint: ' + endpoint],
   [MNEMON_VIEW_CHANNEL]: () => VIEW_UNKNOWN,
@@ -78,12 +77,10 @@ function hostHandlers(): Map<string, HostRpcHandler> {
     memoryComposition: { current: () => generation, acquire: () => ({ generation, release: () => {} }), inspect: () => ({ evaluation: { state: 'ready' } }) },
     storage: { catalog: () => ({}) },
     packs: { target: () => ({}), exportPack: answer, inspectPack: () => ({}), importPack: answer },
-    sync: { status: answer, configure: answer, push: answer, preview: answer, backups: answer, diff: answer, pull: answer },
   }
   const route = { graph, selectedRoot: '/fixture/data', effectiveRoot: '/fixture/data', aligned: true, liveSession: false }
   const runtime = {
-    config, route: () => route,
-    sync: { github: () => ({ status: answer, start: answer, poll: answer, cancel: answer, signOut: answer, repositories: answer, create: answer }) },
+    config, route: () => route, workspaceDirectory: () => '/fixture/workspace',
     reviews: { view: () => ({}), addOpinion: () => ({}), decide: () => ({}), reopen: () => ({}), get: () => undefined },
   } as unknown as LiveMnemonRuntime
   const lifecycle = {
@@ -150,20 +147,6 @@ async function clientCalls(): Promise<Array<readonly [string, string]>> {
     decideReview: () => client.decideReview('entry-1', 'accepted'),
     reopenReview: () => client.reopenReview('entry-1'),
     applyReview: () => client.applyReview('entry-1'),
-    syncStatus: () => client.syncStatus(),
-    configureSync: () => client.configureSync({}),
-    pushSync: () => client.pushSync(),
-    previewSync: () => client.previewSync(),
-    syncBackups: () => client.syncBackups(),
-    syncDiff: () => client.syncDiff(),
-    pullSync: () => client.pullSync(),
-    githubStatus: () => client.githubStatus(),
-    githubStart: () => client.githubStart(),
-    githubPoll: () => client.githubPoll(),
-    githubCancel: () => client.githubCancel(),
-    githubSignOut: () => client.githubSignOut(),
-    githubRepositories: () => client.githubRepositories(),
-    githubCreateRepository: () => client.githubCreateRepository('memory', true),
   }
   // Every method that calls the Host, so one added later has to be added here too. The
   // component operations run through the hosts a page lends components, below.

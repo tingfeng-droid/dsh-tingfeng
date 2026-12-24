@@ -5,8 +5,8 @@ import { Context, type Plugin } from '@deepseek-ai/cordis'
 import { vi } from 'vitest'
 import * as runtime from 'dsh-tingfeng-source-runtime'
 import * as documents from 'dsh-tingfeng-source-documents'
+import native from 'dsh-tingfeng-provider-mnemon-native'
 import * as spaces from 'dsh-tingfeng-source-memory-spaces'
-import holographic from 'dsh-tingfeng-provider-holographic'
 import * as base from 'dsh-tingfeng-strategy-default-three-tier'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as light from 'dsh-tingfeng-strategy-light-context'
@@ -44,7 +44,7 @@ export async function viewManagementFixture(saved?: MemoryViewPreferences, ancho
   const loader = ctx.get('loader') as TestLoader
   const modules: Record<string, unknown> = {
     [runtime.name]: runtime, [documents.name]: documents,
-    [spaces.name]: { name: spaces.name, inject: ['mnemonMemory'], apply: (ctx: Context) => spaces.installMemorySpaces(ctx, [{ instanceId: holographic.id, module: holographic, config: undefined }]) },
+    [spaces.name]: { name: spaces.name, inject: ['mnemonMemory'], apply: (ctx: Context) => spaces.installMemorySpaces(ctx, [{ instanceId: 'mnemon-native', module: native, config: undefined }]) },
     [base.name]: base, [scoped.name]: scoped, [light.name]: light, [capture.name]: capture, [general.name]: general,
   }
   loader.import = vi.fn(async name => {

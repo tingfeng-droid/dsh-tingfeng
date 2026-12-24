@@ -2,7 +2,6 @@ import { isDefaultSourceInstance, isWorkspaceStorageScope } from './protocol.ts'
 import type { HostConnectionHandle, HostRpcHandler, RpcResult } from './dsh.ts'
 import type { MnemonLifecycle } from './lifecycle.ts'
 import type { LiveMnemonRuntime } from './runtime.ts'
-import type { MnemonGitHubAuth } from './github-auth.ts'
 import { assertParticipation } from './access.ts'
 import { sourceFailure } from './source-session.ts'
 import { mainStrategyTypeId } from './main-strategy.ts'
@@ -12,10 +11,10 @@ import type { MemoryCapability, MemoryJsonValue, MemoryOperationScope, MemorySou
 import type { CreateMemorySpaceRequest, Insight, MemorySpaceCatalog, PreparedMemoryPlacement, RememberRequest } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type { RuntimeMemoryMutation } from 'dsh-tingfeng-source-runtime/contracts'
 import type { DocumentMutation } from 'dsh-tingfeng-source-documents/contracts'
-import { MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_SYNC_CHANNEL, MNEMON_WRITE_CHANNEL, type MemoryCompositionStatus, type MnemonPackComponent, type MnemonPackImportMode } from './protocol.ts'
+import { MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_WRITE_CHANNEL, type MemoryCompositionStatus, type MnemonPackComponent, type MnemonPackImportMode } from './protocol.ts'
 import { MNEMON_PACK_COMPONENTS } from './protocol.ts'
 import { applyReconcileOperations, selectReconcileOperations, sourceApplier, type MnemonReconcileSessions } from './reconcile.ts'
-export { MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_SYNC_CHANNEL, MNEMON_WRITE_CHANNEL } from './protocol.ts'
+export { MNEMON_ACTIVATION_CHANNEL, MNEMON_PACK_CHANNEL, MNEMON_READ_CHANNEL, MNEMON_REVIEW_CHANNEL, MNEMON_WRITE_CHANNEL } from './protocol.ts'
 
 function object(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('payload must be an object')
@@ -68,27 +67,8 @@ function requireLayerOn(runtime: ScopedRuntime, sourceTypeId: string | undefined
 function sourceTypeOf(generation: { sourceInstances(): ReadonlyArray<{ sourceInstanceKey: string; sourceTypeId: string }> } | undefined, sourceInstanceKey: string): string | undefined {
   return generation?.sourceInstances().find(source => source.sourceInstanceKey === sourceInstanceKey)?.sourceTypeId
 }
-/** A one-off pull filter; an absent value means every component. */
-function requestedComponents(value: unknown): MnemonPackComponent[] | undefined {
-  if (value === undefined || value === null) return undefined
-  if (!Array.isArray(value) || value.length === 0) throw new Error('components must be a non-empty array')
-  const components = value.map(String) as MnemonPackComponent[]
-  if (new Set(components).size !== components.length || components.some(component => !MNEMON_PACK_COMPONENTS.includes(component))) {
-    throw new Error('components must be one or more of ' + MNEMON_PACK_COMPONENTS.join(', '))
-  }
-  return components
-}
-/** A one-off backup page size; an absent value lets the sync channel pick its default. */
-function requestedLimit(value: unknown): number | undefined {
-  if (value === undefined || value === null) return undefined
-  const limit = typeof value === 'number' ? value : Number(String(value).trim())
-  if (!Number.isInteger(limit) || limit < 1) throw new Error('limit must be a positive integer')
-  return limit
-}
 function success(value: unknown): RpcResult<unknown> { return { ok: true, value } }
 function failure(error: unknown): RpcResult<unknown> {
-  // A named failure, such as a sync remote that refused the credentials, carries its
-  // reason so the page can state it in its own language; the message stays as written.
   const reason = error instanceof Error ? (error as { reason?: unknown }).reason : undefined
   return { ok: false, error: { code: 'internal', message: error instanceof Error ? error.message : String(error), details: typeof reason === 'string' ? { reason } : {} } }
 }
@@ -451,7 +431,6 @@ export function createPackHandler(input: LiveMnemonRuntime, nativeDirectoryPicke
       if (endpoint === 'import') {
         requireWritable(runtime)
         const result = await manager.importPack(String(payload.base64 ?? ''), { mode: 'merge' })
-        if ((await catalog(runtime)).sources.some(source => source.sourceTypeId === 'memory-spaces')) await runtime.source('memory-spaces').mutate('reload', {})
         return success(result)
       }
       return badRequest('unknown Pack endpoint: ' + endpoint)
@@ -459,93 +438,6 @@ export function createPackHandler(input: LiveMnemonRuntime, nativeDirectoryPicke
   }
 }
 
-/** The one sign-in every generation of this runtime shares. */
-function githubAuth(input: LiveMnemonRuntime): MnemonGitHubAuth {
-  const auth = input.sync.github()
-  if (auth === undefined) throw new Error('GitHub sign-in is unavailable in this DSH Host')
-  return auth
-}
-
-/**
- * Git sync reads and writes the same storage root, under the same gates as Pack.
- *
- * `onConfigured` is the one thing the handler needs from outside the graph: the
- * background timer is armed from the interval this endpoint just saved, and it
- * lives beside the runtime rather than inside it.
- */
-export function createSyncHandler(input: LiveMnemonRuntime, onConfigured?: () => void): HostRpcHandler {
-  return async (endpoint, rawPayload, signal) => {
-    try {
-      const payload = object(rawPayload)
-      const runtime = scoped(input, payload)
-      const sync = runtime.graph.sync
-      if (endpoint === 'status') return success(await sync.status(signal))
-      if (endpoint === 'configure') {
-        requireWritable(runtime)
-        const view = await sync.configure(withoutScope(payload))
-        // Re-arm from the interval that was just saved: shortening it should
-        // count from this moment, and turning it off should drop the timer.
-        onConfigured?.()
-        return success(view)
-      }
-      if (endpoint === 'push') {
-        requireWritable(runtime)
-        if (payload.confirmed !== true) throw new Error('Publishing the sync branch requires confirmation')
-        return success(await sync.push({ ...(payload.message === undefined ? {} : { message: payload.message }), ...(signal === undefined ? {} : { signal }) }))
-      }
-      if (endpoint === 'preview') return success(await sync.preview(signal))
-      // Reading the branch's history and the entry-level difference changes nothing
-      // here, so neither endpoint is gated on write access or on a confirmation:
-      // gating a read behind writeEnabled would hide exactly the evidence the
-      // operator needs before deciding whether to write.
-      if (endpoint === 'backups') {
-        const limit = requestedLimit(payload.limit)
-        return success(await sync.backups(limit === undefined ? {} : { limit }, signal))
-      }
-      if (endpoint === 'diff') return success(await sync.diff(signal))
-      // GitHub sign-in is a property of the Host, not of one workspace graph,
-      // so these endpoints never touch the mirror or the remote branch.
-      if (endpoint === 'github-status') return success(await githubAuth(input).status())
-      if (endpoint === 'github-start') {
-        requireWritable(runtime)
-        return success(await githubAuth(input).start(signal))
-      }
-      if (endpoint === 'github-poll') {
-        requireWritable(runtime)
-        return success(await githubAuth(input).poll(signal))
-      }
-      if (endpoint === 'github-cancel') {
-        requireWritable(runtime)
-        return success(await githubAuth(input).cancel())
-      }
-      if (endpoint === 'github-signout') {
-        requireWritable(runtime)
-        return success(await githubAuth(input).signOut())
-      }
-      if (endpoint === 'github-repositories') return success(await githubAuth(input).repositories(signal))
-      if (endpoint === 'github-create') {
-        requireWritable(runtime)
-        return success(await githubAuth(input).create(payload.name, payload.private, signal))
-      }
-      if (endpoint === 'pull') {
-        requireWritable(runtime)
-        if (payload.confirmed !== true) throw new Error('Importing the remote Mnemon payload requires confirmation')
-        const components = requestedComponents(payload.components)
-        const result = await sync.pull({
-          mode: 'merge',
-          ...(components === undefined ? {} : { components }),
-          // Adding the branch's memories normally honors this machine's own deletions.
-          // The reader can overrule that once, for the entries the difference counted.
-          ...(payload.revive === true ? { revive: true } : {}),
-          ...(signal === undefined ? {} : { signal }),
-        })
-        if ((await catalog(runtime)).sources.some(source => source.sourceTypeId === 'memory-spaces')) await runtime.source('memory-spaces').mutate('reload', {})
-        return success(result)
-      }
-      return badRequest('unknown sync endpoint: ' + endpoint)
-    } catch (error) { return failure(error) }
-  }
-}
 /**
  * Review is the one channel that changes memory only after a human read the
  * proposal: a reconciliation run stages an entry, opinions are recorded against
@@ -614,26 +506,23 @@ export function createReviewHandler(input: LiveMnemonRuntime, lifecycle?: Mnemon
   }
 }
 
-export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, onSyncConfigured?: () => void, nativeDirectoryPicker?: () => boolean): {
+export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, nativeDirectoryPicker?: () => boolean): {
   read: HostRpcHandler
   activation: HostRpcHandler
   write: HostRpcHandler
   pack: HostRpcHandler
-  sync: HostRpcHandler
   review: HostRpcHandler
 } {
   const versionManager = versions ?? new VersionUpdateManager({ mnemonCliPath: () => input.config.cliPath })
   const readHandler = createReadHandler(input, lifecycle, versionManager)
   const activationHandler = createActivationHandler(input)
   const writeHandler = createWriteHandler(input, lifecycle, versionManager)
-  const syncHandler = createSyncHandler(input, onSyncConfigured)
   const reviewHandler = createReviewHandler(input, lifecycle)
   const packHandler = createPackHandler(input, nativeDirectoryPicker)
   connection.rpc.handle(MNEMON_READ_CHANNEL, readHandler)
   connection.rpc.handle(MNEMON_ACTIVATION_CHANNEL, activationHandler)
   connection.rpc.handle(MNEMON_WRITE_CHANNEL, writeHandler)
   connection.rpc.handle(MNEMON_PACK_CHANNEL, packHandler)
-  connection.rpc.handle(MNEMON_SYNC_CHANNEL, syncHandler)
   connection.rpc.handle(MNEMON_REVIEW_CHANNEL, reviewHandler)
-  return { read: readHandler, activation: activationHandler, write: writeHandler, pack: packHandler, sync: syncHandler, review: reviewHandler }
+  return { read: readHandler, activation: activationHandler, write: writeHandler, pack: packHandler, review: reviewHandler }
 }

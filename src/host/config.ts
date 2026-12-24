@@ -258,9 +258,6 @@ export const Config: z<Config> = z.object({
   // Declared so DSH applies a change live, as it does every other key here.
   persistenceStrategy: MemoryPersistenceStrategySchema,
   taskAgentModel: TaskAgentModelSchema,
-  // Git sync is off until a user switches it on: the block stays a title and a
-  // switch, and nothing about Git is probed while it is off.
-  syncEnabled: z.boolean().default(false),
   // Off by default: a handle table is one machine's addition to its own
   // workflow, and a machine that never asked for it must not grow one.
   shortIds: ShortIdsSchema,
@@ -493,7 +490,6 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     },
     persistenceStrategy: resolvePersistenceStrategy(config.persistenceStrategy),
     taskAgentModel: resolveTaskAgentModel(config.taskAgentModel),
-    syncEnabled: config.syncEnabled ?? false,
     shortIds: resolveShortIds(config.shortIds),
     indexSync: resolveIndexSync(config.indexSync),
     skillGate: {

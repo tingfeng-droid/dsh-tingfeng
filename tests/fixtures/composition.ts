@@ -6,7 +6,6 @@ import * as documentsPlugin from 'dsh-tingfeng-source-documents'
 import * as spacesPlugin from 'dsh-tingfeng-source-memory-spaces'
 import * as strategyPlugin from 'dsh-tingfeng-strategy-default-three-tier'
 import native from 'dsh-tingfeng-provider-mnemon-native'
-import holographic from 'dsh-tingfeng-provider-holographic'
 import { Context, type Plugin } from '@deepseek-ai/cordis'
 import type { MemorySpaceView, MemorySpaceCatalog } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type { MemorySpaceProviderEntry } from 'dsh-tingfeng-source-memory-spaces/provider-sdk'
@@ -14,12 +13,10 @@ import { resolveConfig, type Config } from '../../src/host/config.ts'
 import { createRuntimeGraph, LiveMnemonRuntime } from '../../src/host/runtime.ts'
 import type { HostWorkspaceRegistry, HostAgentsService } from '../../src/host/dsh.ts'
 import { provideMemoryRuntime } from '../../src/core/runtime.ts'
-import type { MnemonGitHubAuth } from '../../src/host/github-auth.ts'
-
 /** Compose real, public Cordis modules. No Source controller or Host business binding. */
 export async function compositionFixture(options: Config = {}, host: {
   workspaceRegistry?: HostWorkspaceRegistry; agents?: Pick<HostAgentsService, 'get'>; providers?: MemorySpaceProviderEntry[]
-  entryPrefix?: string; githubAuth?: MnemonGitHubAuth; documentsLimitBytes?: number
+  entryPrefix?: string; documentsLimitBytes?: number
 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mnemon-composition-'))
   const workspace = join(root, 'workspace')
@@ -49,7 +46,6 @@ export async function compositionFixture(options: Config = {}, host: {
     await mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
       await spacesPlugin.installMemorySpaces(ctx, [
         { instanceId: native.id, module: native, config: undefined },
-        { instanceId: holographic.id, module: holographic, config: undefined },
         ...(host.providers ?? []),
       ])
     } }, { instanceId: entryId('mnemon-source-memory-spaces') }),
@@ -61,18 +57,13 @@ export async function compositionFixture(options: Config = {}, host: {
     get: (id: string) => id === 'workspace' ? { id, title: 'Fixture', path: workspace } : undefined,
   }
   const live = new LiveMnemonRuntime(graph, workspaceRegistry, host.agents, extensions)
-  // A Host that mounts a credentials store hands the graph its sign-in seam; one
-  // that mounts none leaves the channel reporting the login as unavailable.
-  if (host.githubAuth !== undefined) live.useGitHubAuth(host.githubAuth)
   async function memorySpace() {
     const source = graph.source('memory-spaces')
-    await source.mutate('provider-service-update', {
-      providerId: 'holographic', settings: { dataPath: join(config.dataDir ?? dataDir, 'fixture-facts.json') }, enabled: true,
-    })
+    await source.mutate('provider-service-update', { providerId: native.id, settings: {}, enabled: true })
     const catalog = await source.read<MemorySpaceCatalog>('body-directory')
-    const body = catalog.items.find(item => item.provider.id === 'holographic')
-    if (body === undefined) throw new Error('Fixture Provider did not discover its namespace')
-    return body
+    const existing = catalog.items.find(body => body.provider.id === 'mnemon-native')
+    if (existing !== undefined) return existing
+    return await source.action('manage-spaces', { operation: 'create', request: { name: 'Fixture space', description: 'Fixture native metadata service', providerId: native.id } }, offer => offer.authority === undefined) as never
   }
   async function dispose() {
     live.dispose()

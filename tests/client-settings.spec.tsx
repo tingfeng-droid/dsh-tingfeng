@@ -92,11 +92,11 @@ describe('MnemonSettingsCard', () => {
   it.each([false, true])('submits the OpenViking user-key scope to its owning instance and reports rejection=%s', async rejected => {
     const snapshot = { status: 'ready' as const, value: {}, base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const }
     const scope = settingsScope(snapshot)
-    const descriptor = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'openviking')!
-    const providers = ['work-cloud', 'personal-cloud'].map(id => ({ ...descriptor, id, typeId: 'openviking', label: id }))
+    const descriptor = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'native')!
+    const providers = ['work-cloud', 'personal-cloud'].map(id => ({ ...descriptor, id, typeId: 'native', label: id }))
     const call = vi.fn(async (channel: string, endpoint: string, payload: unknown) => {
       if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: {
-        providers, items: providers.map(provider => ({ providerId: provider.id, enabled: true, configured: true, settings: { endpoint: 'https://memory.example/openviking', account: 'work' }, configuredSecrets: ['apiKey'] })), generatedAt: '2026-09-25T00:00:00.000Z',
+        providers, items: providers.map(provider => ({ providerId: provider.id, enabled: true, configured: true, settings: { endpoint: 'https://memory.example/native', account: 'work' }, configuredSecrets: ['apiKey'] })), generatedAt: '2026-09-25T00:00:00.000Z',
       } }
       if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') {
         if (rejected) throw new Error('Synthetic user key cannot access this memory namespace')
@@ -116,7 +116,7 @@ describe('MnemonSettingsCard', () => {
     fireEvent.change(user, { target: { value: rejected ? 'bob' : 'alice' } })
     fireEvent.click(within(card).getByRole('button', { name: '保存服务配置' }))
     await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-write', 'provider-service-update', {
-      providerId: 'work-cloud', enabled: true, settings: { endpoint: 'https://memory.example/openviking', account: 'work', discoveryUser: rejected ? 'bob' : 'alice' },
+      providerId: 'work-cloud', enabled: true, settings: { endpoint: 'https://memory.example/native', account: 'work', discoveryUser: rejected ? 'bob' : 'alice' },
     }))
     await within(card).findByText(rejected ? /Synthetic user key cannot access/ : '服务配置已保存，记忆空间目录已同步')
     expect(call.mock.calls.filter(([, endpoint]) => endpoint === 'provider-service-update')).toHaveLength(1)
@@ -590,12 +590,12 @@ describe('MnemonSettingsCard', () => {
       base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot)
-    const provider = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'openviking')!
+    const provider = MEMORY_PROVIDER_CATALOG.find(candidate => candidate.id === 'native')!
     const catalog = (endpoint: string) => ({
       ok: true as const,
       value: {
         providers: [provider],
-        items: [{ providerId: 'openviking' as const, enabled: true, configured: true, settings: { endpoint }, configuredSecrets: [] }],
+        items: [{ providerId: 'native' as const, enabled: true, configured: true, settings: { endpoint }, configuredSecrets: [] }],
         generatedAt: '2026-08-17T00:00:00.000Z',
       },
     })
@@ -1334,17 +1334,17 @@ describe('MnemonSettingsCard', () => {
     }
     const scope = settingsScope(snapshot)
     const provider = {
-      id: 'holographic' as const,
+      id: 'native' as const,
       label: 'Holographic', kind: 'local' as const, origin: 'third-party' as const, summary: 'Local facts',
       workspaceBinding: 'optional-override' as const,
       capabilities: { search: true, browse: true, graph: true, entities: true, related: true, remember: true, link: false, forget: true, writeMode: 'exact' as const, deletionMode: 'hard' as const },
       fields: [{ key: 'dataPath', label: 'Fact store path', i18nKey: 'overview.providerField.dataPath' as const, scope: 'service' as const, role: 'global-location' as const, input: 'path' as const, required: false }],
     }
     const call = vi.fn(async (channel: string, endpoint: string, payload: unknown) => {
-      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'holographic', enabled: true, configured: true, settings: { dataPath: '/srv/dsh/holographic.json' }, configuredSecrets: [] }], generatedAt: '2026-08-17T00:00:00.000Z' } }
+      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'native', enabled: true, configured: true, settings: { dataPath: '/srv/dsh/native.json' }, configuredSecrets: [] }], generatedAt: '2026-08-17T00:00:00.000Z' } }
       if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') {
         const request = payload as { settings: Record<string, string> }
-        return { ok: true as const, value: { providerId: 'holographic', enabled: true, configured: true, settings: request.settings, configuredSecrets: [] } }
+        return { ok: true as const, value: { providerId: 'native', enabled: true, configured: true, settings: request.settings, configuredSecrets: [] } }
       }
       if (channel === '/dsh-tingfeng-pack' && endpoint === 'target') return { ok: true as const, value: { root: '/active/.mnemon', scope: 'global' } }
       throw new Error(`unexpected ${channel} ${endpoint}`)
@@ -1373,16 +1373,16 @@ describe('MnemonSettingsCard', () => {
       expect(within(card).queryByRole('textbox', { name: '事实存储路径' })).toBeNull()
       expect(hiddenViewport.scrollTop).toBe(0)
       fireEvent.click(customLocation)
-      expect((within(card).getByRole('textbox', { name: '事实存储路径' }) as HTMLInputElement).value).toBe('/srv/dsh/holographic.json')
+      expect((within(card).getByRole('textbox', { name: '事实存储路径' }) as HTMLInputElement).value).toBe('/srv/dsh/native.json')
     }
     const path = within(card).getByRole('textbox', { name: '事实存储路径' })
     const save = within(card).getByRole('button', { name: '保存服务配置' }) as HTMLButtonElement
-    fireEvent.change(path, { target: { value: '/srv/dsh/holographic-v2.json' } })
+    fireEvent.change(path, { target: { value: '/srv/dsh/native-v2.json' } })
     expect(save.disabled).toBe(false)
     fireEvent.click(save)
 
     await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-write', 'provider-service-update', expect.objectContaining({
-      providerId: 'holographic', enabled: true, settings: { dataPath: '/srv/dsh/holographic-v2.json' },
+      providerId: 'native', enabled: true, settings: { dataPath: '/srv/dsh/native-v2.json' },
     })))
   })
 
@@ -1445,7 +1445,7 @@ describe('MnemonSettingsCard', () => {
     }
     const scope = settingsScope(snapshot)
     const provider = {
-      id: 'openviking' as const,
+      id: 'native' as const,
       label: 'OpenViking', kind: 'remote' as const, origin: 'third-party' as const, summary: 'Shared memory',
       workspaceBinding: 'provider-global' as const,
       capabilities: { search: true, browse: true, graph: false, entities: false, related: false, remember: true, link: false, forget: true, writeMode: 'async-extracting' as const, deletionMode: 'hard' as const },
@@ -1456,8 +1456,8 @@ describe('MnemonSettingsCard', () => {
       ],
     }
     const call = vi.fn(async (channel: string, endpoint: string) => {
-      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'openviking', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } }], generatedAt: '2026-08-17T00:00:00.000Z' } }
-      if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') return { ok: true as const, value: { providerId: 'openviking', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } } }
+      if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [provider], items: [{ providerId: 'native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } }], generatedAt: '2026-08-17T00:00:00.000Z' } }
+      if (channel === '/dsh-tingfeng-write' && endpoint === 'provider-service-update') return { ok: true as const, value: { providerId: 'native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933' }, configuredSecrets: ['apiKey'], secretValues: { apiKey: 'service-secret' } } }
       if (channel === '/dsh-tingfeng-pack' && endpoint === 'target') return { ok: true as const, value: { root: '/workspace/.mnemon', scope: 'workspace' } }
       throw new Error(`unexpected ${channel} ${endpoint}`)
     })
@@ -1494,7 +1494,7 @@ describe('MnemonSettingsCard', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存服务配置' }))
 
     await waitFor(() => expect(call).toHaveBeenCalledWith('/dsh-tingfeng-write', 'provider-service-update', {
-      providerId: 'openviking',
+      providerId: 'native',
       settings: { endpoint: 'http://127.0.0.1:1933', apiKey: 'replacement-secret' },
       enabled: true,
       sessionId: 'session-1',

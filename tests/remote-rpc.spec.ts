@@ -28,7 +28,6 @@ describe('Mnemon API Gateway service', () => {
     await expect(service.settings('mutate', {}, signal)).resolves.toMatchObject({ ok: false, error: { code: 'bad-request' } })
     await expect(service.write('remember', {}, signal)).resolves.toMatchObject({ ok: false, error: { code: 'bad-request' } })
     await expect(service.pack('export', {}, signal)).resolves.toMatchObject({ ok: false, error: { code: 'bad-request' } })
-    await expect(service.sync('status', {}, signal)).resolves.toMatchObject({ ok: false, error: { code: 'bad-request' } })
     await expect(service.viewWrite('apply', {}, signal)).resolves.toMatchObject({ ok: false, error: { code: 'bad-request' } })
     // Reading the review ledger needs the grant too, as the Interfaces reference says.
     for (const endpoint of ['view', 'opinion', 'decide', 'reopen', 'reconcile', 'apply']) {
@@ -48,9 +47,7 @@ describe('Mnemon API Gateway service', () => {
     await expect(service.pack('export', {}, signal)).resolves.toEqual({ ok: true, value: 'pack:export' })
     await expect(service.viewWrite('apply', {}, signal)).resolves.toEqual({ ok: true, value: 'view-write:apply' })
     await expect(service.settings('mutate', {}, signal)).resolves.toEqual({ ok: true, value: 'settings:mutate' })
-    await expect(service.sync('status', {}, signal)).resolves.toEqual({ ok: true, value: 'sync:status' })
     expect(handlers.write).toHaveBeenCalledWith('remember', {}, signal)
-    expect(handlers.sync).toHaveBeenCalledWith('status', {}, signal)
     expect(handlers.pack).toHaveBeenCalledWith('export', {}, signal)
     expect(handlers.viewWrite).toHaveBeenCalledWith('apply', {}, signal)
     expect(handlers.settings).toHaveBeenCalledWith('mutate', {}, signal)

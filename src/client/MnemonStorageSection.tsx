@@ -9,9 +9,8 @@ import type { MnemonTranslate } from './locales.ts'
 import css from './MnemonSettingsCard.module.css'
 import { MnemonPackSection, type PackTarget } from './MnemonPackSection.tsx'
 import { MnemonReviewSection } from './MnemonReviewSection.tsx'
-import { MnemonSyncSection } from './MnemonSyncSection.tsx'
 import { SelectRow, SettingRow } from './settings-controls.tsx'
-import { PanelActions, useLive, WriteFailure, useStaged } from './settings-panel.tsx'
+import { PanelActions, useStaged } from './settings-panel.tsx'
 import type { MnemonDirectoryPicker } from './picker.ts'
 
 type StorageChoice = 'global' | 'workspace' | 'workspaces'
@@ -131,13 +130,6 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
     await props.scope.mutate(operations)
     props.onSaved()
   })
-  // Git sync is one choice with no half-typed state: it saves the moment it is
-  // made, and the switch that made it shows the saved value again if the Host
-  // refuses the write. The choice lives in the profile rather than in the storage
-  // root, so a reader who has not switched it on has no Git run for them at all.
-  const sync = useLive(props.value?.syncEnabled === true, async value => {
-    await props.scope.mutate([{ op: 'set', path: ['syncEnabled'], value }])
-  })
   const { draft } = storage
   const problem = storageProblem(t, draft)
   const canPick = props.target?.nativeDirectoryPicker === true && props.directoryPicker?.available() === true
@@ -222,15 +214,9 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
       <MnemonPackSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
         {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} target={props.target}
         {...(props.onDataChanged === undefined ? {} : { onImported: props.onDataChanged })} t={t} />
-      <MnemonSyncSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
-        {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} disabled={props.disabled} enabled={sync.value} onEnabled={sync.set}
-        {...(props.onDataChanged === undefined ? {} : { onMerged: props.onDataChanged })} t={t} />
-      <WriteFailure error={sync.failed} t={t} />
-      {/* The reconciliation is the other half of one channel: it reads the branch the
-          switch above publishes to, so it only exists once that switch is on. */}
-      {sync.value && <MnemonReviewSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
+      <MnemonReviewSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
         {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} disabled={props.disabled}
-        {...(props.onDataChanged === undefined ? {} : { onApplied: props.onDataChanged })} t={t} />}
+        {...(props.onDataChanged === undefined ? {} : { onApplied: props.onDataChanged })} t={t} />
     </div>
   </section>
 }

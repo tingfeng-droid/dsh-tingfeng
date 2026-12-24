@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MemoryComponentConfigurationSnapshot, MemoryComponentHost } from 'dsh-tingfeng/client'
 import type { MemoryProviderConfigField, MemoryProviderDescriptor } from '../src/contracts.ts'
-import { descriptor as openviking } from 'dsh-tingfeng-provider-openviking'
+import { descriptor as native } from 'dsh-tingfeng-provider-mnemon-native'
 
 // Load the installed Core's actual DSH browser artifact; no repository source alias.
 const { artifact } = vi.hoisted(() => ({ artifact: async () => {
@@ -122,10 +122,10 @@ describe('one Provider field, drawn as each place draws it', () => {
 
 describe('Memory Spaces\' own settings', () => {
   it('saves a Provider\'s service through what dsh-tingfeng lends, and tells the Memory System', async () => {
-    const provider: MemoryProviderDescriptor = openviking
-    const write = vi.fn(async (_operation: string, input?: unknown) => ({ providerId: 'openviking', enabled: true, configured: true, settings: (input as { settings: Record<string, string> }).settings, configuredSecrets: ['apiKey'] }))
+    const provider: MemoryProviderDescriptor = native
+    const write = vi.fn(async (_operation: string, input?: unknown) => ({ providerId: 'mnemon-native', enabled: true, configured: true, settings: (input as { settings: Record<string, string> }).settings, configuredSecrets: ['apiKey'] }))
     const read = vi.fn(async (operation: string) => operation === 'provider-services'
-      ? { providers: [provider], items: [{ providerId: 'openviking', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, configuredSecrets: ['apiKey'] }], generatedAt: '2026-10-17T00:00:00.000Z' }
+      ? { providers: [provider], items: [{ providerId: 'mnemon-native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, configuredSecrets: ['apiKey'] }], generatedAt: '2026-10-17T00:00:00.000Z' }
       : { commandFound: true })
     const { lent, changed } = host({ storageScope: 'global' }, { read, write })
     render(settings(lent))
@@ -136,7 +136,7 @@ describe('Memory Spaces\' own settings', () => {
     expect(apiKey.value).toBe('••••••••••••')
     fireEvent.click(within(card).getByRole('button', { name: t('config.saveProviderService') }))
     // The mask is not a value: saving leaves the saved credential as it is.
-    await waitFor(() => expect(write).toHaveBeenCalledWith('provider-service-update', { providerId: 'openviking', settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, enabled: true }))
+    await waitFor(() => expect(write).toHaveBeenCalledWith('provider-service-update', { providerId: 'mnemon-native', settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, enabled: true }))
     expect(await within(card).findByText(t('config.providerServiceSaved'))).toBeTruthy()
     expect(changed).toHaveBeenCalledOnce()
   })

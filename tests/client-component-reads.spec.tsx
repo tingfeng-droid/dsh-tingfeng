@@ -1,8 +1,7 @@
+import { descriptor as native } from 'dsh-tingfeng-provider-mnemon-native'
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { descriptor as mem0 } from 'dsh-tingfeng-provider-mem0'
-import { descriptor as openviking } from 'dsh-tingfeng-provider-openviking'
 import { MemorySpacesSettings } from 'dsh-tingfeng-source-memory-spaces/client'
 import { createComponentHosts } from '../src/client/component-host.ts'
 import { MEMORY_SPACES_PACKAGE } from '../src/client/component-settings.tsx'
@@ -16,7 +15,7 @@ afterEach(cleanup)
 const settle = async () => { for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) }) }
 const t = (key: string, params?: Record<string, unknown>) => translateEn(key as MnemonKey, params)
 const embedding = (endpoint: string) => ({ enabled: true, endpoint, model: 'nomic-embed-text', protocol: 'auto', apiKey: '' })
-const catalog = (provider: typeof mem0) => ({ providers: [provider], items: [{ providerId: provider.id, enabled: true, configured: true, settings: {}, configuredSecrets: [] }], generatedAt: 'now' })
+const catalog = (provider: typeof native) => ({ providers: [provider], items: [{ providerId: provider.id, enabled: true, configured: true, settings: {}, configuredSecrets: [] }], generatedAt: 'now' })
 
 /** A Host whose reads of the named operations answer only when the test lets them, in any order. */
 function host(held: readonly string[], answer: (endpoint: string, index: number) => unknown) {
@@ -59,7 +58,7 @@ describe('reads the settings make across a configuration change', () => {
 
   it('reads the Providers again for a storage scope applied while the first list loads, and keeps that list', async () => {
     const page = host(['provider-services'], (endpoint, index) => endpoint === 'status-summary' ? { commandFound: true }
-      : endpoint === 'provider-services' ? catalog(index === 0 ? mem0 : openviking) : {})
+      : endpoint === 'provider-services' ? index === 0 ? { providers: [], items: [], generatedAt: 'now' } : catalog(native) : {})
     await settle()
     expect(page.requests('provider-services')).toHaveLength(1)
     await act(async () => { await page.scope.mutate([{ op: 'set', path: ['storageScope'], value: 'workspace' }]) })
@@ -70,8 +69,8 @@ describe('reads the settings make across a configuration change', () => {
     await settle()
     page.requests('provider-services')[0]!.answer()
     await settle()
-    expect(page.ui.queryByRole('group', { name: `OpenViking ${t('config.providerServiceTitle')}` })).not.toBeNull()
-    expect(page.ui.queryByRole('group', { name: `Mem0 ${t('config.providerServiceTitle')}` })).toBeNull()
-    expect((page.lent.retained.get('provider-services') as { providers: { id: string }[] }).providers.map(provider => provider.id)).toEqual(['openviking'])
+    expect(page.ui.queryByRole('group', { name: `Mnemon Native ${t('config.providerServiceTitle')}` })).not.toBeNull()
+    expect(page.ui.getAllByRole('group', { name: `Mnemon Native ${t('config.providerServiceTitle')}` })).toHaveLength(1)
+    expect((page.lent.retained.get('provider-services') as { providers: { id: string }[] }).providers.map(provider => provider.id)).toEqual(['mnemon-native'])
   })
 })

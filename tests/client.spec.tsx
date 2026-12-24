@@ -54,7 +54,7 @@ describe('MnemonWorkbench', () => {
           decidedBy: 'llm' as const,
           reason: '精确写入与关系图谱比跨项目共享更重要。',
           confidence: 'high' as const,
-          candidateProviderIds: ['mnemon-native' as const, 'openviking' as const],
+          candidateProviderIds: ['mnemon-native' as const, 'native' as const],
           appliedRules: ['preference:balanced'],
           decidedAt: '2026-08-13T02:00:00.000Z',
         },
@@ -92,8 +92,8 @@ describe('MnemonWorkbench', () => {
       memoryBodyDirectory: '/tmp/mnemon/data',
       memoryBodies: includeSecondaryBody ? [body, secondaryBody] : [body],
       providerServices: [
-        { providerId: 'openviking' as const, label: 'OpenViking', enabled: true, configured: true, status: 'healthy' as const, memoryBodyCount: 1, activeMemoryBodyCount: 1 },
-        { providerId: 'mem0' as const, label: 'Mem0', enabled: false, configured: true, status: 'disabled' as const, memoryBodyCount: 1, activeMemoryBodyCount: 0 },
+        { providerId: 'native' as const, label: 'OpenViking', enabled: true, configured: true, status: 'healthy' as const, memoryBodyCount: 1, activeMemoryBodyCount: 1 },
+        { providerId: 'native' as const, label: 'Mem0', enabled: false, configured: true, status: 'disabled' as const, memoryBodyCount: 1, activeMemoryBodyCount: 0 },
       ],
       stats: { totalInsights: 12, deletedInsights: 0, edgeCount: 9, oplogCount: 20, dbSizeBytes: 4096, byCategory: {}, topEntities: [] },
       storage: {
@@ -181,21 +181,21 @@ describe('MnemonWorkbench', () => {
     const providerSources = options.withProviderSources === true ? {
       graph: [
         { memoryBodyId: body.id, memoryBodyName: body.name, providerId: 'mnemon-native', providerLabel: 'mnemon', mode: 'graph', status: 'ready', itemCount: 2, edgeCount: 2 },
-        { memoryBodyId: 'viking-lab', memoryBodyName: 'OpenViking 团队知识', providerId: 'openviking', providerLabel: 'OpenViking', mode: 'projection', status: 'ready', itemCount: 3, edgeCount: 0, hint: '该 Provider 返回内容投影，不承诺原生关系边。' },
+        { memoryBodyId: 'viking-lab', memoryBodyName: 'OpenViking 团队知识', providerId: 'native', providerLabel: 'OpenViking', mode: 'projection', status: 'ready', itemCount: 3, edgeCount: 0, hint: '该 Provider 返回内容投影，不承诺原生关系边。' },
         { memoryBodyId: 'retain-lab', memoryBodyName: 'RetainDB 协作记录', providerId: 'retaindb', providerLabel: 'RetainDB', mode: 'query-only', status: 'query-required', itemCount: 0, edgeCount: 0 },
       ],
       list: [
         { memoryBodyId: body.id, memoryBodyName: body.name, providerId: 'mnemon-native', providerLabel: 'mnemon', mode: 'enumerable', status: 'ready', itemCount: 1 },
-        { memoryBodyId: 'viking-lab', memoryBodyName: 'OpenViking 团队知识', providerId: 'openviking', providerLabel: 'OpenViking', mode: 'query-only', status: 'query-required', itemCount: 0 },
+        { memoryBodyId: 'viking-lab', memoryBodyName: 'OpenViking 团队知识', providerId: 'native', providerLabel: 'OpenViking', mode: 'query-only', status: 'query-required', itemCount: 0 },
         { memoryBodyId: 'supermemory-lab', memoryBodyName: 'Supermemory 研究素材', providerId: 'supermemory', providerLabel: 'Supermemory', mode: 'unsupported', status: 'unsupported', itemCount: 0 },
       ],
       entities: [
         { memoryBodyId: body.id, memoryBodyName: body.name, providerId: 'mnemon-native', providerLabel: 'mnemon', mode: 'entities', status: 'ready', itemCount: 1 },
-        { memoryBodyId: 'mem0-lab', memoryBodyName: 'Mem0 用户画像', providerId: 'mem0', providerLabel: 'Mem0', mode: 'unsupported', status: 'unsupported', itemCount: 0 },
+        { memoryBodyId: 'native-lab', memoryBodyName: 'Mem0 用户画像', providerId: 'native', providerLabel: 'Mem0', mode: 'unsupported', status: 'unsupported', itemCount: 0 },
       ],
       search: [
         { memoryBodyId: body.id, memoryBodyName: body.name, providerId: 'mnemon-native', providerLabel: 'mnemon', mode: 'search', status: 'ready', itemCount: 1 },
-        { memoryBodyId: 'mem0-lab', memoryBodyName: 'Mem0 用户画像', providerId: 'mem0', providerLabel: 'Mem0', mode: 'search', status: 'empty', itemCount: 0 },
+        { memoryBodyId: 'native-lab', memoryBodyName: 'Mem0 用户画像', providerId: 'native', providerLabel: 'Mem0', mode: 'search', status: 'empty', itemCount: 0 },
       ],
     } : undefined
     const branchEntry = { content: 'feat/branch-ui 分支上决定用 v2 渲染管线', created_at: '2026-08-13T02:05:00.000Z', updated_at: '2026-08-13T02:05:00.000Z', target: 'memory' as const, importance: 'normal' as const, branches: ['feat/branch-ui'] }
@@ -916,8 +916,8 @@ describe('MnemonWorkbench', () => {
     expect(within(snapshot).getByText(/2 条真实关系/)).toBeTruthy()
     expect(within(snapshot).getAllByText('mnemon').length).toBeGreaterThan(0)
     const openVikingSnapshot = within(snapshot).getByText('OpenViking 团队知识').closest('article')
-    expect(openVikingSnapshot?.getAttribute('data-provider')).toBe('openviking')
-    expect(openVikingSnapshot?.querySelector('[data-provider="openviking"]')?.textContent).toBe('OpenViking')
+    expect(openVikingSnapshot?.getAttribute('data-provider')).toBe('native')
+    expect(openVikingSnapshot?.querySelector('[data-provider="native"]')?.textContent).toBe('OpenViking')
     expect(document.querySelector('[data-kind="space"][data-provider="mnemon-native"]')).toBeTruthy()
 
     const memoryTabs = screen.getByRole('tablist', { name: '记忆空间页面' })
@@ -928,9 +928,9 @@ describe('MnemonWorkbench', () => {
     expect(within(recallSources).getByText('项目记忆空间')).toBeTruthy()
     expect(within(recallSources).getByText('Mem0 用户画像')).toBeTruthy()
     expect(within(recallSources).getByText('已连接 · 暂无内容')).toBeTruthy()
-    const mem0RecallSource = within(recallSources).getByText('Mem0 用户画像').closest('article')
-    expect(mem0RecallSource?.getAttribute('data-provider')).toBe('mem0')
-    expect(mem0RecallSource?.querySelector('[data-provider="mem0"]')?.textContent).toBe('Mem0')
+    const nativeRecallSource = within(recallSources).getByText('Mem0 用户画像').closest('article')
+    expect(nativeRecallSource?.getAttribute('data-provider')).toBe('native')
+    expect(nativeRecallSource?.querySelector('[data-provider="native"]')?.textContent).toBe('Mem0')
 
     fireEvent.click(within(memoryTabs).getByRole('tab', { name: '内容' }))
     const contentSources = await screen.findByRole('region', { name: 'Provider 内容模型' })
@@ -1503,7 +1503,7 @@ describe('MnemonWorkbench', () => {
     const dialog = screen.getByRole('dialog', { name: '创建记忆空间' })
     expect(within(dialog).getByRole('radio', { name: /Mnemon Native/ }).getAttribute('value')).toBe('mnemon-native')
     const openVikingChoice = within(dialog).getByRole('radio', { name: /OpenViking/ })
-    expect(openVikingChoice.closest('label')?.querySelector('[data-provider-icon="openviking"]')).toBeTruthy()
+    expect(openVikingChoice.closest('label')?.querySelector('[data-provider-icon="native"]')).toBeTruthy()
     fireEvent.click(openVikingChoice)
     expect(openVikingChoice.closest('label')?.hasAttribute('data-selected')).toBe(true)
     fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间名称' }), { target: { value: '团队 OpenViking' } })
@@ -1515,7 +1515,7 @@ describe('MnemonWorkbench', () => {
     expect(call).toHaveBeenCalledWith(expect.anything(), 'body-create', expect.objectContaining({
       name: '团队 OpenViking',
       description: '跨项目共享的团队长期记忆。',
-      providerId: 'openviking',
+      providerId: 'native',
       connection: expect.objectContaining({
         targetUri: 'viking://user/team/memories',
       }),
@@ -1566,13 +1566,13 @@ describe('MnemonWorkbench', () => {
       providerId: 'mnemon-native',
       prompt: '这是团队知识；满足精确写入后优先共享。',
       rules: {
-        allowedProviderIds: ['mnemon-native', 'openviking'],
+        allowedProviderIds: ['mnemon-native', 'native'],
         dataBoundary: 'allow-remote',
         preference: 'shared-first',
         requiredCapabilities: ['exact-write'],
       },
       providerConnections: {
-        openviking: expect.objectContaining({ targetUri: 'viking://user/team/memories' }),
+        native: expect.objectContaining({ targetUri: 'viking://user/team/memories' }),
       },
     } }])
     expect(call.mock.calls.some(([, endpoint]) => endpoint === 'body-create')).toBe(false)
@@ -1597,7 +1597,7 @@ describe('MnemonWorkbench', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '创建记忆空间' })).toBeNull())
     expect(call).toHaveBeenCalledWith(expect.anything(), 'body-create', expect.objectContaining({
-      providerId: 'mem0',
+      providerId: 'native',
       connection: expect.objectContaining({ userId: 'dsh-user', agentId: 'dsh', rerank: false }),
     }))
   })

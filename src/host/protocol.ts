@@ -44,23 +44,6 @@ export const MNEMON_READ_CHANNEL = '/dsh-tingfeng-read'
 export const MNEMON_ACTIVATION_CHANNEL = '/dsh-tingfeng-activation'
 export const MNEMON_WRITE_CHANNEL = '/dsh-tingfeng-write'
 export const MNEMON_PACK_CHANNEL = '/dsh-tingfeng-pack'
-export const MNEMON_SYNC_CHANNEL = '/dsh-tingfeng-sync'
-/**
- * The credential environment variable the sync channel reads before its stored
- * token. The name travels to the browser so the settings form can tell the user
- * which variable wins; the value never does.
- */
-export const MNEMON_SYNC_TOKEN_ENV = 'MNEMON_SYNC_GIT_TOKEN'
-/**
- * What a storage root publishes before anyone configures it: the branch, the
- * directory inside it, and the fallback when no author or Git identity is set. They
- * are declared with the wire constants because the settings form shows the same
- * defaults the Host would apply to an empty field.
- */
-export const MNEMON_SYNC_DEFAULT_BRANCH = 'mnemon-sync'
-export const MNEMON_SYNC_DEFAULT_SUBDIR = 'mnemon/'
-export const MNEMON_SYNC_DEFAULT_AUTHOR_NAME = 'dsh-tingfeng sync'
-export const MNEMON_SYNC_DEFAULT_AUTHOR_EMAIL = 'mnemon@localhost'
 export const MNEMON_SETTINGS_CHANNEL = '/dsh-tingfeng-settings'
 /**
  * Reconciliation is the only channel that changes memory after a human read it:
@@ -75,7 +58,6 @@ export const MNEMON_REMOTE_READ_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/read`
 export const MNEMON_REMOTE_ACTIVATION_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/activation`
 export const MNEMON_REMOTE_WRITE_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/write`
 export const MNEMON_REMOTE_PACK_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/pack`
-export const MNEMON_REMOTE_SYNC_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/sync`
 export const MNEMON_REMOTE_SETTINGS_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/settings`
 export const MNEMON_REMOTE_VIEW_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/view`
 export const MNEMON_REMOTE_VIEW_WRITE_ENDPOINT = `${MNEMON_REMOTE_NAMESPACE}/viewWrite`
@@ -85,7 +67,6 @@ export const MNEMON_UI_SETTINGS_NAMESPACE = 'mnemon-ui'
 /** 技能管理's settings: one live group of the dsh-tingfeng entry, drawn on that component's page. */
 export * from './view-protocol.ts'
 export * from './memory-tools.ts'
-export * from './sync-rules.ts'
 
 /**
  * Every endpoint the Host serves on each channel, by the names both sides use: the client's calls
@@ -104,10 +85,6 @@ export const MNEMON_RPC_ENDPOINTS = {
     'body-metadata-maintain', 'provider-service-update', 'embedding-fill', 'source-management-mutate', 'source-assistance', 'version-update',
   ],
   [MNEMON_PACK_CHANNEL]: ['target', 'export', 'inspect', 'import'],
-  [MNEMON_SYNC_CHANNEL]: [
-    'status', 'configure', 'push', 'preview', 'backups', 'diff', 'pull',
-    'github-status', 'github-start', 'github-poll', 'github-cancel', 'github-signout', 'github-repositories', 'github-create',
-  ],
   [MNEMON_REVIEW_CHANNEL]: ['view', 'opinion', 'decide', 'reopen', 'reconcile', 'apply'],
   [MNEMON_SETTINGS_CHANNEL]: ['get', 'mutate'],
   [MNEMON_VIEW_CHANNEL]: ['dashboard', 'preview', 'inspect-plugin'],
@@ -333,7 +310,6 @@ export interface Config {
    * in the data directory because the settings page has to draw the block without
    * asking the Host anything: a disabled block must not run a single Git command.
    */
-  syncEnabled?: boolean
   /**
    * Handles that address one cold-library entry, e.g. `Z001`.
    *
@@ -490,7 +466,6 @@ export interface ResolvedConfig {
   }
   persistenceStrategy: ResolvedMemoryPersistenceStrategy
   taskAgentModel: ResolvedTaskAgentModelConfig
-  syncEnabled: boolean
   shortIds: ResolvedShortIdConfig
   indexSync: ResolvedIndexSyncConfig
   skillGate: ResolvedSkillGateConfig
@@ -861,6 +836,11 @@ export interface MnemonMachineIdentity {
   id: string
   label: string
   createdAt: string
+}
+
+export const MNEMON_MACHINE_LABEL_MAX = 100
+export function machineLabelValid(value: string): boolean {
+  return value.trim().length > 0 && value.trim().length <= MNEMON_MACHINE_LABEL_MAX && !/[\r\n]/u.test(value)
 }
 
 /**

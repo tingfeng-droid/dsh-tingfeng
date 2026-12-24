@@ -5,7 +5,7 @@ import { MnemonClient } from './api.ts'
 import type { MnemonTranslate } from './locales.ts'
 import { humanBytes, message } from './page-kit.tsx'
 import css from './MnemonSettingsCard.module.css'
-import { runtimeArchiveNotice } from './sync-view.ts'
+import { runtimeArchiveNotice } from './backup-note.ts'
 import { SettingRow } from './settings-controls.tsx'
 
 /**

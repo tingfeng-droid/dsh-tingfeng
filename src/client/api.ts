@@ -3,7 +3,6 @@ import {
   MNEMON_PACK_CHANNEL,
   MNEMON_READ_CHANNEL,
   MNEMON_REVIEW_CHANNEL,
-  MNEMON_SYNC_CHANNEL,
   MNEMON_WRITE_CHANNEL,
   MNEMON_VIEW_CHANNEL,
   MNEMON_VIEW_WRITE_CHANNEL,
@@ -26,17 +25,6 @@ import {
   type MnemonReviewApplyResult,
   type MnemonReviewEntry,
   type MnemonReviewLedgerView,
-  type MnemonSyncBackupList,
-  type MnemonSyncConfigView,
-  type MnemonSyncDiff,
-  type MnemonSyncGitHubPoll,
-  type MnemonSyncGitHubRepository,
-  type MnemonSyncGitHubRepositoryList,
-  type MnemonSyncGitHubStatus,
-  type MnemonSyncPreview,
-  type MnemonSyncPullResult,
-  type MnemonSyncPushResult,
-  type MnemonSyncStatus,
   type StatusView,
   type SupervisedWritebackResult,
   type TaskAgentModelCatalog,
@@ -229,71 +217,4 @@ export class MnemonClient {
     return this.call(MNEMON_REVIEW_CHANNEL, 'apply', this.scoped({ id, ...(operations === undefined ? {} : { operations }) }))
   }
 
-  syncStatus(): Promise<MnemonSyncStatus> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'status', this.scoped())
-  }
-
-  /** Saves a patch; the answer never carries the token back. */
-  configureSync(patch: { repoUrl?: string | null; branch?: string; subdir?: string; token?: string | null; authorName?: string; authorEmail?: string; autoBackupMinutes?: number; machineLabel?: string | null }): Promise<MnemonSyncConfigView> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'configure', this.scoped(patch))
-  }
-
-  pushSync(message?: string): Promise<MnemonSyncPushResult> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'push', this.scoped({ ...(message === undefined ? {} : { message }), confirmed: true }))
-  }
-
-  previewSync(): Promise<MnemonSyncPreview> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'preview', this.scoped())
-  }
-
-  /** The commits on the branch that carry a payload, newest first. */
-  syncBackups(limit?: number): Promise<MnemonSyncBackupList> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'backups', this.scoped(limit === undefined ? {} : { limit }))
-  }
-
-  /** Which memories are only here and which are only on the branch. */
-  syncDiff(): Promise<MnemonSyncDiff> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'diff', this.scoped())
-  }
-
-  pullSync(components?: MnemonPackComponent[], revive?: boolean): Promise<MnemonSyncPullResult> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'pull', this.scoped({
-      ...(components === undefined ? {} : { components }),
-      ...(revive === true ? { revive: true } : {}),
-      confirmed: true,
-    }))
-  }
-
-  /** Whether GitHub sign-in is possible here, and how far it has come. */
-  githubStatus(): Promise<MnemonSyncGitHubStatus> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-status', this.scoped())
-  }
-
-  /** Ask GitHub for the code the user types into the browser. */
-  githubStart(): Promise<MnemonSyncGitHubStatus> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-start', this.scoped())
-  }
-
-  /** Ask once whether the browser step happened; the Host keeps the cadence. */
-  githubPoll(): Promise<MnemonSyncGitHubPoll> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-poll', this.scoped())
-  }
-
-  githubCancel(): Promise<MnemonSyncGitHubStatus> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-cancel', this.scoped())
-  }
-
-  /** Forgets the stored grant; the next push asks for a sign-in again. */
-  githubSignOut(): Promise<MnemonSyncGitHubStatus> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-signout', this.scoped())
-  }
-
-  githubRepositories(): Promise<MnemonSyncGitHubRepositoryList> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-repositories', this.scoped())
-  }
-
-  /** Creates a repository under the signed-in account and answers with it. */
-  githubCreateRepository(name: string, isPrivate: boolean): Promise<MnemonSyncGitHubRepository> {
-    return this.call(MNEMON_SYNC_CHANNEL, 'github-create', this.scoped({ name, private: isPrivate }))
-  }
 }

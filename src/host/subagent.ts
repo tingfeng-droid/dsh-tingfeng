@@ -703,29 +703,14 @@ export class MnemonSubagentCoordinator {
         .catch(() => emptyDocumentSnapshot(graph.directory, new Date().toISOString()))
     } finally { lease.release() }
     const others = foreignMachines(runtime.entries, machine)
-    // The branch's side is evidence, not an answer. When it cannot be read - no
-    // repository, no git, an unpublished branch, an unreadable payload - the plan is
-    // the local plan it has always been, and nothing fails because of it.
-    const difference = await graph.sync.readRemoteForEvidence(signal)
     const guidance = options.guidance?.trim() ?? ''
     const opinions = pendingOpinions(graph.reviews.list())
     const evidence: MnemonReconcileEvidence = {
       machine, runtime, documents, foreignMachines: others,
-      ...(difference === undefined ? {} : {
-        remote: {
-          entries: difference.remoteOnly,
-          conflicts: difference.conflicts,
-          truncated: difference.truncated,
-          tombstones: difference.remoteTombstones,
-          branch: difference.branch,
-          ...(difference.remote.machine === undefined ? {} : { machine: difference.remote.machine }),
-        },
-      }),
       ...(guidance === '' ? {} : { guidance }),
       ...(opinions.length === 0 ? {} : { opinions }),
     }
     const read = {
-      ...(difference === undefined ? {} : { remoteEntries: difference.remoteOnly.length }),
       ...(guidance === '' ? {} : { guided: true }),
     }
     if (runtime.entries.length === 0) {
