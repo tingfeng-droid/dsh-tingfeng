@@ -218,7 +218,40 @@ function modelRoute(input: Record<string, unknown>, missing = 'a draft model nee
   return { provider, model }
 }
 
-export function createReadHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager): HostRpcHandler {
+/**
+ * A management-only skill library. Its UI lives under Tools and never enters a
+ * Model View, Source list or prompt. Injected rather than looked up on the
+ * runtime so a read-only or memory-less Host still serves its skill page.
+ */
+export interface SkillLibraryPort {
+  overview(workspace?: string): Promise<unknown>
+  detail(target: unknown, workspace?: string): Promise<unknown>
+  file(target: unknown, path: string): Promise<unknown>
+  restorePreview(input: Record<string, unknown>): Promise<unknown>
+  market(): Promise<{ items: unknown[] }>
+  preview(input: Record<string, unknown>): Promise<unknown>
+  staged(): Promise<unknown[]>
+  stagedFile(input: Record<string, unknown>, path: string): Promise<unknown>
+  save(input: Record<string, unknown>): Promise<unknown>
+  switchInvocation(input: Record<string, unknown>): Promise<unknown>
+  rename(input: Record<string, unknown>): Promise<unknown>
+  rollback(input: Record<string, unknown>): Promise<unknown>
+  remove(input: Record<string, unknown>): Promise<unknown>
+  restoreTrash(input: Record<string, unknown>): Promise<unknown>
+  purgeTrash(input: Record<string, unknown>): Promise<unknown>
+  emptyTrash(input: Record<string, unknown>): Promise<unknown>
+  stagePackage(input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
+  installStaged(input: Record<string, unknown>): Promise<unknown>
+}
+function skillTarget(payload: Record<string, unknown>, workspaceId: string | undefined): Record<string, unknown> {
+  const target = typeof payload.target === 'object' && payload.target !== null && !Array.isArray(payload.target) ? payload.target as Record<string, unknown> : {}
+  return { ...payload, ...(workspaceId === undefined ? {} : { workspaceId }), target: { ...target, ...(workspaceId === undefined ? {} : { workspace: workspaceId }) } }
+}
+export type SkillLibrarySource = SkillLibraryPort | (() => SkillLibraryPort | undefined) | undefined
+function resolveSkills(source: SkillLibrarySource): SkillLibraryPort | undefined {
+  return typeof source === 'function' ? source() : source
+}
+export function createReadHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, skillSource?: SkillLibrarySource): HostRpcHandler {
   return async (endpoint, rawPayload, signal) => {
     try {
       const payload = object(rawPayload)
@@ -234,6 +267,7 @@ export function createReadHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLi
         return success(await lifecycle.taskAgentModels(payload.includeCatalog !== false, requested.sessionId))
       }
       const runtime = scoped(input, payload, lifecycle)
+      if (endpoint.startsWith('skills-')) return success(await skillDispatch(resolveSkills(skillSource), false, endpoint, skillTarget(payload, runtime.scope.workspaceId), signal))
       if (Object.hasOwn(SPACE_READ_CAPABILITIES, endpoint)) {
         // Inspection remains available when model participation is disabled.
         if (SPACE_READ_CAPABILITIES[endpoint] !== 'status') requireCapability(runtime, 'memory-spaces', SPACE_READ_CAPABILITIES[endpoint]!)
@@ -352,7 +386,7 @@ export function createActivationHandler(input: LiveMnemonRuntime): HostRpcHandle
   }
 }
 
-export function createWriteHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager): HostRpcHandler {
+export function createWriteHandler(input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, skillSource?: SkillLibrarySource): HostRpcHandler {
   return async (endpoint, rawPayload, signal) => {
     try {
       const payload = object(rawPayload)
@@ -363,6 +397,7 @@ export function createWriteHandler(input: LiveMnemonRuntime, lifecycle?: MnemonL
         return success(await versions.update(payload.component))
       }
       const runtime = scoped(input, payload, lifecycle)
+      if (endpoint.startsWith('skills-')) { requireWritable(runtime); return success(await skillDispatch(resolveSkills(skillSource), true, endpoint, skillTarget(payload, runtime.scope.workspaceId), signal)) }
       requireWritable(runtime)
       if (endpoint === 'source-management-mutate') {
         const request: MemorySourceManagementRequest = {
@@ -506,7 +541,49 @@ export function createReviewHandler(input: LiveMnemonRuntime, lifecycle?: Mnemon
   }
 }
 
-export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, nativeDirectoryPicker?: () => boolean): {
+/** Management endpoints owned by each channel's skill-library dispatch. */
+const SKILL_READ_OPS = new Set(['overview', 'read', 'file', 'trash-preview', 'market', 'preview', 'staged', 'staged-file'])
+const SKILL_WRITE_OPS = new Set(['save', 'invocation', 'rename', 'rollback', 'remove', 'restore', 'purge', 'empty-trash', 'stage', 'install'])
+/**
+ * Dispatch one local skill-library management endpoint. The library is the
+ * separate `dsh-tingfeng-source-skills` component; it is a tool component and
+ * never a Source, so these endpoints bypass memory participation checks.
+ */
+async function skillDispatch(skills: SkillLibraryPort | undefined, write: boolean, endpoint: string, payload: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+  const op = endpoint.slice('skills-'.length)
+  if (!(write ? SKILL_WRITE_OPS : SKILL_READ_OPS).has(op)) throw new Error(`unknown ${write ? 'write' : 'read'} endpoint: ${endpoint}`)
+  if (skills === undefined) throw new Error('技能管理当前未启用，请检查插件加载状态')
+  const workspace = typeof payload.workspaceId === 'string' ? payload.workspaceId : undefined
+  if (!write) {
+    if (op === 'overview') return skills.overview(workspace)
+    if (op === 'read') return skills.detail(payload.target, workspace)
+    if (op === 'file') return skills.file(payload.target, String(payload.path ?? 'SKILL.md'))
+    if (op === 'trash-preview') return skills.restorePreview(payload)
+    if (op === 'market') return skills.market()
+    if (op === 'preview') return publishSkillPreview(await skills.preview(payload))
+    if (op === 'staged') return skills.staged()
+    if (op === 'staged-file') return skills.stagedFile(payload, String(payload.path ?? 'SKILL.md'))
+  } else {
+    if (op === 'save') return skills.save(payload)
+    if (op === 'invocation') return skills.switchInvocation(payload)
+    if (op === 'rename') return skills.rename(payload)
+    if (op === 'rollback') return skills.rollback(payload)
+    if (op === 'remove') return skills.remove(payload)
+    if (op === 'restore') return skills.restoreTrash(payload)
+    if (op === 'purge') return skills.purgeTrash(payload)
+    if (op === 'empty-trash') return skills.emptyTrash(payload)
+    if (op === 'stage') return publishSkillPreview(await skills.stagePackage(payload, signal))
+    if (op === 'install') return skills.installStaged(payload)
+  }
+  throw new Error('Unknown skill-management operation: ' + op)
+}
+/** Keep file bytes out of the RPC payload; previews carry digests and the full text separately. */
+function publishSkillPreview(result: any) {
+  if (!result || !Array.isArray(result.files)) return result
+  return { ...result, files: result.files.map((f: any) => ({ path: f.path, bytes: f.bytes ?? f.data?.length ?? 0, ...(f.sha256 === undefined ? {} : { sha256: f.sha256 }) })) }
+}
+
+export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonRuntime, lifecycle?: MnemonLifecycle, versions?: VersionUpdateManager, nativeDirectoryPicker?: () => boolean, skills?: SkillLibrarySource): {
   read: HostRpcHandler
   activation: HostRpcHandler
   write: HostRpcHandler
@@ -514,9 +591,9 @@ export function registerRpc(connection: HostConnectionHandle, input: LiveMnemonR
   review: HostRpcHandler
 } {
   const versionManager = versions ?? new VersionUpdateManager({ mnemonCliPath: () => input.config.cliPath })
-  const readHandler = createReadHandler(input, lifecycle, versionManager)
+  const readHandler = createReadHandler(input, lifecycle, versionManager, skills)
   const activationHandler = createActivationHandler(input)
-  const writeHandler = createWriteHandler(input, lifecycle, versionManager)
+  const writeHandler = createWriteHandler(input, lifecycle, versionManager, skills)
   const reviewHandler = createReviewHandler(input, lifecycle)
   const packHandler = createPackHandler(input, nativeDirectoryPicker)
   connection.rpc.handle(MNEMON_READ_CHANNEL, readHandler)

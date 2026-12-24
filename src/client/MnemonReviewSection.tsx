@@ -134,11 +134,9 @@ export function MnemonReviewSection(props: MnemonReviewSectionProps): JSX.Elemen
     setNotice(null)
     void client.reconcile(guidance)
       .then(async result => {
-        // What the run was given and what it read are part of the answer: a plan
-        // that never saw the branch is a different plan from one that did.
+        // What the run was given is part of the answer: the plan is local only.
         const parts = [result.action === 'planned' ? t('review.planned', { operations: result.operations }) : t('review.none')]
         if (result.guided === true) parts.push(t('review.guided'))
-        if (result.remoteEntries !== undefined && result.remoteEntries > 0) parts.push(t('review.remoteEntries', { count: result.remoteEntries }))
         setNotice(parts.join(' '))
         setLedger(await client.reviewLedger())
       })

@@ -1,7 +1,12 @@
 /** Declarative identity and graph relations shared by every Mnemon plugin. */
 export const MEMORY_PLUGIN_API_VERSION = 'dsh-tingfeng/plugin/v1' as const
 
-export type MemoryPluginRole = 'source' | 'strategy' | 'strategy-extension'
+/**
+ * `tools` is a management-UI component (for example a local skill library):
+ * it is listed and can be switched on a component page, but registers no
+ * Source, Strategy, enhancement or prompt and never enters a Model View.
+ */
+export type MemoryPluginRole = 'source' | 'strategy' | 'strategy-extension' | 'tools'
 
 export interface MemoryPluginLocalizedText {
   en: string

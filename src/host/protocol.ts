@@ -78,11 +78,13 @@ export const MNEMON_RPC_ENDPOINTS = {
     'status', 'status-summary', 'memory-system', 'versions', 'task-agent-models', 'runtime-memory', 'documents', 'document', 'document-search',
     'graph', 'bodies', 'body-directory', 'body-reconnect', 'provider-services', 'embedding-status', 'list', 'entities', 'search', 'agent-search', 'related',
     'turn-activities', 'turn-activity', 'assistant-message', 'source-management-catalog', 'source-management-read', 'source-assistance',
+    'skills-overview', 'skills-read', 'skills-file', 'skills-trash-preview', 'skills-market', 'skills-preview', 'skills-staged', 'skills-staged-file',
   ],
   [MNEMON_ACTIVATION_CHANNEL]: ['body', 'source-assistance'],
   [MNEMON_WRITE_CHANNEL]: [
     'runtime-memory', 'document', 'supervise', 'remember', 'link', 'forget', 'body-create', 'body-update', 'body-delete', 'body-merge',
     'body-metadata-maintain', 'provider-service-update', 'embedding-fill', 'source-management-mutate', 'source-assistance', 'version-update',
+    'skills-save', 'skills-invocation', 'skills-rename', 'skills-rollback', 'skills-remove', 'skills-restore', 'skills-purge', 'skills-empty-trash', 'skills-stage', 'skills-install',
   ],
   [MNEMON_PACK_CHANNEL]: ['target', 'export', 'inspect', 'import'],
   [MNEMON_REVIEW_CHANNEL]: ['view', 'opinion', 'decide', 'reopen', 'reconcile', 'apply'],
@@ -328,6 +330,7 @@ export interface Config {
   indexSync?: IndexSyncConfig
   /** A gate that refuses the first write of a turn until the curator skill is read. */
   skillGate?: SkillGateConfig
+  confirmMemoryWrites?: boolean
 }
 
 /** Handle shape as a profile declares it. */
@@ -469,6 +472,7 @@ export interface ResolvedConfig {
   shortIds: ResolvedShortIdConfig
   indexSync: ResolvedIndexSyncConfig
   skillGate: ResolvedSkillGateConfig
+  confirmMemoryWrites: boolean
 }
 
 export interface ResolvedInteractionConfig {
@@ -946,8 +950,6 @@ export interface MnemonReconcileResult {
   /** How many operations the proposal holds; the review entry carries the details. */
   operations: number
   foreignMachines: string[]
-  /** How many entries the branch held that this installation had not merged, when it could be read. */
-  remoteEntries?: number
   /** Whether the plan was given the reviewer's own words to follow. */
   guided?: boolean
   entry?: MnemonReviewEntry
@@ -955,390 +957,6 @@ export interface MnemonReconcileResult {
   runId: string
 }
 
-/**
- * Git repository sync: the Mnemon Pack payload published as readable files on one
- * branch, so a second machine can pull it back. Push and pull are confirmed
- * actions, and the token is read per operation and never leaves the Host.
- */
-export interface MnemonSyncConfigView {
-  /**
-   * Whether this profile syncs at all. It lives in the profile rather than in the
-   * data directory so the settings page can draw the block without asking the Host
-   * anything - a disabled block must not run a single Git command to render.
-   */
-  enabled: boolean
-  repoUrl?: string
-  branch: string
-  subdir: string
-  /** Whether a credential is available; its value is never part of an answer. */
-  hasToken: boolean
-  /** Where the credential the channel would authenticate with comes from. */
-  credentialSource: MnemonSyncCredentialSource
-  /** The GitHub account the stored grant belongs to, when that is the source. */
-  credentialLogin?: string
-  authorName: string
-  authorEmail: string
-  /** Minutes between automatic backups; zero means the channel runs only when asked. */
-  autoBackupMinutes: number
-}
-
-/**
- * The credential the next Git operation authenticates with. The environment
- * wins over the stored token, and the GitHub sign-in is what a user reaches for
- * when neither is set: the order here is the order of resolution.
- */
-export type MnemonSyncCredentialSource = 'environment' | 'token' | 'github' | 'none'
-
-export interface MnemonSyncGitHubFlow {
-  userCode: string
-  verificationUri: string
-  /** When the code stops being accepted, as an ISO timestamp. */
-  expiresAt: string
-  /** The cadence the Host polls at, so the page can match it. */
-  intervalMs: number
-}
-
-/** The sign-in surface: whether it is possible, and how far it has come. */
-export interface MnemonSyncGitHubStatus {
-  /** Whether this Host exposes a credentials store the grant can live in. */
-  available: boolean
-  signedIn: boolean
-  /** Whether the store accepts writes, which a read-only source denies. */
-  writable: boolean
-  login?: string
-  scopes?: string[]
-  flow?: MnemonSyncGitHubFlow
-}
-
-export interface MnemonSyncGitHubPoll {
-  status: 'pending' | 'success' | 'expired' | 'denied' | 'error'
-  /** The cadence to wait for before asking again. */
-  intervalMs?: number
-  login?: string
-  /** Why the sign-in ended without a grant, when it did. */
-  message?: string
-}
-
-export interface MnemonSyncGitHubRepository {
-  name: string
-  fullName: string
-  /** The HTTPS address Git clones, which is what the channel stores. */
-  url: string
-  private: boolean
-  defaultBranch: string
-  owner: string
-  /** Whether the account may push here; a repository it cannot is shown disabled. */
-  push: boolean
-}
-
-export interface MnemonSyncGitHubRepositoryList {
-  login: string
-  repositories: MnemonSyncGitHubRepository[]
-}
-
-export interface MnemonSyncGitStatus {
-  available: boolean
-  required: string
-  version?: string
-  /** Why Git cannot serve the channel, when it cannot. */
-  issue?: string
-}
-
-/**
- * Why a remote could not be read, as a code the settings page names in its own
- * language: credentials missing or refused, an address that leads nowhere, a
- * network that does not reach the host, or a host that did not answer in time.
- */
-export type MnemonSyncRemoteIssue = 'auth' | 'not-found' | 'network' | 'timeout' | 'unknown'
-
-/**
- * Why a sync operation did not run or did not finish. The message beside it is
- * Git's or the Host's own words; the reason is what a page can translate and act
- * on, so an operator reads "sign in or add a token" rather than a Git trace.
- */
-export type MnemonSyncFailureReason =
-  | 'busy'
-  | 'no-repository'
-  | 'git-missing'
-  | 'remote-empty'
-  | 'remote-auth'
-  | 'remote-not-found'
-  | 'remote-network'
-  | 'remote-timeout'
-  | 'push-rejected'
-  | 'github-unauthorized'
-
-export interface MnemonSyncRemoteStatus {
-  reachable: boolean
-  branchExists: boolean
-  commit?: string
-  error?: string
-  /** What kind of failure `error` is, when the remote could not be read. */
-  issue?: MnemonSyncRemoteIssue
-}
-
-/**
- * The last sync this installation finished, kept on disk so a restart still
- * says when memory last travelled. `sync` merged the branch and published the
- * result; `merge` only merged the branch here.
- */
-export interface MnemonSyncLastRun {
-  at: string
-  kind: 'sync' | 'merge'
-  commit: string
-  /** Whether the commit reached the remote; a merge never publishes. */
-  pushed: boolean
-  /** Remote runtime entries the merge wrote here. */
-  added?: number
-}
-
-export interface MnemonSyncCommit {
-  id: string
-  message: string
-  committedAt: string
-}
-
-export interface MnemonSyncStatus {
-  /** Whether this profile syncs at all; when false nothing else here was checked. */
-  enabled: boolean
-  configured: boolean
-  config: MnemonSyncConfigView
-  configPath: string
-  /** The disposable Git work tree the channel commits in. */
-  mirrorPath: string
-  git: MnemonSyncGitStatus
-  remote: MnemonSyncRemoteStatus
-  /**
-   * This installation's identity, which its entries and its commits carry. Absent
-   * while sync is switched off: the identity is only ever minted for a channel that
-   * runs, and a disabled block writes nothing.
-   */
-  machine?: MnemonMachineIdentity
-  /**
-   * How `machine.label` is chosen, with the host name a host-name label follows.
-   * Present with `machine`; it describes this computer and is never published.
-   */
-  machineLabel?: { source: MnemonMachineLabelSource; hostname: string }
-  lastCommit?: MnemonSyncCommit
-  /** The last sync or merge this installation finished. */
-  lastRun?: MnemonSyncLastRun
-  /** The background cadence this Host keeps; absent when no timer runs for this runtime. */
-  autoBackup?: MnemonSyncAutoBackup
-}
-
-/**
- * The background cadence one runtime keeps. The timer never writes memory: it
- * repeats the same confirmed push the button runs, and the merge a push
- * performs is the only thing that brings remote entries in.
- */
-export interface MnemonSyncAutoBackup {
-  /** Whether this Host runs a background backup at all. */
-  available: boolean
-  /** When the last automatic run finished, as an ISO timestamp. */
-  lastAt?: string
-  /** When the next automatic run is due, as an ISO timestamp. */
-  nextAt?: string
-  /** Why the last automatic run failed, when it did. */
-  lastError?: string
-  /** The kind of failure `lastError` is, when the Host could tell. */
-  lastFailure?: MnemonSyncFailureReason
-  /** The commit the last automatic run recorded. */
-  lastCommit?: string
-  /** Whether the last automatic run reached the branch. */
-  lastPushed?: boolean
-}
-
-/**
- * What folding the mirror's loose objects into one pack recovered. Git keeps
- * every payload as new blobs until a repack runs, so a mirror that is never
- * repacked grows with every push while the pack is what a clone downloads.
- */
-export interface MnemonSyncCompaction {
-  /** Loose objects before the repack. */
-  loose: number
-  /** What those loose objects weighed, in bytes; zero when none were loose. */
-  bytes: number
-  /** Objects the pack holds afterwards. */
-  packed: number
-  /**
-   * What a clone downloads, in bytes: the pack after the repack, or - when the
-   * push wrote nothing new - the pack that was already there.
-   */
-  packedBytes: number
-  /** Why the mirror was left alone, when it was; the push itself still succeeded. */
-  warning?: string
-}
-
-export interface MnemonSyncPushResult {
-  repoUrl: string
-  branch: string
-  subdir: string
-  /** The commit holding this payload in the mirror. */
-  commit: string
-  /** Whether this run recorded a new commit; a repeat of the same payload does not. */
-  committed: boolean
-  message: string
-  files: number
-  bytes: number
-  summary: MnemonPackComponentSummary[]
-  pushed: boolean
-  /**
-   * What a push folded in from the branch before publishing. A push never
-   * overwrites a remote payload: the remote is merged into this machine first,
-   * and the merged result is what the new commit holds.
-   */
-  merged?: {
-    commit: string
-    machine?: { id: string; label: string }
-    components: MnemonPackComponent[]
-    summary: MnemonPackComponentSummary[]
-    /** Entries the merge dropped because a tombstone removed them. */
-    tombstones: number
-    /** What the merge wrote into this machine's runtime memory. */
-    runtime?: MnemonRuntimeMergeReport
-  }
-  /** Why the branch was not published, when it was not. */
-  reason?: string
-  /** The kind of failure `reason` describes, when the Host could tell. */
-  failure?: MnemonSyncFailureReason
-  /** What folding the mirror's loose objects into a pack recovered, when it ran. */
-  compaction?: MnemonSyncCompaction
-}
-
-export interface MnemonSyncComponentDelta extends MnemonPackComponentSummary {
-  /** Whether the remote payload differs from this machine's for the component. */
-  changed: boolean
-}
-
-export interface MnemonSyncFileDelta {
-  total: number
-  changed: number
-  added: number
-  removed: number
-}
-
-export interface MnemonSyncPreview {
-  repoUrl: string
-  branch: string
-  subdir: string
-  commit: string
-  pushedAt?: string
-  manifest: MnemonPackManifest
-  archiveBytes: number
-  expandedBytes: number
-  targetRoot: string
-  targetScope: StorageScopeKind
-  occupied: Record<MnemonPackComponent, boolean>
-  components: MnemonSyncComponentDelta[]
-  files: MnemonSyncFileDelta
-  /** When this machine's payload was collected for the comparison. */
-  localExportAt: string
-}
-
-export interface MnemonSyncPullResult {
-  imported: true
-  mode: MnemonPackImportMode
-  repoUrl: string
-  branch: string
-  subdir: string
-  commit: string
-  pushedAt?: string
-  manifest: MnemonPackManifest
-  targetRoot: string
-  components: MnemonPackComponent[]
-  summary: MnemonPackComponentSummary[]
-  /** Present when this pull merged runtime entries. */
-  runtime?: MnemonRuntimeMergeReport
-}
-
-/**
- * One commit on the sync branch that carries a Mnemon payload. The manifest inside
- * the commit is what says which installation published it and what it held; the
- * commit itself only says when and with which message.
- */
-export interface MnemonSyncBackup {
-  commit: string
-  message: string
-  committedAt: string
-  /** The installation that published this backup, when the manifest names one. */
-  machine?: MnemonMachineIdentity
-  pushedAt?: string
-  components: MnemonPackComponentSummary[]
-}
-
-export interface MnemonSyncBackupList {
-  repoUrl: string
-  branch: string
-  subdir: string
-  commits: MnemonSyncBackup[]
-  /** Whether commits older than the requested window exist on the branch. */
-  truncated: boolean
-}
-
-/** One runtime entry, as a difference between this machine and the branch shows it. */
-export interface MnemonSyncDiffEntry {
-  target: 'memory' | 'user'
-  content: string
-  importance: 'critical' | 'normal' | 'low'
-  /** Which installation wrote it, when that is not this machine. */
-  origin?: MnemonEntryOrigin
-}
-
-/**
- * One memory this machine holds and the branch holds a different wording of: the same
- * subject written twice, so the two texts cannot both stand. Entries that merely exist
- * on one side are additions, not conflicts, and never appear here.
- */
-export interface MnemonSyncDiffConflict {
-  target: 'memory' | 'user'
-  /** What this machine holds. */
-  local: MnemonSyncDiffEntry
-  /** What the branch holds, with the installation that wrote it. */
-  remote: MnemonSyncDiffEntry
-  /** How alike the two texts are, from 0 to 1, after normalization. */
-  similarity: number
-}
-
-export interface MnemonSyncDiffSide {
-  /** The manifest identity of the side: this machine's export, or the commit. */
-  exportedAt: string
-  entries: number
-  machine?: MnemonMachineIdentity
-}
-
-/**
- * What this machine holds and the branch tip holds, stated as entries rather than
- * as bytes: which memories are only here, which are only there, and which removals
- * the branch recorded that this machine has not applied.
- */
-export interface MnemonSyncDiff {
-  repoUrl: string
-  branch: string
-  subdir: string
-  commit: string
-  pushedAt?: string
-  localExportAt: string
-  local: MnemonSyncDiffSide
-  remote: MnemonSyncDiffSide
-  localOnly: MnemonSyncDiffEntry[]
-  remoteOnly: MnemonSyncDiffEntry[]
-  /**
-   * The same subject recorded differently on both sides. Only these need reconciling;
-   * anything that exists on one side alone can simply be added.
-   */
-  conflicts: MnemonSyncDiffConflict[]
-  /** How many entries both sides hold, compared by target and content. */
-  shared: number
-  /** Whether a side held more differences than this response lists. */
-  truncated: boolean
-  /**
-   * How many of the entries the branch holds and this machine does not are held
-   * back by this machine's own tombstones: a merge would leave every one of them
-   * out, so a page that offers to add them has to say what that offer would do.
-   */
-  heldBack: number
-  remoteTombstones: MnemonTombstone[]
-}
 
 export type VersionPackageId = `dsh-tingfeng-${'source' | 'strategy' | 'provider'}-${string}`
 export type VersionComponentId = 'mnemon' | 'dsh-tingfeng' | VersionPackageId

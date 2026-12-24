@@ -42,9 +42,13 @@ function packageName(specifier: string): string {
 }
 
 describe('standalone plugin repository boundary', () => {
-  it('keeps three Sources, two main Strategies, three optional contributions and the one bundled Provider explicit', () => {
+  it('keeps three Sources, two main Strategies, three optional contributions, the one bundled Provider and the Tools component explicit', () => {
+    // The Skills manager uses the dsh-tingfeng-source- naming prefix but is a
+    // Tools component (memoryPlugin.roles === ['tools']): it registers no
+    // Source and never enters a Model View. The three memory Sources are the
+    // rows below it.
     expect(pluginNames.filter(name => name.startsWith('dsh-tingfeng-source-'))).toEqual([
-      'dsh-tingfeng-source-documents', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-source-runtime',
+      'dsh-tingfeng-source-documents', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-source-runtime', 'dsh-tingfeng-source-skills',
     ])
     expect(pluginNames.filter(name => name.startsWith('dsh-tingfeng-strategy-'))).toEqual([...viewExtensions, ...mainStrategies].sort())
     // Only the local store ships in the repository. The eight external Providers

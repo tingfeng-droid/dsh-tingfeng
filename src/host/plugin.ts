@@ -295,7 +295,11 @@ export function apply(rawContext: unknown, rawConfig: MnemonConfig | LiveHostCon
       },
       pluginCommand: () => dshPluginCommand(ctx.get('profileContext')),
     })
-    const rpc = registerRpc(connection, runtime, lifecycle, versions, () => hasNativeDirectoryPicker(ctx))
+    // The skill library is an optional Tools component. Look it up at call
+    // time so the cache holds one stable getter however the Loader ordered
+    // its Entry against this Host.
+    const skillLibrary = () => ctx.get('dshTingfengSkills') as import('./rpc.ts').SkillLibraryPort | undefined
+    const rpc = registerRpc(connection, runtime, lifecycle, versions, () => hasNativeDirectoryPicker(ctx), skillLibrary)
     const settings = registerSettingsRpc(connection, hostSettings)
     const view = registerViewRpc(connection, runtime, extensions, memoryPlugins, lifecycle, pluginInstallation)
     if (Context.is(webContext)) {

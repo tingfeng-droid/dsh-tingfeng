@@ -109,8 +109,6 @@ export async function compositionFixture(options: Config = {}, host: {
     get: (id: string) => id === 'workspace' ? { id, title: 'Fixture', path: workspace } : undefined,
   }
   const live = new LiveMnemonRuntime(graph, workspaceRegistry, host.agents, extensions)
-  // Some Host tests call this fixture's workspaceDirectory seam directly (RPC scoping).
-  ;(live as unknown as { workspaceDirectory?: (workspace: { path?: string } | undefined) => string | undefined }).workspaceDirectory = workspace => workspace?.path ?? workspaceRegistry.get('workspace')?.path
   async function memorySpace() {
     const source = graph.source('memory-spaces')
     await source.mutate('provider-service-update', { providerId: 'fixture-facts', settings: {}, enabled: true })

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Skills",
-    "description": "Manage local skills: edit SKILL.md, switches, history, Trash and a staged import. Not a memory source."
+    "title": "Skills manager",
+    "description": "Manage local skills and a staged skill import. A Tools page, not a memory source."
   }
 }

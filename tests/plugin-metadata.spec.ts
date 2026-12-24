@@ -4,6 +4,7 @@ import { memoryPlugin as documents } from 'dsh-tingfeng-source-documents'
 import { memoryPlugin as spaces } from 'dsh-tingfeng-source-memory-spaces'
 import { NATIVE_PROVIDER_ID } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import { memoryPlugin as runtime } from 'dsh-tingfeng-source-runtime'
+import { memoryPlugin as skills } from 'dsh-tingfeng-source-skills'
 import { memoryPlugin as capture } from 'dsh-tingfeng-strategy-auto-capture'
 import { memoryPlugin as threeTier } from 'dsh-tingfeng-strategy-default-three-tier'
 import { memoryPlugin as general } from 'dsh-tingfeng-strategy-general'
@@ -13,7 +14,11 @@ import { STARTER_COMPONENT_ROWS, STARTER_ENHANCEMENT_PACKAGES, STARTER_SELF_REGI
 import type { MemoryPluginEntryView } from '../src/host/view-protocol.ts'
 import { isShipped } from '../src/client/component-copy.ts'
 
-const components = [runtime, documents, spaces, threeTier, general, capture, light, scoped]
+// Every shipped component row: memory Sources, the two main Strategies, the
+// enhancements, and the Skills manager. The Skills manager is a Tools
+// component: it is listed on the composition page and switchable, but it is
+// deliberately not a memory Source and contributes nothing to a Model View.
+const components = [runtime, documents, spaces, threeTier, general, capture, light, scoped, skills]
 const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')) as Record<string, unknown>
 
 describe('component package metadata', () => {
@@ -34,6 +39,9 @@ describe('component package metadata', () => {
     const rows = [...patch.matchAll(/- id: ([\w-]+)\n\s+name: (dsh-tingfeng-(?:source|strategy)-[\w-]+)/gu)]
     expect(rows.map(row => ({ rowId: row[1], packageName: row[2] }))).toEqual(STARTER_COMPONENT_ROWS)
     expect(rows.map(row => row[2]).sort()).toEqual(components.map(plugin => plugin.packageName).sort())
+    // The Tools component is not a memory Source: no Source role, no Source capability.
+    expect(skills.roles).toEqual(['tools'])
+    expect(skills.provides.map(capability => capability.id)).toEqual(['tools.skills'])
   })
 
   it('names exactly the components package.json pins', () => {
@@ -60,7 +68,7 @@ describe('component package metadata', () => {
 
   it('names the shipped enhancements and the packages whose own bundle patch registers their row', () => {
     const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n')
-    const enhancements = components.filter(plugin => plugin.roles.includes('strategy-extension')).map(plugin => plugin.packageName)
+    const enhancements = components.filter(plugin => (plugin.roles as readonly string[]).includes('strategy-extension')).map(plugin => plugin.packageName)
     expect([...STARTER_ENHANCEMENT_PACKAGES].sort()).toEqual(enhancements.sort())
     // Each ships switched off in the Starter's own patch.
     for (const name of STARTER_ENHANCEMENT_PACKAGES) expect(patch, name).toMatch(new RegExp(`name: ${name}\n\\s+disabled: true\n`, 'u'))

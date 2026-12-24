@@ -162,7 +162,7 @@ export function defineMemoryPlugin(value: Omit<MemoryPluginDescriptor, 'apiVersi
   const packageName = requiredText(value.packageName, 'memory plugin packageName', 214)
   if (!PACKAGE.test(packageName)) throw new Error(`invalid memory plugin packageName: ${packageName}`)
   const roles = uniqueIds(value.roles, 'memory plugin role') as MemoryPluginDescriptor['roles']
-  if (roles.length === 0 || roles.some(role => !['source', 'strategy', 'strategy-extension'].includes(role))) throw new Error('memory plugin must declare at least one supported contribution role')
+  if (roles.length === 0 || roles.some(role => !['source', 'strategy', 'strategy-extension', 'tools'].includes(role))) throw new Error('memory plugin must declare at least one supported contribution role')
   const providedIds = pluginCapabilities(value.provides.map(capability => capability.id), 'memory plugin provided capability')
   const provides = value.provides.map((capability, index) => deepFreeze({ id: providedIds[index]!, ...(capability.exclusive === true ? { exclusive: true as const } : {}) }))
   if (provides.length === 0) throw new Error('memory plugin must provide at least one capability')

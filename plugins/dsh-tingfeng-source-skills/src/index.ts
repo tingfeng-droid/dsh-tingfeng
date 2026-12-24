@@ -166,5 +166,30 @@ type SkillsLibrary = SkillsService
 
 export const name='dsh-tingfeng-source-skills'
 export const provide=['dshTingfengSkills']
-export interface Config { dshHome?: string; agentsHome?: string; dataDir?: string }
-export function apply(ctx: any,config:Config={}):void { const profile=ctx.get('profileContext') as {dir?:string}|undefined; const dir=config.dataDir??(profile?.dir?profile.dir+'/dsh-tingfeng-skills':''); ctx.effect(()=>{const child=ctx.plugin({name:'dsh-tingfeng-skills-service',provide:['dshTingfengSkills'],apply(ctx:any){ctx.provide('dshTingfengSkills',new SkillsService(dir,config))}});return ()=>child.dispose()},'dsh-tingfeng skills library') }
+export interface Config { dshHome?: string; agentsHome?: string; dataDir?: string; gateway?: Gateway }
+/** Default network access for the market: only GitHub REST/raw and only GET. No install script is ever run. */
+const githubGateway: Gateway = async (url, signal) => fetch(url, { method: 'GET', ...(signal === undefined ? {} : { signal }), headers: { accept: 'application/vnd.github+json, application/vnd.github.raw+json, */*', 'user-agent': 'dsh-tingfeng-source-skills' } })
+/**
+ * The descriptor lets the Starter show this Tools component beside the memory
+ * components. It declares the `tools` role only: no Source, Strategy or
+ * enhancement, so the Model View compiler ignores it.
+ */
+export const memoryPlugin = {
+  apiVersion: 'dsh-tingfeng/plugin/v1' as const,
+  packageName: name,
+  label: { en: 'Skills manager', 'zh-CN': '技能管理' },
+  description: { en: 'Manage local skills and a staged skill import. A Tools page, not a memory source.', 'zh-CN': '管理本地技能与暂存安装，是工具页，不是记忆来源。' },
+  roles: ['tools' as const],
+  provides: [{ id: 'tools.skills' }],
+}
+/**
+ * Mount the local skill library as a Cordis service. This is a Tools
+ * component: it registers no Source, contributes no prompt and never reaches a
+ * Model View. The Host looks the service up on demand for its management RPC.
+ */
+export function apply(ctx: import('@deepseek-ai/cordis').Context, config: Config = {}): void {
+  const profile = ctx.get('profileContext' as never) as { dir?: string } | undefined
+  const dataDir = config.dataDir ?? (typeof profile?.dir === 'string' && profile.dir !== '' ? join(profile.dir, 'dsh-tingfeng-skills') : join(resolve(config.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh')), 'dsh-tingfeng-skills'))
+  const service = new SkillsService(dataDir, { ...(config.dshHome === undefined ? {} : { dshHome: config.dshHome }), ...(config.agentsHome === undefined ? {} : { agentsHome: config.agentsHome }) }, config.gateway ?? githubGateway)
+  ctx.provide('dshTingfengSkills', service)
+}

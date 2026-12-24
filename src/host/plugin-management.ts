@@ -92,11 +92,13 @@ function fallbackDescriptor(entry: MemoryPluginLoaderEntry, snapshot: MemoryCont
   const extensions = (snapshot.strategyExtensions ?? []).filter(value => value.provenance.entryId === entry.id)
   const roles = contributionRoles(snapshot, entry.id)
   if (roles.length === 0) roles.push(editor?.kind ?? (PACKAGE.exec(entry.options.name)?.[1] === 'source' ? 'source' : 'strategy'))
+  // A descriptor-less Tools package is not a memory Source or Strategy.
+  if (roles.length === 1 && roles[0] === 'source' && entry.options.name === 'dsh-tingfeng-source-skills') roles[0] = 'tools'
   const typeId = editor?.typeId ?? strategies[0]?.definition.manifest.typeId ?? extensions[0]?.definition.manifest.typeId ?? sources[0]?.definition.manifest.typeId
   const sourceLabel = sources[0]?.definition.manifest.management?.label
   const label = editor?.label ?? { en: sourceLabel ?? typeId ?? entry.options.name, 'zh-CN': sourceLabel ?? typeId ?? entry.options.name }
   const description = editor?.description ?? { en: '', 'zh-CN': '' }
-  const provides = roles.includes('source')
+  const provides = roles.includes('tools') ? [{ id: 'tools.skills' }] : roles.includes('source')
     ? [{ id: 'source' }, ...sources.map(source => ({ id: `source.${source.definition.manifest.role}` }))]
     : [{ id: roles.includes('strategy') ? 'strategy' : `strategy.${typeId ?? hash(entry.options.name).slice(0, 12)}` }]
   return defineMemoryPlugin({ packageName: entry.options.name, label, description, roles, provides })
@@ -279,7 +281,10 @@ export class MemoryPluginManagement {
         const extension = (snapshot.strategyExtensions ?? []).find(value => value.provenance.entryId === entry.id)
         const typeId = editor?.typeId ?? strategy?.definition.manifest.typeId ?? extension?.definition.manifest.typeId ?? source?.definition.manifest.typeId
         const ancestorDisabled = entry.parent.ctx?.fiber?.entry?.disabled === true
-        const active = contributionRoles(snapshot, entry.id).length > 0
+        // A Tools component owns no memory contribution: its own Entry's
+        // enablement is its active state. Memory roles are active only when
+        // they registered a contribution.
+        const active = descriptor.roles.includes('tools') ? !entry.disabled : contributionRoles(snapshot, entry.id).length > 0
         const value: MemoryPluginEntryView = {
           entryId: entry.id,
           packageName: entry.options.name,
@@ -425,6 +430,9 @@ export class MemoryPluginManagement {
     for (const item of items) {
       const chosen = choices.get(item.entry.id)!
       if (!chosen.enabled) continue
+      // A Tools component contributes nothing to a View: its descriptor is
+      // not part of the contribution snapshot, so it is never copied in.
+      if (item.descriptor.roles.includes('tools')) continue
       if (item.editor !== undefined) {
         const values = prepared(item, chosen.config)
         candidate.sources.push(...values.sources)
@@ -582,14 +590,14 @@ export class MemoryPluginManagement {
         if (this.closed) throw new Error('Memory plugin management service is disposed')
         const desired = choices.get(item.entry.id)!
         const actual = { enabled: !item.entry.disabled, config: item.editor === undefined ? {} : configuration(item.editor, item.entry.options.config) }
-        const active = contributionRoles(this.engine.contributionSnapshot(), item.entry.id).length > 0
+        const active = item.descriptor.roles.includes('tools') ? !item.entry.disabled : contributionRoles(this.engine.contributionSnapshot(), item.entry.id).length > 0
         if (hash(desired) === hash(actual) && active === desired.enabled) continue
         touched.add(item.entry.id)
         await item.entry.update(item.editor === undefined
           ? { disabled: !desired.enabled }
           : { disabled: !desired.enabled, config: clone(desired.config) })
         await item.entry.fiber?.await?.()
-        const registered = contributionRoles(this.engine.contributionSnapshot(), item.entry.id).length > 0
+        const registered = item.descriptor.roles.includes('tools') ? !item.entry.disabled : contributionRoles(this.engine.contributionSnapshot(), item.entry.id).length > 0
         if (item.entry.disabled === desired.enabled || registered !== desired.enabled) throw new Error('Cordis did not register the requested memory plugin state: ' + item.entry.id)
       }
     }
@@ -623,8 +631,9 @@ export class MemoryPluginManagement {
           const current = new Map(Array.from(this.loader()?.entries() ?? []).map(entry => [entry.id, entry]))
           for (const before of previous.reverse()) {
             const entry = current.get(before.item.entry.id)
+            const activeOf = (entry: MemoryPluginLoaderEntry): boolean => before.item.descriptor.roles.includes('tools') ? !entry.disabled : contributionRoles(this.engine.contributionSnapshot(), entry.id).length > 0
             const differs = entry === undefined || hash({ disabled: entry.options.disabled ?? null, config: entry.options.config ?? {} }) !== hash({ disabled: before.disabled, config: before.config })
-              || !entry.disabled !== before.enabled || (contributionRoles(this.engine.contributionSnapshot(), before.item.entry.id).length > 0) !== before.active
+              || !entry.disabled !== before.enabled || activeOf(entry) !== before.active
             if (!differs && !touched.has(before.item.entry.id)) continue
             try {
               if (entry === undefined) throw new Error('Memory plugin Entry is unavailable for rollback: ' + before.item.entry.id)
@@ -632,7 +641,8 @@ export class MemoryPluginManagement {
                 ? { disabled: before.disabled }
                 : { disabled: before.disabled, config: before.config })
               await entry.fiber?.await?.()
-              if (!entry.disabled !== before.enabled || (contributionRoles(this.engine.contributionSnapshot(), entry.id).length > 0) !== before.active) throw new Error('Cordis did not restore the previous memory plugin state: ' + entry.id)
+              const restoredActive = before.item.descriptor.roles.includes('tools') ? !entry.disabled : contributionRoles(this.engine.contributionSnapshot(), entry.id).length > 0
+              if (!entry.disabled !== before.enabled || restoredActive !== before.active) throw new Error('Cordis did not restore the previous memory plugin state: ' + entry.id)
             } catch (rollback) { failures.push(rollback) }
           }
           if (failures.length) {

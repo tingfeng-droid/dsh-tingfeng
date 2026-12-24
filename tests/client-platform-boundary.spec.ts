@@ -53,7 +53,8 @@ describe('browser bundle platform boundary', () => {
       }
     }
     expect([...visited].map(file => file.slice(root.length).split(sep).join('/')).sort()).toEqual([
-      'src/host/display-mode.ts', 'src/host/memory-tools.ts', 'src/host/protocol.ts', 'src/host/starter-components.ts', 'src/host/sync-rules.ts', 'src/host/view-protocol.ts',
+      // sync-rules.ts was removed with Git memory sync (255e93e); protocol.ts no longer imports it.
+      'src/host/display-mode.ts', 'src/host/memory-tools.ts', 'src/host/protocol.ts', 'src/host/starter-components.ts', 'src/host/view-protocol.ts',
     ])
   })
 

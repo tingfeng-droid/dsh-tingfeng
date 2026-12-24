@@ -147,6 +147,16 @@ async function clientCalls(): Promise<Array<readonly [string, string]>> {
     decideReview: () => client.decideReview('entry-1', 'accepted'),
     reopenReview: () => client.reopenReview('entry-1'),
     applyReview: () => client.applyReview('entry-1'),
+    // The Tools-group skill manager: read endpoints on the read channel, mutations on the write channel.
+    skillsOverview: () => client.skillsOverview(),
+    skillRead: () => client.skillRead({ target: { root: 'user-dsh', key: 'alpha' } }),
+    skillFile: () => client.skillFile({ target: { root: 'user-dsh', key: 'alpha' } }, 'SKILL.md'),
+    skillTrashPreview: () => client.skillTrashPreview({ id: 'trash-1' }),
+    skillMarket: () => client.skillMarket(),
+    skillPreview: () => client.skillPreview({ id: 'fixture' }),
+    skillStaged: () => client.skillStaged(),
+    skillStagedFile: () => client.skillStagedFile({ id: 'stage-1' }),
+    skillOp: () => Promise.all(['save', 'invocation', 'rename', 'rollback', 'remove', 'restore', 'purge', 'empty-trash', 'stage', 'install'].map(operation => client.skillOp(operation, { confirm: true }))),
   }
   // Every method that calls the Host, so one added later has to be added here too. The
   // component operations run through the hosts a page lends components, below.

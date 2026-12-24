@@ -548,8 +548,11 @@ export const zh = {
   'config.runtimeMergeArchived': '{count} 条超限工作记忆已完整保存在本机 runtime/archived/import-overflow，未加载到工作记忆。',
   // Review proposals: an agent reads merged memory, a person decides what changes.
   'config.reconcileTitle': '记忆整理',
+  'config.confirmWrites': '写入前确认',
+  'config.confirmWritesHint': '开启后，修改记忆会先弹出原生确认；禁用审批时自动拒绝。',
 
-  'config.reconcileDescription': '只在本机生成整理建议，不访问 Git 或远端。接受并点击“应用”后才会改动记忆。',
+
+  'config.reconcileDescription': '只在内存系统中生成本机的整理建议，接受并应用后才会改动。',
   'review.reconcile': '整理记忆',
   'review.reconciling': '整理中…',
   'review.refresh': '刷新',
@@ -591,7 +594,6 @@ export const zh = {
   'review.guidanceHint': '可选：写下你希望这次整理达成的目标，模型会读到，但不会因此获得额外权限',
   'review.guidancePlaceholder': '例如：两条偏好其实是一回事，合并成一条',
   'review.guided': '已按你的要求整理',
-  'review.remoteEntries': '参考了远端 {count} 条本机没有的记忆',
   'review.selectAll': '全选',
   'review.selectNone': '全不选',
   'review.selectHint': '勾选要执行的改动，未勾选的保留到下次',
@@ -1188,8 +1190,9 @@ export const en: Record<MnemonKey, string> = {
   'config.runtimeMergeArchived': '{count} overflow memories were preserved locally in runtime/archived/import-overflow and kept out of working memory.',
   // Review proposals: an agent reads merged memory, a person decides what changes.
   'config.reconcileTitle': 'Memory reconciliation',
-
-  'config.reconcileDescription': 'Generate tidy-up suggestions locally, without Git or remote access. Nothing changes until you accept and choose Apply.',
+  'config.confirmWrites': 'Confirm memory writes',
+  'config.confirmWritesHint': 'Ask for Host approval before memory changes; denied when approvals are disabled.',
+  'config.reconcileDescription': 'Suggest local tidy-ups; the memory system changes only after you accept and apply.',
   'review.reconcile': 'Reconcile',
   'review.reconciling': 'Reconciling…',
   'review.refresh': 'Refresh',
@@ -1231,7 +1234,6 @@ export const en: Record<MnemonKey, string> = {
   'review.guidanceHint': 'Optional: state what you want this reconciliation to do; the model reads it without gaining any authority from it',
   'review.guidancePlaceholder': 'For example: two preferences say the same thing, merge them into one',
   'review.guided': 'Planned with your guidance',
-  'review.remoteEntries': 'Read {count} entries from the branch this installation lacks',
   'review.selectAll': 'All',
   'review.selectNone': 'None',
   'review.selectHint': 'Check the changes to apply; unchecked ones stay for the next round',

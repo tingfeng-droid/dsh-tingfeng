@@ -169,9 +169,10 @@ describe('dsh-tingfeng plugin composition', () => {
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))
     expect(connectionFiber).toBeDefined()
     await connectionFiber!.await()
-    expect(routes.size).toBe(9)
+    // Git memory sync was removed in 255e93e, which also unregistered its channel.
+    expect(routes.size).toBe(8)
     expect(routes.has('/dsh-tingfeng-read')).toBe(true)
-    expect(routes.has('/dsh-tingfeng-sync')).toBe(true)
+    expect(routes.has('/dsh-tingfeng-sync')).toBe(false)
     await host.dispose()
     expect(routes.size).toBe(0)
   })
@@ -366,8 +367,8 @@ describe('dsh-tingfeng plugin composition', () => {
     expect(guidance.length).toBeLessThan(360)
     expect(guidance).not.toContain('RECALL RESULT')
     expect(fixture.commands).toEqual([expect.objectContaining({ name: 'mnemon' })])
-    expect(fixture.channels.map(([channel]) => channel)).toEqual(expect.arrayContaining(['/dsh-tingfeng-activation', '/dsh-tingfeng-pack', '/dsh-tingfeng-sync']))
-    expect(fixture.channels).toHaveLength(9)
+    expect(fixture.channels.map(([channel]) => channel)).toEqual(expect.arrayContaining(['/dsh-tingfeng-activation', '/dsh-tingfeng-pack', '/dsh-tingfeng-review']))
+    expect(fixture.channels).toHaveLength(8)
     // The settings bridge serves each Mnemon namespace from the owning profile Entry.
     fixture.forms.describe.mockReturnValue([{ ns: 'mnemon', value: { conversationInteraction: { turnBar: true, saveAction: false } }, base: {}, user: {}, revision: 3, applies: 'live' }])
     const settingsChannel = fixture.channels.find(([channel]) => channel === '/dsh-tingfeng-settings')![1] as (endpoint: string, payload: unknown) => Promise<unknown>
@@ -385,8 +386,8 @@ describe('dsh-tingfeng plugin composition', () => {
       execute: (args: unknown, execution: unknown) => Promise<unknown>
     }
     expect(() => runtimeTool.execute({ action: 'add', target: 'memory', content: 'blocked' }, { signal: new AbortController().signal })).toThrow('read-only')
-    expect(fixture.channels).toHaveLength(9)
-    expect(fixture.channels.map(([channel]) => channel)).toEqual(expect.arrayContaining(['/dsh-tingfeng-activation', '/dsh-tingfeng-pack', '/dsh-tingfeng-sync']))
+    expect(fixture.channels).toHaveLength(8)
+    expect(fixture.channels.map(([channel]) => channel)).toEqual(expect.arrayContaining(['/dsh-tingfeng-activation', '/dsh-tingfeng-pack', '/dsh-tingfeng-review']))
     expect(fixture.contexts).toEqual([])
   })
 
@@ -460,7 +461,7 @@ describe('dsh-tingfeng plugin composition', () => {
     ])
     expect(fixture.contexts).toEqual([])
     expect((fixture.sections[0] as { text: () => string }).text()).toBe('')
-    expect(fixture.channels).toHaveLength(9)
+    expect(fixture.channels).toHaveLength(8)
   })
 
   it('atomically switches the same live RPC faces after a committed profile edit', async () => {
