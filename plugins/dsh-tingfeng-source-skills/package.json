@@ -1,0 +1,57 @@
+{
+  "name": "dsh-tingfeng-source-skills",
+  "version": "2.0.2",
+  "description": "Local skill library: edit SKILL.md, byte-preserving invocation switches, history and Trash, and a staged skill import.",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "lib",
+    "locale",
+    "README.md",
+    "presentation",
+    "market"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "build": "tsdown --config tsdown.config.ts",
+    "verify": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "yaml": "^2.9.0"
+  },
+  "peerDependencies": {
+    "dsh-tingfeng": "^0.12.2 || ^1.0.0 || ^2.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "dsh-tingfeng": "workspace:*",
+    "tsdown": "^0.22.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tingfeng-droid/dsh-tingfeng.git",
+    "directory": "plugins/dsh-tingfeng-source-skills"
+  },
+  "homepage": "https://github.com/tingfeng-droid/dsh-tingfeng/tree/main/plugins/dsh-tingfeng-source-skills#readme",
+  "bugs": {
+    "url": "https://github.com/tingfeng-droid/dsh-tingfeng/issues"
+  }
+}

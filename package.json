@@ -143,7 +143,12 @@
     "README.zh-CN.md",
     "THIRD_PARTY_NOTICES.md",
     "SECURITY.md",
-    "LICENSE"
+    "LICENSE",
+    "plugins/dsh-tingfeng-source-skills/package.json",
+    "plugins/dsh-tingfeng-source-skills/lib",
+    "plugins/dsh-tingfeng-source-skills/README.md",
+    "plugins/dsh-tingfeng-source-skills/presentation",
+    "plugins/dsh-tingfeng-source-skills/market"
   ],
   "dsh": {
     "bundle": {
@@ -194,6 +199,7 @@
     "dsh-tingfeng-source-documents": "2.0.2",
     "dsh-tingfeng-source-memory-spaces": "2.0.2",
     "dsh-tingfeng-source-runtime": "2.0.2",
+    "dsh-tingfeng-source-skills": "2.0.2",
     "dsh-tingfeng-strategy-auto-capture": "2.0.2",
     "dsh-tingfeng-strategy-default-three-tier": "2.0.2",
     "dsh-tingfeng-strategy-general": "2.0.2",
