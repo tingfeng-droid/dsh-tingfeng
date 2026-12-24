@@ -53,7 +53,7 @@ async function fixture(taskRunner?: RuntimeMaintenanceTaskRunner, config: Config
     workspaceId: 'workspace', sourceInstanceKey, operation: 'mutate', input, confirmed: true,
     expectedRevision: await f.live.snapshot().memoryComposition.current()!.managementRevision(sourceInstanceKey, { storage: f.config.storageScope, workspaceId: f.workspace }),
   })
-  return { ...f, fixtureRoot: f.root, coordinator, start, write, root, child, begin, execute, management }
+  return { ...f, fixtureRoot: f.root, coordinator, lifecycle, start, write, root, child, begin, execute, management }
 }
 
 describe('default Runtime capacity workflow across Host entry points', () => {
@@ -388,8 +388,26 @@ describe('default Runtime capacity workflow across Host entry points', () => {
       if (request.mode === 'mutate' && request.operation === 'remember-many') throw new Error('Provider unavailable')
       return manage(request)
     })
-    expect(await f.write('source-management-mutate', await f.management())).toMatchObject({ ok: false, error: { message: 'Provider unavailable' } })
+    expect(await f.write('source-management-mutate', await f.management())).toMatchObject({ ok: false, error: {
+      message: expect.stringMatching(/Would exceed memory runtime memory capacity:.*limit 512.*Automatic capacity maintenance failed: Provider unavailable/u),
+    } })
     expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
+  })
+
+  it('returns a readable serialized/opaque error to the save UI without dumping other fields (#641)', async () => {
+    const cases: Array<{ error: unknown; message: string }> = [
+      { error: { message: 'Archive destination is unavailable; retry after reconnecting.', privateTranscript: 'SYNTHETIC-SECRET-VALUE' }, message: 'Archive destination is unavailable; retry after reconnecting.' },
+      { error: new Error('[object Object]'), message: 'Operation failed without a readable error message.' },
+      { error: { privateTranscript: 'SYNTHETIC-SECRET-VALUE' }, message: 'Operation failed without a readable error message.' },
+    ]
+    for (const item of cases) {
+      const f = await fixture()
+      vi.spyOn(f.lifecycle, 'manageSource').mockRejectedValueOnce(item.error)
+      const result = await f.write('source-management-mutate', {})
+      expect(result).toMatchObject({ ok: false, error: { message: item.message } })
+      expect(JSON.stringify(result)).not.toContain('SYNTHETIC-SECRET-VALUE')
+      expect(result).not.toMatchObject({ ok: true })
+    }
   })
 
   it('compacts USER through an independent model task without a selected session', async () => {

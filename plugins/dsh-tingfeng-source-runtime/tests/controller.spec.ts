@@ -882,3 +882,17 @@ describe('RuntimeMemoryController branch scoping', () => {
     expect(projection.text).toContain('branch-scoped merged')
   })
 })
+
+describe('missing-field mutation hints (#747)', () => {
+  it('names the action, the missing field and one-line JSON example', async () => {
+    const { controller } = fixture()
+    await expect(controller.mutate({ action: 'add', target: 'memory', content: '   ' }))
+      .rejects.toThrow(/content is required for action=add.*\{"action":"add","target":"memory","content":"\.\.\."\}/u)
+    await expect(controller.mutate({ action: 'replace', target: 'user', oldText: 'Rule', content: ' ' }))
+      .rejects.toThrow(/content is required for action=replace.*"action":"replace","target":"user","oldText":"\.\.\."/u)
+    await expect(controller.mutate({ action: 'replace', target: 'memory' }))
+      .rejects.toThrow(/oldText and content are required for action=replace/u)
+    await expect(controller.mutate({ action: 'remove', target: 'memory' }))
+      .rejects.toThrow(/oldText is required for action=remove.*\{"action":"remove","target":"memory","oldText":"\.\.\."\}/u)
+  })
+})

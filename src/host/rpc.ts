@@ -4,6 +4,7 @@ import type { MnemonLifecycle } from './lifecycle.ts'
 import type { LiveMnemonRuntime } from './runtime.ts'
 import { assertParticipation } from './access.ts'
 import { sourceFailure } from './source-session.ts'
+import { errorMessage } from './error-message.ts'
 import { mainStrategyTypeId } from './main-strategy.ts'
 import { strategyDrives } from './strategy-workflows.ts'
 import { isVersionComponentId, VersionUpdateManager } from './version-updates.ts'
@@ -70,7 +71,7 @@ function sourceTypeOf(generation: { sourceInstances(): ReadonlyArray<{ sourceIns
 function success(value: unknown): RpcResult<unknown> { return { ok: true, value } }
 function failure(error: unknown): RpcResult<unknown> {
   const reason = error instanceof Error ? (error as { reason?: unknown }).reason : undefined
-  return { ok: false, error: { code: 'internal', message: error instanceof Error ? error.message : String(error), details: typeof reason === 'string' ? { reason } : {} } }
+  return { ok: false, error: { code: 'internal', message: errorMessage(error), details: typeof reason === 'string' ? { reason } : {} } }
 }
 function badRequest(message: string): RpcResult<unknown> {
   return { ok: false, error: { code: 'bad-request', message, details: { issues: [] } } }
