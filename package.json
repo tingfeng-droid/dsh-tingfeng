@@ -147,7 +147,7 @@
     "plugins/dsh-tingfeng-source-skills/package.json",
     "plugins/dsh-tingfeng-source-skills/lib",
     "plugins/dsh-tingfeng-source-skills/README.md",
-    "plugins/dsh-tingfeng-source-skills/presentation",
+    "plugins/dsh-tingfeng-source-skills/locale",
     "plugins/dsh-tingfeng-source-skills/market"
   ],
   "dsh": {
