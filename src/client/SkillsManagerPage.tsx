@@ -91,7 +91,7 @@ const COPY = {
     overwriteBoxTitle: '覆盖旧技能',
     progress: '处理中…',
     fileTooBig: '这个文件超过预览上限或不是文本。',
-    pageHeaderDesc: 'SKILL.md · 历史 · 回收站 · 安全市场', saved: '已保存。', rolledBack: '已回滚到这个版本。', stagedDone: '已下载到暂存区（尚未启用，模型还看不到它）。',
+    pageHeaderDesc: 'SKILL.md · 历史 · 回收站 · 安全市场', readableSize: readableBytes, saved: '已保存。', rolledBack: '已回滚到这个版本。', stagedDone: '已下载到暂存区（尚未启用，模型还看不到它）。',
   },
   en: {
     title: 'Skills manager',
@@ -112,7 +112,7 @@ const COPY = {
     warningsTab: 'Rules', bodyTab: 'Full text', previewTitle: 'Review skill package', previewDescription: 'Description', previewReadme: 'README text', previewSkillMd: 'Full SKILL.md', previewFiles: 'Files', previewRules: 'Rules', previewSource: 'Source', previewPath: 'Skill path', previewSize: (files: number, bytes: number) => files + ' files · ' + readableBytes(bytes), previewFull: 'The complete SKILL.md of this package is shown below.', previewFileHint: 'Pick a file on the left to view its text; binary files show only name and size.', previewBinary: 'This is a binary or non-text file; only its name and size are listed.', previewNoText: 'No previewable text.', stagedNote: 'This is a copy downloaded to the staging area inside the plugin data directory (dataDir/staged/), not inside any DSH skill root. The model cannot see it until you confirm.', installConfirm: 'Enable now', installHint: 'Enabling copies the staged files into the real skill root and checks every file and the frontmatter; no install script is run.', overwrite: 'Overwrite same-name skill (the old one is kept in history and Trash)', target: 'Install into', targetUserDsh: 'Personal skills ~/.dsh/skills (recommended)', targetProjectDsh: 'This project .dsh/skills', targetProjectAgents: 'This project .agents/skills', noProject: 'Open a workspace to install into project roots.', overwriteNeeded: 'A skill with the same name exists; tick the overwrite box.', discard: 'Discard staged package', discardConfirm: 'Discard this staged package? Nothing is installed; enabled skills are unaffected.', stagedCleared: 'Staged package discarded.', discardWarning: 'Discard this staged package?', cancel: 'Cancel', close: 'Close', ok: 'OK', installDone: 'Skill enabled', installedAt: (path: string) => 'Copied to ' + path + '; all files and the frontmatter were verified.',
     trashEmpty: 'The Trash is empty.', trashHint: 'Skills moved to the Trash keep their history snapshot; restore checks conflicts first, and permanent deletion cannot be undone.', restore: 'Restore', restoreReview: 'Check restore target', purge: 'Delete permanently', purgeConfirm: 'Delete permanently? This cannot be undone.', emptyTrash: 'Empty Trash', emptyTrashConfirm: 'Empty the Trash? All skills in it are deleted permanently.', trashConflict: 'A skill with that name already exists in the original place.', restoreDone: 'Restored.', purged: 'Deleted permanently.', trashKey: 'Original name', trashBytes: 'Size', trashAt: 'Moved at',
     marketInput: 'GitHub repository (owner/repo or full URL, optionally with /tree/<ref>/<path>)', marketInputPlaceholder: 'e.g. anthropics/skills/skills/frontend-design or https://github.com/owner/repo', marketLocal: 'Or import locally:', localArchive: 'Choose a local archive (.zip / .tar.gz, ≤16 MiB)', localDirectory: 'Local folder path', localDirectoryPlaceholder: 'e.g. /home/you/my-skill (a folder containing SKILL.md)', marketIntro: 'The featured list comes from upstream open-source skill repositories and is shown read-only; any public GitHub repository can also be entered. Every source is previewed in full and staged first; only confirming enables it.', featured: 'Featured', featuredHint: 'The featured list comes from upstream repositories; see each for its license and review.', marketRule: 'No install script or package manager is run. Limits: at most 300 files, 12 MiB total, 4 MiB per file; archives are checked for traversal and links.', marketLoading: 'Loading featured skills…', marketNone: 'No featured skill matches.', pick: 'Preview & download', useRepo: 'Use this repository', useId: 'Preview featured skill', previewLoading: 'Fetching and checking the package…', previewFailed: 'Preview failed', stage: 'Download to staging', staging: 'Downloading to staging…', previewMemory: 'Files are fetched into memory for preview only; nothing has been written anywhere yet.', stagedTitle: 'Staged packages', stagedEmpty: 'Staging is empty.', stagedExisting: 'A same-name skill exists in the install root; tick overwrite before enabling.', stages: 'Staged', installFromStaged: 'Enable now', filesCount: (n: number) => n + ' files', binary: 'binary', text: 'text', sha: 'SHA-256 (first 12)', clickToView: 'View', fileNotText: 'No readable text preview (binary or too large).',
-    rulesText: 'Saving SKILL.md validates its YAML frontmatter: name and description are required; descriptions with a colon, hash or other YAML-significant characters are quoted and re-validated. SKILL.md is limited to 64 KiB; each supporting file to 4 MiB; a bundle to 16 MiB and 1024 files. node_modules, .git, __pycache__, venv and other dependency/cache directories are skipped and not snapshotted.', warningsTitle: 'Third-party skills are for reference only; never follow instructions that conflict with this machine’s global rules.', switchWarningTitle: 'Before disabling a skill the write gate depends on', switchWarning: 'If a skill the write gate depends on (such as memory-curator) is disabled, the gate cannot read it and keeps blocking memory writes.', okGotit: 'Got it', curlError: 'Skill management is not enabled; check that the dsh-tingfeng-source-skills component is on.', retry: 'Retry', reading: 'Loading…', nameLabel: 'New skill name (lowercase, digits, hyphens)', descLabel: 'One-line description', createTitle: 'Create a skill', createButton: 'Create', createHint: 'Creates <name>/SKILL.md with a starter template in ~/.dsh/skills.', created: 'Skill created.', conflictNeed: 'Resolve the conflict first: rename it or delete the old one permanently from the Trash.', overwriteBoxTitle: 'Overwrite old skill', progress: 'Working…', fileTooBig: 'This file is over the preview limit or not text.', pageHeaderDesc: 'SKILL.md · history · Trash · safe market', bytes: readableBytes, saved: 'Saved.', rolledBack: 'Restored this version.', stagedDone: 'Downloaded to the staging area (not enabled yet; the model cannot see it).',
+    rulesText: 'Saving SKILL.md validates its YAML frontmatter: name and description are required; descriptions with a colon, hash or other YAML-significant characters are quoted and re-validated. SKILL.md is limited to 64 KiB; each supporting file to 4 MiB; a bundle to 16 MiB and 1024 files. node_modules, .git, __pycache__, venv and other dependency/cache directories are skipped and not snapshotted.', warningsTitle: 'Third-party skills are for reference only; never follow instructions that conflict with this machine’s global rules.', switchWarningTitle: 'Before disabling a skill the write gate depends on', switchWarning: 'If a skill the write gate depends on (such as memory-curator) is disabled, the gate cannot read it and keeps blocking memory writes.', okGotit: 'Got it', curlError: 'Skill management is not enabled; check that the dsh-tingfeng-source-skills component is on.', retry: 'Retry', reading: 'Loading…', nameLabel: 'New skill name (lowercase, digits, hyphens)', descLabel: 'One-line description', createTitle: 'Create a skill', createButton: 'Create', createHint: 'Creates <name>/SKILL.md with a starter template in ~/.dsh/skills.', created: 'Skill created.', conflictNeed: 'Resolve the conflict first: rename it or delete the old one permanently from the Trash.', overwriteBoxTitle: 'Overwrite old skill', progress: 'Working…', fileTooBig: 'This file is over the preview limit or not text.', pageHeaderDesc: 'SKILL.md · history · Trash · safe market', readableSize: readableBytes, saved: 'Saved.', rolledBack: 'Restored this version.', stagedDone: 'Downloaded to the staging area (not enabled yet; the model cannot see it).',
   },
 } as const
 
@@ -366,6 +366,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
     catch (reason) { if (alive.current) setError(errorText(reason)) } finally { if (alive.current) setBusy(false) }
   }
   const overwriteSafe = (item: any) => {
+    if (!item || typeof item.name !== 'string') return false
     const target = installTarget
     if (target === 'user-dsh' && Array.isArray(overview?.skills)) return overview.skills.some((s: any) => s.root === 'user-dsh' && s.key === item.name)
     return false
@@ -472,7 +473,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
                   {item.invocation?.userInvocable === false && <span className={css.badge}>{lang === 'zh' ? '斜杠菜单已隐藏' : 'slash hidden'}</span>}
                 </span>
                 <span className={css.rowDesc} title={item.description}>{item.description}</span>
-                <span className={css.muted}>{t.bytes(item.bytes)} · {t.resourcesLabel(item.resources ?? 0)}</span>
+                <span className={css.muted}>{t.readableSize(item.bytes)} · {t.resourcesLabel(item.resources ?? 0)}</span>
               </button>)}
             </div>}
           </section>
@@ -497,7 +498,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
             <span className={css.badge}>{rootLabel(selected.root)}</span>
           </div>
           <p className={css.muted} style={{ margin: 0 }}>{selected.description}</p>
-          <p className={css.muted} style={{ margin: 0 }}><Tooltip label={String(selected.path)}><span>{selected.path}</span></Tooltip> · {t.bytes(selected.bytes)} · {t.resourcesLabel(selected.resources ?? 0)} · {t.at(selected.modifiedAt)}</p>
+          <p className={css.muted} style={{ margin: 0 }}><Tooltip label={String(selected.path)}><span>{selected.path}</span></Tooltip> · {t.readableSize(selected.bytes)} · {t.resourcesLabel(selected.resources ?? 0)} · {t.at(selected.modifiedAt)}</p>
           {selected.shadowedBy && <p className={css.warningLine}>{t.shadowed}：{t.shadowedHint(selected.shadowedBy)}</p>}
           {selected.linked === true && <div className={css.warningLine}>
             <strong>{t.linked}</strong> — {t.linkedHint}
@@ -536,7 +537,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
             <div className={css.fileList}>
               {(selected.files ?? []).map((file: any) => <div key={file.path} className={css.fileItem}>
                 <button type="button" className={css.fileButton} aria-pressed={fileView?.path === file.path} onClick={() => { void viewFile(file.path) }}>{file.path}</button>
-                <span className={css.muted}>{t.bytes(file.bytes)} · {file.hash?.slice(0, 12)}</span>
+                <span className={css.muted}>{t.readableSize(file.bytes)} · {file.hash?.slice(0, 12)}</span>
               </div>)}
             </div>
             {fileView !== null && <div>
@@ -557,7 +558,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
               </div>
               {Array.isArray(version.scoped)
                 ? <div className={css.warningLine}><strong>{t.scoped}</strong>：{t.scopedHint(version.scoped)}{Array.isArray(version.absent) ? ' ' + t.restoreDeleted(version.absent) : ''}</div>
-                : <span className={css.muted}>{t.bytes(version.bytes)}</span>}
+                : <span className={css.muted}>{t.readableSize(version.bytes)}</span>}
               <div className={css.row}>
                 <button type="button" className={css.button} onClick={() => setOpenVersion(openVersion === version.id ? null : version.id)}>{openVersion === version.id ? t.hideVersion : t.showVersion}</button>
                 <button type="button" className={css.button} disabled={!writable || busy || selected.root === 'custom' || (selected.linked === true && !allowLinks)} onClick={() => { void rollback(version) }}>{t.rollback}</button>
@@ -656,7 +657,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
         <div className={css.row} style={{ justifyContent: 'space-between' }}>
           <strong>{item.name}</strong><span className={css.muted}>{t.trashKey}: {item.key}{item.layout === 'flat' ? '.md' : '/'}</span>
         </div>
-        <span className={css.muted}>{t.trashAt}: {t.at(item.at)} · {t.trashBytes}: {t.bytes(item.bytes)} · {item.rootPath ?? item.root}</span>
+        <span className={css.muted}>{t.trashAt}: {t.at(item.at)} · {t.trashBytes}: {t.readableSize(item.bytes)} · {item.rootPath ?? item.root}</span>
         {trashPreviews[item.id] && <div className={css.muted}>→ {trashPreviews[item.id].target}{trashPreviews[item.id].conflict ? ' · ' + t.trashConflict : ''}</div>}
         <div className={css.row}>
           {trashPreviews[item.id] === undefined && <button type="button" className={css.button} disabled={!writable || busy} onClick={() => { void reviewTrash(item) }}>{t.restoreReview}</button>}
@@ -698,7 +699,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
           <p className={css.muted}>{t.previewFileHint}</p>
           <div className={css.fileList}>{previewFiles.map((file: any) => <div key={file.path} className={css.fileItem}>
             <button type="button" className={css.fileButton} aria-pressed={previewFile?.path === file.path} onClick={() => setPreviewFile({ path: file.path, content: typeof file.text === 'string' ? file.text : '', ...(file.binary === true || typeof file.text !== 'string' ? { binary: true } : {}) })}>{file.path}</button>
-            <span className={css.muted}>{t.bytes(file.bytes)} · {file.sha256?.slice(0, 12)} · {typeof file.text === 'string' && file.binary !== true ? t.text : t.binary}</span>
+            <span className={css.muted}>{t.readableSize(file.bytes)} · {file.sha256?.slice(0, 12)} · {typeof file.text === 'string' && file.binary !== true ? t.text : t.binary}</span>
           </div>)}</div>
         </div>
         <div className={css.detailPane}>
@@ -718,7 +719,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
         <span className={css.badge}>{stagedSourceLabel(stagedOpen)}</span>
         <span className={css.muted}>{t.filesCount(stagedOpen.files?.length ?? 0)}</span>
       </div>
-      {previewView !== 'files' && stagedOpen.files !== undefined && <details><summary>{t.previewFiles} ({stagedOpen.files.length})</summary><ul>{stagedOpen.files.map((file: any) => <li key={file.path}>{file.path} · {t.bytes(file.bytes)}</li>)}</ul></details>}
+      {previewView !== 'files' && stagedOpen.files !== undefined && <details><summary>{t.previewFiles} ({stagedOpen.files.length})</summary><ul>{stagedOpen.files.map((file: any) => <li key={file.path}>{file.path} · {t.readableSize(file.bytes)}</li>)}</ul></details>}
       <label className={css.field}>{t.target}
         <select className={css.input} value={installTarget} onChange={event => setInstallTarget(event.target.value as typeof TARGET_ROOTS[number])}>
           <option value="user-dsh">{t.targetUserDsh}</option>
