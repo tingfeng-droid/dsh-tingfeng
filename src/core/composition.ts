@@ -208,6 +208,35 @@ function normalizeBudget(value: MemoryViewBudget): MemoryViewBudget {
   })
 }
 
+function unavailableReason(hints: MemoryJsonValue | undefined): string | undefined {
+  if (typeof hints !== 'object' || hints === null || Array.isArray(hints)) return undefined
+  const value = hints.reason
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+}
+
+/**
+ * Name a management failure without leaking paths to any model. The Host
+ * management surface alone may include the workspace directory when the
+ * Source reports `workspace-unavailable`; `facts()` degradation stays redacted.
+ */
+function unavailableManagementError(
+  prefix: string,
+  sourceInstanceKey: string,
+  scope: MemoryViewRequest['scope'],
+  facts: MemorySourceFacts,
+  diagnostics: readonly MemoryCompositionDiagnostic[],
+  failure?: SourceReadFailure,
+): Error {
+  if (diagnostics.length > 0) {
+    return new Error(`${prefix}: ${sourceInstanceKey}; ${diagnostics[0]!.message}`, failure === undefined ? undefined : { cause: failure })
+  }
+  const reason = unavailableReason(facts.hints)
+  if (reason === 'workspace-unavailable' && typeof scope.workspaceId === 'string' && scope.workspaceId.trim() !== '') {
+    return new Error(`${prefix}: ${sourceInstanceKey} (workspace-unavailable: ${scope.workspaceId})`)
+  }
+  return new Error(reason === undefined ? `${prefix}: ${sourceInstanceKey}` : `${prefix}: ${sourceInstanceKey} (${reason})`)
+}
+
 function normalizeFacts(source: InstalledMemorySource, facts: MemorySourceFacts): MemorySourceFacts {
   const manifest = source.definition.manifest
   if (facts.sourceInstanceKey !== source.instanceKey) throw new Error(`memory Source facts instance mismatch: ${facts.sourceInstanceKey} != ${source.instanceKey}`)
@@ -587,7 +616,7 @@ export class MemoryCompositionGeneration {
     }
   }
 
-  private async sourceFacts(source: RuntimeSource, request: MemoryViewRequest, diagnostics: MemoryCompositionDiagnostic[], signal?: AbortSignal): Promise<MemorySourceFacts> {
+  private async sourceFacts(source: RuntimeSource, request: MemoryViewRequest, diagnostics: MemoryCompositionDiagnostic[], signal?: AbortSignal, failures?: SourceReadFailure[]): Promise<MemorySourceFacts> {
     let value: MemorySourceFacts
     try {
       value = await readSource(source.installed.instanceKey, 'facts', this.sourceTimeoutMs,
@@ -595,6 +624,7 @@ export class MemoryCompositionGeneration {
     } catch (error) {
       if (!(error instanceof SourceReadFailure)) throw error
       diagnostics.push(error.diagnostic)
+      failures?.push(error)
       return {
         sourceInstanceKey: source.installed.instanceKey,
         sourceTypeId: source.installed.definition.manifest.typeId,
@@ -610,8 +640,9 @@ export class MemoryCompositionGeneration {
     this.assertOpen()
     const request = jsonClone({ ...requestValue, scenario: requiredText(requestValue.scenario, 'memory View scenario', 300), budget: normalizeBudget(requestValue.budget) }, 'memory View request')
     const diagnostics: MemoryCompositionDiagnostic[] = []
+    const failures: SourceReadFailure[] = []
     const entries = await Promise.all([...this.sources.values()].map(async source => {
-      const value = structuredClone(await this.sourceFacts(source, request, diagnostics, signal))
+      const value = structuredClone(await this.sourceFacts(source, request, diagnostics, signal, failures))
       const permissions = this.permissions.get(source.installed.instanceKey)
       if (permissions !== undefined) {
         value.capabilities = value.capabilities.filter(capability => permissions.includes(capability))
@@ -642,7 +673,10 @@ export class MemoryCompositionGeneration {
     try { spec = normalizeViewSpec(proposed, this.strategy, facts, request.budget) }
     catch (error) {
       if (diagnostics.length === 0) throw error
-      throw new Error(`${error instanceof Error ? error.message : 'Memory View rejected'}; ${diagnostics.map(item => item.message).sort().join('; ')}`)
+      throw new Error(
+        `${error instanceof Error ? error.message : 'Memory View rejected'}; ${diagnostics.map(item => item.message).sort().join('; ')}`,
+        failures.length === 0 ? undefined : { cause: failures[0] },
+      )
     }
     const projection: MemoryViewFragment[] = []
     const grants: MemoryReadGrant[] = []
@@ -740,8 +774,9 @@ export class MemoryCompositionGeneration {
     const source = this.sources.get(instanceKey(sourceInstanceKey, 'source'))
     if (source?.runtime.manage === undefined) throw new Error('Source does not expose management: ' + sourceInstanceKey)
     const diagnostics: MemoryCompositionDiagnostic[] = []
-    const facts = await this.sourceFacts(source, jsonClone({ scope, scenario: 'management.revision', budget: DEFAULT_MEMORY_VIEW_BUDGET }, 'management revision request'), diagnostics, signal)
-    if (facts.availability === 'unavailable') throw new Error('Source is unavailable in the requested management scope: ' + sourceInstanceKey)
+    const failures: SourceReadFailure[] = []
+    const facts = await this.sourceFacts(source, jsonClone({ scope, scenario: 'management.revision', budget: DEFAULT_MEMORY_VIEW_BUDGET }, 'management revision request'), diagnostics, signal, failures)
+    if (facts.availability === 'unavailable') throw unavailableManagementError('Source is unavailable in the requested management scope', sourceInstanceKey, scope, facts, diagnostics, failures[0])
     return facts.revision
   }
 
@@ -789,12 +824,15 @@ export class MemoryCompositionGeneration {
       throw new Error(`memory Source does not expose management operations: ${sourceInstanceKey}`)
     }
     const diagnostics: MemoryCompositionDiagnostic[] = []
+    const failures: SourceReadFailure[] = []
     const facts = await this.sourceFacts(source, jsonClone({
       scope: requestValue.scope,
       scenario: `management.${requestValue.mode}`,
       budget: DEFAULT_MEMORY_VIEW_BUDGET,
-    }, 'memory Source management facts request'), diagnostics, requestValue.signal)
-    if (facts.availability === 'unavailable') throw new Error(`memory Source is unavailable in the requested management scope: ${sourceInstanceKey}${diagnostics.length === 0 ? '' : '; ' + diagnostics[0]!.message}`)
+    }, 'memory Source management facts request'), diagnostics, requestValue.signal, failures)
+    if (facts.availability === 'unavailable') {
+      throw unavailableManagementError('memory Source is unavailable in the requested management scope', sourceInstanceKey, requestValue.scope, facts, diagnostics, failures[0])
+    }
     if (requestValue.mode === 'mutate' && requestValue.expectedRevision !== facts.revision) {
       throw new Error(`memory Source management revision conflict: expected ${requestValue.expectedRevision}, current ${facts.revision}`)
     }
