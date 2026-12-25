@@ -518,8 +518,11 @@ export function withShortIds(result: unknown, content: string, shortIds: ShortId
   const title = content.split('\n')[0]?.trim().slice(0, 120) ?? ''
   const handles: Array<{ handle: string; id: string }> = []
   for (const row of written) {
+    // Only the main `default` space appears in the cold-library index: other spaces
+    // (e.g. non-indexed archive spaces) never receive Z handles.
+    if ((row.memoryBodyId ?? 'default') !== 'default') continue
     try {
-      const { handle } = shortIds.assign(row.id, row.memoryBodyId ?? 'default', title)
+      const { handle } = shortIds.assign(row.id, 'default', title)
       handles.push({ handle, id: row.id })
     } catch { /* one unnameable row must not cost the others their handle */ }
   }

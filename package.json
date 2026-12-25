@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng",
-  "version": "2.1.1",
+  "version": "2.1.3",
   "description": "Composable, view-based context for DeepSeek Harness. Pluggable sources and strategies, with layered memory and self-evolving skills out of the box.",
   "keywords": [
     "deepseek-harness",
