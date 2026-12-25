@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-source-skills",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Local skill library: edit SKILL.md, byte-preserving invocation switches, history and Trash, and a staged skill import.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -38,7 +38,7 @@
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.2.0 || ~4.2.2-alpha.3",
     "@types/node": "^22.0.0",
-    "dsh-tingfeng": "2.1.0",
+    "dsh-tingfeng": "2.1.1",
     "tsdown": "^0.22.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

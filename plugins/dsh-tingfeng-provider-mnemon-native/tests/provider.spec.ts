@@ -164,7 +164,7 @@ describe('independent Native Provider', () => {
       if (args[0] === 'status') return { total_insights: 1 }
       return [{ id: 'a', content: 'One' }]
     })
-    const runText = vi.fn<MemorySpaceNativeRunner['runText']>(async () => html)
+    const runText = vi.fn<MemorySpaceNativeRunner['runText']>(async args => args[0] === 'embed' ? 'backfill_complete' : html)
     const provider = new MnemonNativeProvider({ runJson, runText })
     await provider.list(body, {})
     await provider.graph(body)
@@ -172,7 +172,7 @@ describe('independent Native Provider', () => {
     await provider.search(body, { query: 'one' })
     await provider.status(body)
     const cap = (args: readonly string[], options?: { maxOutputBytes?: number }) => [args.find(arg => !arg.startsWith('-')), options?.maxOutputBytes]
-    expect(runText.mock.calls.map(([args, options]) => cap(args, options))).toEqual([['viz', STORE_DUMP_MAX_OUTPUT_BYTES]])
+    expect(runText.mock.calls.map(([args, options]) => cap(args, options))).toEqual([['viz', STORE_DUMP_MAX_OUTPUT_BYTES], ['embed', undefined]])
     expect(runJson.mock.calls.map(([args, options]) => cap(args, options))).toEqual([
       ['recall', STORE_DUMP_MAX_OUTPUT_BYTES], ['recall', STORE_DUMP_MAX_OUTPUT_BYTES], ['recall', STORE_DUMP_MAX_OUTPUT_BYTES],
       ['import', undefined], ['recall', undefined], ['status', undefined],

@@ -231,7 +231,20 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
     const entities = commaList(request.entities, 'entities', 50)
     if (tags !== undefined) args.push('--tags', tags)
     if (entities !== undefined) args.push('--entities', entities)
-    return this.runner.runJson(args, { ...(signal === undefined ? {} : { signal }), store: body.id })
+    const result = await this.runner.runJson(args, { ...(signal === undefined ? {} : { signal }), store: body.id })
+    // `mnemon remember` silently leaves the vector NULL when its embedding call
+    // fails or its model default does not match the store's vectors. Backfill
+    // this exact row once while we hold the write, never re-writing the row.
+    const outcome = record(result)
+    if (outcome?.embedded === false && typeof outcome.id === 'string' && outcome.id !== '') {
+      try { await this.runner.runJson(['embed', outcome.id], { ...(signal === undefined ? {} : { signal }), store: body.id }) } catch { /* keep the committed write */ }
+    }
+    return result
+  }
+
+  /** Best-effort vector fill after a bulk import; never fails a committed write. */
+  private async backfillImportedVectors(body: MemorySpace, signal?: AbortSignal): Promise<void> {
+    try { await this.runner.runText(['embed', '--all'], { ...(signal === undefined ? {} : { signal }), store: body.id }) } catch { /* keep the committed writes */ }
   }
 
   async rememberMany(body: MemorySpace, requests: readonly RememberRequest[], signal?: AbortSignal): Promise<JsonValue[]> {
@@ -258,8 +271,10 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
         reused.add(index)
       }
     }
+    let importedAny = false
     while (pending.size > 0) {
       const pruned = await this.importExact(body, [...pending.values()], ordered, signal)
+      importedAny = true
       // At its capacity Mnemon prunes its weakest memories after an import, and a
       // copy reused above can be one of them. Import that entry again rather than
       // name a copy that is gone (#339). Each round only takes reused entries, so
@@ -273,6 +288,7 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
         }
       }
     }
+    if (importedAny) await this.backfillImportedVectors(body, signal)
     return ordered
   }
 
