@@ -167,8 +167,6 @@ await writeFile(join(dshHome, 'profiles/web/cordis.patch.yml'), disabled.map(id 
   disabled: false
 - id: mnemon-strategy-light-context
   disabled: false
-- id: mnemon-strategy-auto-capture
-  disabled: false
 - insert:
     - id: e2e-directory-picker
       name: '@deepseek-ai/dsh-host-directory-picker-browse'

@@ -72,7 +72,7 @@ describe('DSH-native Memory plugin installation', () => {
     const f = await profile()
     const manager = new MemoryPluginInstallation(f.ctx, { resolveDshCommand: () => ({ command: '/fake/dsh', prefix: [] }) })
     expect(manager.environment()).toEqual({ supported: true, profileName: 'web', suggestions: [
-      'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-auto-capture',
+      'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context',
     ] })
   })
 

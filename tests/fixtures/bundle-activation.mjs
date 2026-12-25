@@ -40,7 +40,7 @@ try {
   // composition that silently lost a member is the failure this guards, so the
   // total is a fact to update when the composition changes, not a value to
   // recompute from the thing under test.
-  assert.equal(names.length, 11)
+  assert.equal(names.length, 10)
   for (const name of names) {
     const directory = join(modules, name)
     await mkdir(directory, { recursive: true })

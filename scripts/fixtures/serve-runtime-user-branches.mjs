@@ -200,7 +200,7 @@ protocolSmoke = false
 await privateFile('protocol-smoke.json', JSON.stringify({ publishedAdapter: publishedVersion, text: true, toolCall: true }) + '\n')
 await privateFile('fixture.json', JSON.stringify({ issue: 281, dsh: publishedVersion, node: process.version,
   commands: cases, idleReview: false, toolPresentation: 'native', preset: 'standard',
-  optionalStrategies: ['scoped', 'light-context', 'auto-capture'],
+  optionalStrategies: ['scoped', 'light-context'],
   artifacts: [...packages.values()].map(pkg => ({ name: pkg.manifest.name, version: pkg.manifest.version, filename: basename(pkg.path), sha256: pkg.sha256 })),
 }, null, 2) + '\n')
 await writeFile(join(workspace, 'README.md'), '# Synthetic issue 281 project\n\nThis disposable project tests USER.md mutations and MEMORY.md branch scope.\n')
@@ -231,8 +231,6 @@ await writeFile(join(dshHome, 'profiles/web/cordis.patch.yml'), `- id: directory
   disabled: false
 - id: mnemon-strategy-light-context
   disabled: false
-- id: mnemon-strategy-auto-capture
-  disabled: false
 - insert:
     - id: e2e-directory-picker
       name: '@deepseek-ai/dsh-host-directory-picker-browse'
@@ -252,7 +250,7 @@ const launch = async () => {
   web = spawn(process.execPath, [dshBin, 'web', '--no-open', '--host', '127.0.0.1', '--port', String(webPort)], { cwd: workspace, env, stdio: ['ignore', 'pipe', 'pipe'] })
   info.webPid = web.pid
   await saveInfo()
-  const capture = chunk => {
+  const onChunk = chunk => {
     hostLog += chunk.toString()
     const plain = hostLog.replace(/\x1b\[[0-9;]*m/gu, '')
     const urls = plain.match(/http:\/\/127\.0\.0\.1:\d+[^\s]*/gu) ?? []

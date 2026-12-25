@@ -76,10 +76,10 @@ describe('selective, channel-safe official release', () => {
   it('validates every real package without requiring one shared version', async () => {
     const packages = await readReleasePackages(root)
     const plan = createReleasePlan(packages)
-    // The Starter plus its ten embedded packages (the new tools-only Skills
-    // library is shipped beside the nine memory packages). Pinned as a fact about the
+    // The Starter plus its nine embedded packages (the tools-only Skills
+    // library is shipped beside eight memory packages, without active-capture). Pinned as a fact about the
     // composition: a release that silently lost a member is what this guards.
-    expect(plan.composition).toHaveLength(11)
+    expect(plan.composition).toHaveLength(10)
     expect(plan.composition.map(item => item.manifest.name).sort()).toContain('dsh-tingfeng-source-skills')
     expect(plan.distTag).toBe('latest')
     expect(plan.composition.at(-1).manifest.name).toBe('dsh-tingfeng')

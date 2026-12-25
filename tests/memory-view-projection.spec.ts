@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import type { RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as light from 'dsh-tingfeng-strategy-light-context'
-import * as capture from 'dsh-tingfeng-strategy-auto-capture'
+import * as capture from './fixtures/capture-extension.ts'
 import { modelMemoryWake } from '../src/host/view-presentation.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 const fixtures: Awaited<ReturnType<typeof compositionFixture>>[] = []

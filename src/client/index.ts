@@ -406,6 +406,7 @@ export function apply(rawContext: unknown): void {
     }, MnemonComponentRowHost))
   }
   // The shipped components' own settings and Status cards arrive the way an installed component's do.
+  ctx.effect(() => installSkillsMemoryUI(ctx), 'dsh-tingfeng: skills manager page')
   ctx.effect(() => installShippedComponentSettings(ctx, { scope: settings, connection: ctx.connection, t: translate }), 'dsh-tingfeng: shipped component settings')
   ctx.effect(() => installShippedComponentStatus(ctx), 'dsh-tingfeng: shipped component status')
   ctx.slots.inject('plugins.detail.actions', () => ctx.slots.register({

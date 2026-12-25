@@ -70,9 +70,6 @@
           disabled: true
         # v0.5 ships these narrowly scoped enhancements with the Starter so the
         # Settings switches are always available. They remain opt-in.
-        - id: mnemon-strategy-auto-capture
-          name: dsh-tingfeng-strategy-auto-capture
-          disabled: true
         - id: mnemon-strategy-light-context
           name: dsh-tingfeng-strategy-light-context
           disabled: true

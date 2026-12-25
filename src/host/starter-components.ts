@@ -16,14 +16,13 @@ export const STARTER_COMPONENT_ROWS: ReadonlyArray<{ rowId: string; packageName:
   { rowId: 'mnemon-skills', packageName: 'dsh-tingfeng-source-skills' },
   { rowId: 'mnemon-strategy-default-three-tier', packageName: 'dsh-tingfeng-strategy-default-three-tier' },
   { rowId: 'mnemon-strategy-general', packageName: 'dsh-tingfeng-strategy-general' },
-  { rowId: 'mnemon-strategy-auto-capture', packageName: 'dsh-tingfeng-strategy-auto-capture' },
   { rowId: 'mnemon-strategy-light-context', packageName: 'dsh-tingfeng-strategy-light-context' },
   { rowId: 'mnemon-strategy-scoped', packageName: 'dsh-tingfeng-strategy-scoped' },
 ]
 
 /** The three enhancements the Starter ships switched off, in the order the Host suggests them for installation. */
 export const STARTER_ENHANCEMENT_PACKAGES: readonly string[] = [
-  'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-auto-capture',
+  'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context',
 ]
 
 /**
@@ -34,5 +33,5 @@ export const STARTER_ENHANCEMENT_PACKAGES: readonly string[] = [
  * spread of the list above, so that a bundle that does not use it drops it.
  */
 export const STARTER_SELF_REGISTERING_PACKAGES: readonly string[] = [
-  'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-auto-capture', 'dsh-tingfeng-strategy-general',
+  'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-general',
 ]

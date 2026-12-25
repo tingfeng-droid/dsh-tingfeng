@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-strategy-default-three-tier",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Explicit three-tier View Strategy for Composable View Memory.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "dsh-tingfeng": "workspace:*",
+    "dsh-tingfeng": "2.1.0",
     "tsdown": "^0.22.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

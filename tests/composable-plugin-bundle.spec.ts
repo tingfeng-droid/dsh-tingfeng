@@ -5,7 +5,6 @@ import * as spaces from 'dsh-tingfeng-source-memory-spaces'
 import * as runtime from 'dsh-tingfeng-source-runtime'
 import * as documents from 'dsh-tingfeng-source-documents'
 import * as strategy from 'dsh-tingfeng-strategy-default-three-tier'
-import * as autoCapture from 'dsh-tingfeng-strategy-auto-capture'
 import * as lightContext from 'dsh-tingfeng-strategy-light-context'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import native from 'dsh-tingfeng-provider-mnemon-native'
@@ -54,7 +53,7 @@ describe('explicit default Starter', () => {
     for (const name of [runtime.name, documents.name, spaces.name, strategy.name]) {
       expect(patch).toMatch(new RegExp(`        - id: ${name.replace(/^dsh-tingfeng-/, 'mnemon-')}\\n          name: ${name}`, 'u'))
     }
-    for (const name of [autoCapture.name, lightContext.name, scoped.name]) {
+    for (const name of [lightContext.name, scoped.name]) {
       expect(patch).toMatch(new RegExp(`        - id: ${name.replace(/^dsh-tingfeng-/, 'mnemon-')}\\n          name: ${name}\\n          disabled: true`, 'u'))
     }
     expect(patch).not.toContain('dsh-tingfeng/source-')

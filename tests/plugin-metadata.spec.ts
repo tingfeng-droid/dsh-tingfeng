@@ -5,7 +5,6 @@ import { memoryPlugin as spaces } from 'dsh-tingfeng-source-memory-spaces'
 import { NATIVE_PROVIDER_ID } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import { memoryPlugin as runtime } from 'dsh-tingfeng-source-runtime'
 import { memoryPlugin as skills } from 'dsh-tingfeng-source-skills'
-import { memoryPlugin as capture } from 'dsh-tingfeng-strategy-auto-capture'
 import { memoryPlugin as threeTier } from 'dsh-tingfeng-strategy-default-three-tier'
 import { memoryPlugin as general } from 'dsh-tingfeng-strategy-general'
 import { memoryPlugin as light } from 'dsh-tingfeng-strategy-light-context'
@@ -18,7 +17,7 @@ import { isShipped } from '../src/client/component-copy.ts'
 // enhancements, and the Skills manager. The Skills manager is a Tools
 // component: it is listed on the composition page and switchable, but it is
 // deliberately not a memory Source and contributes nothing to a Model View.
-const components = [runtime, documents, spaces, threeTier, general, capture, light, scoped, skills]
+const components = [runtime, documents, spaces, threeTier, general, light, scoped, skills]
 const read = (path: string): Record<string, unknown> => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')) as Record<string, unknown>
 
 describe('component package metadata', () => {

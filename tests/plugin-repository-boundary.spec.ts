@@ -10,7 +10,7 @@ const pluginNames = readdirSync(join(root, 'plugins')).filter(name => name.start
 const coreImports = new Set(['dsh-tingfeng/contracts', 'dsh-tingfeng/extension-sdk', 'dsh-tingfeng/testing', 'dsh-tingfeng/client'])
 const providerImports = new Set(['dsh-tingfeng-source-memory-spaces/provider-sdk', 'dsh-tingfeng-source-memory-spaces/testing'])
 // Standard-slot extensions follow any main Strategy, so they do not depend on one.
-const viewExtensions = new Set(['dsh-tingfeng-strategy-auto-capture', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-scoped'])
+const viewExtensions = new Set(['dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-scoped'])
 const threeTierOwner = 'dsh-tingfeng-strategy-default-three-tier'
 const mainStrategies = [threeTierOwner, 'dsh-tingfeng-strategy-general']
 
@@ -42,7 +42,7 @@ function packageName(specifier: string): string {
 }
 
 describe('standalone plugin repository boundary', () => {
-  it('keeps three Sources, two main Strategies, three optional contributions, the one bundled Provider and the Tools component explicit', () => {
+  it('keeps three Sources, two main Strategies, two optional contributions, the one bundled Provider and the Tools component explicit', () => {
     // The Skills manager uses the dsh-tingfeng-source- naming prefix but is a
     // Tools component (memoryPlugin.roles === ['tools']): it registers no
     // Source and never enters a Model View. The three memory Sources are the

@@ -10,7 +10,6 @@ import * as runtime from 'dsh-tingfeng-source-runtime'
 import * as threeTier from 'dsh-tingfeng-strategy-default-three-tier'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as light from 'dsh-tingfeng-strategy-light-context'
-import * as capture from 'dsh-tingfeng-strategy-auto-capture'
 import * as general from 'dsh-tingfeng-strategy-general'
 import * as notes from '../lib/external-source.js'
 import * as focus from '../lib/external-strategy.js'
@@ -27,7 +26,6 @@ describe('external consumer of packed artifacts', () => {
       // Extensions may be enabled before the Sources they will compose.
       await runner.mount(scoped, { instanceId: 'scoped' })
       const removeLight = await runner.mount(light, { instanceId: 'light', config: { maxProjectionCharacters: 200 } })
-      await runner.mount(capture, { instanceId: 'capture' })
       for (const id of ['global', 'project']) {
         await runner.mount(runtime, { instanceId: id, config: { dataDir: join(directory, id) } })
       }
@@ -45,10 +43,9 @@ describe('external consumer of packed artifacts', () => {
       const first = await runner.beginTurn()
       turns.push(first)
       expect(first.view.strategyTypeId).toBe('default-three-tier')
-      expect(first.view.strategyExtensions?.map(item => item.slot).sort()).toEqual(['capture', 'projection', 'selection'])
+      expect(first.view.strategyExtensions?.map(item => item.slot).sort()).toEqual(['projection', 'selection'])
       expect(first.view.projection.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(200)
       expect(first.view.projection.filter(item => item.mode === 'eager')).toHaveLength(2)
-      expect(first.view.guidance?.system).toContain('MNEMON OPTIONAL AUTO CAPTURE')
       const offer = first.view.actionOffers.find(offer => offer.sourceActionId === 'remember')!
       await expect(first.executeAction(offer.id, { content: 'Packed additive sentinel.' }, () => false)).rejects.toThrow('not currently authorized')
       await expect(first.executeAction(offer.id, { content: 'Packed additive sentinel.' }, () => true)).resolves.toMatchObject({ completion: 'committed' })
@@ -57,7 +54,7 @@ describe('external consumer of packed artifacts', () => {
       await runner.mount(externalBudget, { instanceId: 'external-budget' })
       const next = await runner.beginTurn()
       turns.push(next)
-      expect(next.view.strategyExtensions?.map(item => item.typeId).sort()).toEqual(['auto-capture', 'external-budget', 'scoped'])
+      expect(next.view.strategyExtensions?.map(item => item.typeId).sort()).toEqual(['external-budget', 'scoped'])
       const characters = next.view.projection.reduce((sum, item) => sum + item.text.length, 0)
       expect(characters).toBeGreaterThan(200)
       expect(characters).toBeLessThanOrEqual(1_200)

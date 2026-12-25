@@ -33,7 +33,6 @@ export default defineConfig({
       'dsh-tingfeng-strategy-default-three-tier/extension-sdk': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-default-three-tier/src/extension-sdk.ts', import.meta.url)),
       'dsh-tingfeng-strategy-scoped': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-scoped/src/index.ts', import.meta.url)),
       'dsh-tingfeng-strategy-light-context': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-light-context/src/index.ts', import.meta.url)),
-      'dsh-tingfeng-strategy-auto-capture': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-auto-capture/src/index.ts', import.meta.url)),
       'dsh-tingfeng-strategy-default-three-tier': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-default-three-tier/src/index.ts', import.meta.url)),
       'dsh-tingfeng-strategy-general': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-general/src/index.ts', import.meta.url)),
       'dsh-tingfeng-provider-mnemon-native': fileURLToPath(new URL('./plugins/dsh-tingfeng-provider-mnemon-native/src/index.ts', import.meta.url)),

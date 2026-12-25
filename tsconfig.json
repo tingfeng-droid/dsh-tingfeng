@@ -74,9 +74,6 @@
       "dsh-tingfeng-strategy-light-context": [
         "./plugins/dsh-tingfeng-strategy-light-context/src/index.ts"
       ],
-      "dsh-tingfeng-strategy-auto-capture": [
-        "./plugins/dsh-tingfeng-strategy-auto-capture/src/index.ts"
-      ],
       "dsh-tingfeng-strategy-default-three-tier": [
         "./plugins/dsh-tingfeng-strategy-default-three-tier/src/index.ts"
       ],

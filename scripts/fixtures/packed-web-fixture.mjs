@@ -138,7 +138,7 @@ export async function servePackedWebFixture(scenario) {
   }
   smoke = false
   await privateFile('protocol-smoke.json', JSON.stringify({ publishedAdapter: version, text: true, toolCall: true }) + '\n')
-  await privateFile('fixture.json', JSON.stringify({ issue: scenario.issue, dsh: version, node: process.version, idleReview: false, preset: 'standard', toolPresentation: 'native', optionalStrategies: ['scoped', 'light-context', 'auto-capture'], ...prepared.metadata,
+  await privateFile('fixture.json', JSON.stringify({ issue: scenario.issue, dsh: version, node: process.version, idleReview: false, preset: 'standard', toolPresentation: 'native', optionalStrategies: ['scoped', 'light-context'], ...prepared.metadata,
     artifacts: [...packages.values()].map(pkg => ({ name: pkg.manifest.name, version: pkg.manifest.version, filename: basename(pkg.path), sha256: pkg.sha256 })),
   }, null, 2) + '\n')
   await writeFile(join(workspace, 'README.md'), `# Synthetic issue ${scenario.issue} project\n\nDisposable acceptance data only.\n`)
@@ -161,8 +161,6 @@ export async function servePackedWebFixture(scenario) {
 - id: mnemon-strategy-scoped
   disabled: false
 - id: mnemon-strategy-light-context
-  disabled: false
-- id: mnemon-strategy-auto-capture
   disabled: false
 - insert:
     - id: e2e-directory-picker

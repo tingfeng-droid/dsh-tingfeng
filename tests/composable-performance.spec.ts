@@ -4,7 +4,7 @@ import { compositionFixture } from './fixtures/composition.ts'
 import type { DocumentMutationResult } from 'dsh-tingfeng-source-documents/contracts'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as light from 'dsh-tingfeng-strategy-light-context'
-import * as capture from 'dsh-tingfeng-strategy-auto-capture'
+import * as capture from './fixtures/capture-extension.ts'
 const fixtures: Awaited<ReturnType<typeof compositionFixture>>[] = []
 async function fixture() { const value = await compositionFixture(); fixtures.push(value); return value }
 afterEach(async () => { for (const value of fixtures.splice(0)) await value.dispose() })

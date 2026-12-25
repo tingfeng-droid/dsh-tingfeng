@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import * as lightContext from 'dsh-tingfeng-strategy-light-context'
-import * as autoCapture from 'dsh-tingfeng-strategy-auto-capture'
+import * as autoCapture from './fixtures/capture-extension.ts'
 import type { RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
 import type { HostAgent, HostContextShape, ToolDefinition } from '../src/host/dsh.ts'
 import { agentScope } from '../src/host/runtime.ts'
