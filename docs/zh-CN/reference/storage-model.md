@@ -52,12 +52,9 @@ follow an exact cold reference when full text is required
 |   +-- index.json
 |   +-- active/
 |   +-- archived/
-+-- skills/                        # 技能管理；不进入 Mnemon Pack
-|   +-- ledger.json
-|   +-- evals.json
-|   +-- trajectories/
-|   +-- versions/
-|   +-- market/
++-- skills/                        # 本地技能管理备份与暂存；不进入 Mnemon Pack
+|   +-- backups/
+|   +-- staged/
 |   +-- trash/
 +-- data/
 |   +-- .dsh-memory-bodies.json
@@ -68,7 +65,6 @@ follow an exact cold reference when full text is required
     +-- tombstones.json           # 本机已导出过的删除记录，不进入 Mnemon Pack
     +-- runtime-index.json        # 上次导出携带的 Runtime 条目，不进入 Mnemon Pack
     +-- review-ledger.json        # 待决策的整理建议，0600，不进入 Mnemon Pack
-    +-- idle-review/              # 显式启用的本机会话尝试/冷却水位；不进入 Pack 或同步
     +-- memory-providers.json     # 第三方连接控制面，0600，不进入 Mnemon Pack
     +-- sync-git.json             # Git 同步配置；含 token 时 0600；不进入 Mnemon Pack
     +-- sync/
@@ -92,9 +88,7 @@ follow an exact cold reference when full text is required
 <a id="runtime-memory"></a>
 
 
-`state/idle-review/<sha256(parentSessionId)>.json` 是独立的 Host 版本 1 文件，包含原始会话 ID、安全整数 `attempts` 与 `lastReviewAttemptAt`（毫秒，空状态为 `null`）。根目录来自实际服务父会话的运行时图，与 Source/View 选择和全局 USER.md 选项无关。文件不存在时从空状态开始；JSON 损坏、未知版本、ID/数字非法、超过 16 KiB 或非 ENOENT 读写失败会暂停自动审查。支持的平台上新文件使用 `0600`，目录使用 `0700`。
-
-预约在短暂的同步读取/检查/原子替换临界区中完成，并以每会话独占的 `<hash>.json.lock` 目录保护。共享本机根目录的独立 Host 不会同时重复预约额度；锁冲突立即暂停竞争失败一方的自动审查。不会自动抢占锁。崩溃可能已消耗预约，或遗留废弃锁；修复状态/删除废弃锁前必须停止所有相关 Host，然后重新打开会话。此保证基于本机文件系统；网络文件系统必须提供等效的独占建目录与原子替换语义。替换失败保留旧文件。水位和临时文件不进入 Pack 或 Git 同步，不含对话内容或完成重放记录，不自动清理。关闭设置或回滚不会删除文件；手动删除会话文件会重置额度。
+3.0 已随后台自动审查引擎一并移除每会话尝试/冷却水位与预约锁。现在不再创建任何相关文件，磁盘上遗留的旧水位目录会被忽略，也不会进入 Pack 或同步。
 
 ## 运行时记忆
 
@@ -222,7 +216,7 @@ location      本地 Store/CLI 作用域，或远程 endpoint + Provider 作用�
 ### 读写边界
 
 - Mnemon 原生层在初始化后至少保留一个 Store，并通过 `<storageRoot>/active` 选择一个默认 Store；普通 Mnemon Agent 仍按这套单 Store 语义工作。
-- dsh-mnemon 的激活状态是独立控制面：任意 0..N 个记忆空间可以激活，全部未激活也不会改变 Mnemon 默认 Store 或远程数据。
+- dsh-tingfeng 的激活状态是独立控制面：任意 0..N 个记忆空间可以激活，全部未激活也不会改变 Mnemon 默认 Store 或远程数据。
 - 召回与浏览只使用已激活记忆空间；图谱、实体、关联、链接和删除由 Provider 能力决定。
 - 指定未激活记忆空间进行读取会被拒绝。
 - 写入可以选择任何支持 `remember` 的已登记记忆空间；回执会反映 Provider 的精确写入或异步提炼语义。
@@ -243,22 +237,20 @@ location      本地 Store/CLI 作用域，或远程 endpoint + Provider 作用�
 
 ### 跨 Agent 可见性
 
-`mnemon.db` 是 Mnemon 原生数据面，不是 dsh-mnemon 私有格式。其他 Mnemon-enabled Agent 在使用同一个 `storageRoot` 和 Store 时，可以访问同一份长期记忆。dsh-mnemon 也会发现磁盘上兼容的 Store；其 DSH 专有名称、说明和激活状态仍由 `.dsh-memory-bodies.json` 管理。
+`mnemon.db` 是 Mnemon 原生数据面，不是 dsh-tingfeng 私有格式。其他 Mnemon-enabled Agent 在使用同一个 `storageRoot` 和 Store 时，可以访问同一份长期记忆。dsh-tingfeng 也会发现磁盘上兼容的 Store；其 DSH 专有名称、说明和激活状态仍由 `.dsh-memory-bodies.json` 管理。
 
 三方可见性由各自 Provider 作用域决定，例如服务与 URI、workspace/peers、bank、project/user、知识目录或 container。任何 Provider 的共享都不延伸到 `runtime/` 或 `documents/`；不能把“共享第三层记忆”表述为自动共享完整 DSH 上下文。
 
 ## 技能管理
 
-技能管理管理的是 DSH 本来就会读取的文件，它从不进入回合的 View。技能本身留在 DSH 的技能目录里——`<project>/.dsh/skills`、`<project>/.agents/skills`、`$DSH_HOME/skills`（`~/.dsh/skills`）和 `$DSH_AGENTS_HOME/skills`（`~/.agents/skills`）——每次写入都以文件的 SHA-256 为准。技能管理为它们保存的内容放在存储根目录的 `skills/` 文件夹中：
+技能管理管理的是 DSH 本来就会读取的文件，它从不进入回合的 View。技能本身留在 DSH 的技能目录里——`<project>/.dsh/skills`、`<project>/.agents/skills`、`$DSH_HOME/skills`（`~/.dsh/skills`）和 `$DSH_AGENTS_HOME/skills`（`~/.agents/skills`）——每次写入都以文件的 SHA-256 为准。本地技能管理只在数据目录中保留备份、暂存导入与回收站：
 
 | 路径 | 内容 | 保留 |
 |---|---|---|
-| `ledger.json` | 建议、草案、复盘日志、记录对话的摘要、版本索引和市场安装记录 | 最近 200 条复盘、60 份草案 |
-| `evals.json` | 测试用例与回测记录 | 每个技能 40 个用例、20 次回测 |
-| `trajectories/<id>.json` | 一段记录下来的对话：编号步骤及复盘在其上的标注，机密已替换 | 最近 100 段；置顶的、被建议或用例引用的最后清理 |
-| `versions/<skill>/<id>.md` | 每个旧版本的 `SKILL.md`，用于对比和恢复 | 每个技能 30 个 |
-| `market/registries.json`、`market/cache/<id>.json` | 市场里添加的来源，以及每个来源最近一次发布的列表 | 直到移除；六小时后刷新 |
-| `trash/` | 被删除、或被更新与恢复替换下来的技能文件夹 | 直到手动删除 |
+| `backups/<root-key>/` | 旧版本 `SKILL.md` 及 `index.json`，用于对比和恢复 | 每个技能 40 个 |
+| `staged/` | 等待确认的本地技能包导入 | 直到安装或丢弃 |
+| `state/switches/` | 技能调用开关的基线 frontmatter | 技能存在期间 |
+| `trash/` | 被删除、或被更新与恢复替换下来的技能文件夹 | 直到手动清空回收站 |
 
 该文件夹在存储锁内以原子替换方式写入，和其他 Source 一样跟随存储范围。它不属于 Mnemon Pack，因此 ZIP 备份和 Git 同步都不包含它；技能本身就是各技能目录里的普通文件。它的设置属于配置，保存在 `mnemon` 条目的 `skills` 下。
 
@@ -278,7 +270,5 @@ Mnemon Native 保留 `temporal`、`semantic`、`causal` 和 `entity` 关系；Hi
 | 机器标识 | `state/machine.json`：id、名称与 `labelSource`（`hostname` 跟随主机名，`custom` 为手动填写） | 导出包与同步状态中的 `machine` 字段 |
 | 跨机删除 | `state/tombstones.json` | `state/runtime-index.json`，后续导出以它作为比对基准 |
 | 整理建议 | `state/review-ledger.json` | 审查卡片；被接受的建议作用于各 Source，而不是账本本身 |
-| 技能 | DSH 技能目录中的 `SKILL.md` 文件夹 | 技能管理页面展示的目录；`skills/` 中的版本、安装记录与市场缓存 |
-| 技能进化 | `skills/ledger.json`、`skills/evals.json`、`skills/trajectories/` | “进化”上的计数、状态卡片与回合下方的提示行 |
+| 技能 | DSH 技能目录中的 `SKILL.md` 文件夹 | 技能管理页面展示的目录；本地备份、暂存导入与回收站 |
 | 长期记忆 | Mnemon `mnemon.db` 或远程 Provider | 图谱投影、跨 Provider 排名融合 |
-| 审查配额与冷却水位 | 默认在 Host 进程内存中；启用持久化时存入 `state/idle-review/` | 状态页快照；不进入 Pack 或同步 |

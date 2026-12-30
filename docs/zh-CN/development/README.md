@@ -4,14 +4,14 @@
 
 ## 环境与命令
 
-插件的 Node engine 下限为 20；锁定的完整 DSH 开发 Profile 是已发布的 0.2.1-rc.5 候选版；该 Profile 与构建工具组合需要 Node `^22.13.0 || >=24.11.0`。DSH 0.2.2 RC 验收使用 Node 24.22.2。Root、Source Client 测试和外部制品消费者均使用该依赖族，`dsh-client-store` 提供子 Agent projection 适配器使用的公开 selector 类型。CI 另在 Node 20 冒烟导入公开 Node 入口。DSH 0.2.0-rc.2 同样受支持：`tests/dsh-host-compatibility.spec.ts` 对全部 19 个包的清单执行 DSH 自己的安装前兼容检查，覆盖受支持与不受支持的版本；CI 还会在 Node 22.13.0 上使用已安装的 0.2.0-rc.2、0.2.1-rc.3 和 0.2.1-rc.5 运行根测试。已发布的 0.2.2-rc.1 CI 目标使用 Node 24.22.2；该 Host 要求 Node 24.9.0 或以上。不再对 alpha 版本进行兼容适配或 CI 验证。打包 Starter 同时在锁定基线与 RC1 上验收，覆盖安装、保留数据的升级、设置保存与重启、停用 Starter 以及同时启用所有可选策略。开发依赖仍锁定 0.2.1-rc.5，以保留 Node 22 和旧版宿主验证。要自己在另一个安装上运行：
+插件的 Node engine 下限为 22.13，DSH engine 下限为 0.3.0。Root、Source Client 测试和外部制品消费者均使用该依赖族，`dsh-client-store` 提供子 Agent projection 适配器使用的公开 selector 类型。`tests/dsh-host-compatibility.spec.ts` 对全部 7 个包的清单执行 DSH 自己的安装前兼容检查。打包 Starter 验收覆盖安装、保留数据的升级、设置保存与重启以及停用 Starter。要自己在另一个 DSH 安装上运行：
 
 ```sh
-npm install --global --prefix <目录> @deepseek-ai/dsh@0.2.0-rc.2
+npm install --global --prefix <目录> @deepseek-ai/dsh@0.3.0
 DSH_HOST_ROOT=<目录>/lib/node_modules/@deepseek-ai/dsh pnpm run test:installed-dsh
 ```
 
-此时所有 `@deepseek-ai/*` 导入（包括子路径）都从该安装解析（`scripts/installed-dsh.config.ts`），真实宿主测试通过 `tests/helpers/installed-dsh.ts` 组合它。与 `pnpm run test` 一样，先完成构建。两个版本的差异见[兼容性说明](../reference/compatibility.md#dsh-020-与-021)。只有 DSH 0.2.1 才有的行为，其测试通过该辅助模块的 `dsh021` 在 0.2.0 上跳过，例如 `tests/task-agent-cwd-host.spec.ts`（工作区文件夹已不存在时的任务 Agent）与 `tests/resumed-memory-task-host.spec.ts`（会话恢复已结束的记忆任务）。
+此时所有 `@deepseek-ai/*` 导入（包括子路径）都从该安装解析（`scripts/installed-dsh.config.ts`），真实宿主测试通过 `tests/helpers/installed-dsh.ts` 组合它。与 `pnpm run test` 一样，先完成构建。
 
 DSH 的 UI primitives 在制品中导入 Markdown/高亮依赖，但其已发布 manifest 将这些包列为开发依赖。Root、四个 Source 与外部消费者显式声明完整依赖族，使独立 Client 测试可执行；Host 制品仍使用 DSH 提供的 UI 模块。测试同步使用公开的异步 Agent 工厂及持久化 `assistant/message` 事件。
 
@@ -21,7 +21,7 @@ pnpm run verify
 pnpm run verify:plugins
 ```
 
-`verify` 包含类型检查、根包确定性构建、独立插件构建、完整测试集、真实隔离 DSH Headless 和包出口/内容验证。独立插件检查在所有公开制品构建完成后分阶段执行。不要用 `pnpm -r verify` 同时清理重建制品和运行读取它们的测试；整个工作区使用 `pnpm verify`。`verify:plugins` 在工作区**外部**，基于 semver 安装的 tarball 重复验证，并测试外部 Source/Strategy/Provider/Client 消费者；还向真实 DSH 仅安装根包 tarball，从 loopback registry 解析全部十八个官方插件，不使用工作区链接或改写 manifest，再单独验证三个随附增强从默认停用到同时启用。外部消费者还通过完整 Strategy 的打包 SDK 编译自己实现的策略贡献。
+`verify` 包含类型检查、根包确定性构建、独立插件构建、完整测试集、真实隔离 DSH Headless 和包出口/内容验证。独立插件检查在所有公开制品构建完成后分阶段执行。不要用 `pnpm -r verify` 同时清理重建制品和运行读取它们的测试；整个工作区使用 `pnpm verify`。`verify:plugins` 在工作区**外部**，基于 semver 安装的 tarball 重复验证，并测试外部 Source/Strategy/Provider/Client 消费者；还向真实 DSH 仅安装根包 tarball，从 loopback registry 解析随附插件包，不使用工作区链接或改写 manifest。外部消费者还通过完整 Strategy 的打包 SDK 编译自己实现的策略贡献。
 
 ## 仓库归属
 
@@ -35,16 +35,15 @@ plugins/
   dsh-tingfeng-source-runtime/
   dsh-tingfeng-source-documents/
   dsh-tingfeng-source-memory-spaces/
-  dsh-tingfeng-strategy-default-three-tier/  # 分层策略，默认主策略
-  dsh-tingfeng-strategy-default-three-tier/        # 随附的另一种主策略
-  dsh-tingfeng-strategy-auto-capture/   # 随附、默认关闭的对话内记录贡献
-  dsh-tingfeng-provider-*/
+  dsh-tingfeng-source-skills/
+  dsh-tingfeng-strategy-default-three-tier/  # 分层策略，唯一随附的主策略
+  dsh-tingfeng-provider-mnemon-native/
 tests/        Host/Core/UI composition and boundary tests
 scripts/      reproducible build, artifacts, Headless and Web fixtures
 cordis.patch.yml   default Starter composition
 ```
 
-根包拥有 Core/SDK、DSH Host 和默认 Starter，不拥有 Source 存储实现：Host 复制或统计 Source 的文件时，从该 Source 的 `./contracts` 读取其文件名、锁文件与解析器（见[内置存储范围](./architecture.md#内置存储范围)）。`plugins/` 下每个目录都是可独立发布的项目。默认发行包按公开 semver 依赖全部十八个官方插件。Starter 安装通用策略与三个增强，其 Entry 默认停用；`memoryView.strategyTypeId` 记录由哪个主策略组合 View，各组件开关由 DSH 插件管理器记录。Source/Strategy 通过 peer 使用 Core SDK，策略贡献使用其完整 Strategy 的公开 SDK，Provider 使用 Memory Spaces SDK。peer/开发关系会产生包管理器环依赖提示；生产代码导入边界另有独立检查。
+根包拥有 Core/SDK、DSH Host 和默认 Starter，不拥有 Source 存储实现：Host 复制或统计 Source 的文件时，从该 Source 的 `./contracts` 读取其文件名、锁文件与解析器（见[内置存储范围](./architecture.md#内置存储范围)）。`plugins/` 下每个目录都是可独立发布的项目。默认发行包按公开 semver 依赖全部六个随附插件。Source/Strategy 通过 peer 使用 Core SDK，策略贡献使用其完整 Strategy 的公开 SDK，Provider 使用 Memory Spaces SDK。peer/开发关系会产生包管理器环依赖提示；生产代码导入边界另有独立检查。
 
 不再保留私有工作区包、控制器转发文件、业务 binding 或 compatibility 目录。兼容指用户配置、数据与使用流程，不是延续历史内部符号。[兼容登记表](./compatibility-register.md)列出为此保留的代码、保留原因，以及每一项可以移除的条件。
 
@@ -74,7 +73,7 @@ pnpm --filter dsh-tingfeng-source-runtime verify
 
 工作区身份、Client 平台边界和委派工作区范围测试还会在 Windows 的 Node 22.13 与 24 上运行。它们覆盖真实文件系统错误和 junction 别名，并包含模拟 Windows 对文件后代返回 `ENOENT` 的跨平台回归；该模拟不能替代真实 Windows 运行。
 
-`tests/bundle-activation.spec.mjs` 用正式发布的 DSH Loader 启动临时激活计数器，覆盖 Starter 的全部十九个包。它验证旧版 `mnemon` 配置／停用目标及组件独立选择，再调用正式插件管理器：真实组件和 bundle 开关必须在重载、重启后保持，核心总开关必须停止全部运行中的子项，任何包都不能留下重复实例。两组用例都在锁定的宿主上运行；设置 `MNEMON_BUNDLE_TEST_PROFILE=/absolute/profile` 可改为检查另一份安装。夹具子进程不继承 `pnpm exec` 注入的 `NODE_PATH`：DSH 0.2 通过 Node 的搜索路径（包括 `NODE_PATH`）为插件包选路，继承它会解析到本仓库的真实插件而不是夹具包。夹具创建自己的临时 profile，不修改所提供的安装。它验证生命周期契约；真实 Mnemon 行为仍由制品 Headless 和 WebUI 检查负责。最后它核对 DSH 的配置 schema 收集器只把 Starter 的组件组报告为无法识别的树载体（已知取舍，见[兼容性说明](../reference/compatibility.md#安装后直接启用-starter)），不允许出现其他错误。执行 `node --expose-internals tests/fixtures/bundle-activation.mjs /absolute/profile manager --check-declared-rows` 可额外要求每个声明的 bundle 组件都可由管理器操作；该诊断会在 DSH 0.2.0 已知的原生 group 列表缺陷处失败，见[兼容性说明](../reference/compatibility.md#dsh-020-上的-bundle-组件列表)。
+`tests/bundle-activation.spec.mjs` 用正式发布的 DSH Loader 启动临时激活计数器，覆盖根包及其六个随附插件。它验证旧版 `mnemon` 配置／停用目标及组件独立选择，再调用正式插件管理器：真实组件和 bundle 开关必须在重载、重启后保持，核心总开关必须停止全部运行中的子项，任何包都不能留下重复实例。两组用例都在锁定的宿主上运行；设置 `MNEMON_BUNDLE_TEST_PROFILE=/absolute/profile` 可改为检查另一份安装。夹具子进程不继承 `pnpm exec` 注入的 `NODE_PATH`：DSH 0.2 通过 Node 的搜索路径（包括 `NODE_PATH`）为插件包选路，继承它会解析到本仓库的真实插件而不是夹具包。夹具创建自己的临时 profile，不修改所提供的安装。它验证生命周期契约；真实 Mnemon 行为仍由制品 Headless 和 WebUI 检查负责。最后它核对 DSH 的配置 schema 收集器只把 Starter 的组件组报告为无法识别的树载体（已知取舍，见[兼容性说明](../reference/compatibility.md#安装后直接启用-starter)），不允许出现其他错误。执行 `node --expose-internals tests/fixtures/bundle-activation.mjs /absolute/profile manager --check-declared-rows` 可额外要求每个声明的 bundle 组件都可由管理器操作；该诊断会在 DSH 0.2.0 已知的原生 group 列表缺陷处失败，见[兼容性说明](../reference/compatibility.md#dsh-020-上的-bundle-组件列表)。
 
 远程 Provider 使用可控 HTTP 响应；Native 进程测试使用可控命令 runner，另有可选 Windows 二进制冒烟。额外的 opt-in 测试接受经过官方 checksum 校验的 Native 二进制，创建临时记忆空间，通过 View 写入、召回并删除：
 
@@ -89,7 +88,7 @@ OpenViking 提供显式启用的回环集成测试：`MNEMON_OPENVIKING_TEST_END
 
 Runtime 用例在 View 固定后，通过真实 Host 工具创建并激活两个 Native 空间，归档两条完整检查点并验证待新增内容。路由决策由本地脚本固定，不调用模型 API。
 
-Agent Teams 矩阵只通过包出口加载正式发布的 DSH 包，并随常规测试在锁定的宿主上运行；`MNEMON_TEAM_TEST_PROFILE=/absolute/profile pnpm exec vitest run tests/agent-team-review-host.spec.ts` 可检查同一 DSH/Teams 版本的另一份安装。测试执行真实 fork/spawn、原生/Code Mode 工具、全部三个 Strategy 增强、子代理执行限制、Runtime 提交与父 Team 工具。Issue #275 记录提供复现 profile、制品 WebUI 夹具与人工验收证据。
+Agent Teams 矩阵只通过包出口加载正式发布的 DSH 包，并随常规测试在锁定的宿主上运行；`MNEMON_TEAM_TEST_PROFILE=/absolute/profile pnpm exec vitest run tests/agent-team-review-host.spec.ts` 可检查同一 DSH/Teams 版本的另一份安装。测试执行真实 fork/spawn、原生/Code Mode 工具、子代理执行限制、Runtime 提交与父 Team 工具。Issue #275 记录提供复现 profile、制品 WebUI 夹具与人工验收证据。
 
 可选的 Flash 压力测试使用四个真实 DSH 会话、委派写入者、独立维护任务和临时 Native 存储，保留默认 10 KiB 上限，验证反复归档后的精确原文、命名空间路由和无会话 Web 管理。通过 `DEEPSEEK_API_KEY` 提供 DeepSeek 凭据，通过 `MNEMON_NATIVE_TEST_CLI` 提供已验证的 CLI，然后运行：
 
@@ -99,14 +98,14 @@ MNEMON_RUN_FLASH_STRESS=1 MNEMON_FLASH_STRESS_ROUNDS=8 MNEMON_FLASH_STRESS_REPOR
 
 测试逐一核对出站请求与返回模型均为 `deepseek-v4-flash`，使用非思考模式，始终不选择 Pro。模型提交前的文本变化与存储后的变化分别计数，所有项目事实均为合成数据，临时存储和会话在完成后清理。目标授权范围是硬性断言，主题归类匹配度单独作为模型质量指标报告。设置 `MNEMON_FLASH_STRESS_JSON_PROMPT=1` 可重跑带引号 JSON 输入诊断。普通 CI 默认跳过，需要明确授权使用真实 API。
 
-另一组自动记忆验收在四个并发 DSH 会话中模拟后端、前端、Android 和运维工作。开发提示包含已确定的决策、纠正和临时诊断，由模型自行选择记忆操作。开发任务实际读写临时 JSON 文件，默认生命周期真实执行空闲审查；新的召回会话无法访问开发会话历史或配置文件。提供相同的凭据和 CLI 环境变量后运行：
+另一组自动记忆验收在四个并发 DSH 会话中模拟后端、前端、Android 和运维工作。开发提示包含已确定的决策、纠正和临时诊断，由模型自行选择记忆操作。开发任务实际读写临时 JSON 文件，写入走默认机械直写流程；新的召回会话无法访问开发会话历史或配置文件。提供相同的凭据和 CLI 环境变量后运行：
 
 ```sh
 MNEMON_RUN_FLASH_QUALITY=1 MNEMON_FLASH_QUALITY_REPORT=/tmp/mnemon-flash-quality.json pnpm exec vitest run tests/runtime-memory-flash-quality.spec.ts
 MNEMON_RUN_FLASH_QUALITY=1 MNEMON_FLASH_QUALITY_WAVES=24 MNEMON_FLASH_QUALITY_REPORT=/tmp/mnemon-flash-quality-long.json pnpm exec vitest run tests/runtime-memory-flash-quality.spec.ts -t 'four preconfigured'
 ```
 
-默认每会话 12 轮，扩展工作负载为 24 轮。两者均使用关闭思考的 Flash、guided 召回与写回，以及默认 10,240 字节记忆上限。只将空闲防抖从 30 秒缩短为 5 秒，空闲审查的资格规则不变。测试记录保留事实、临时标记、纠正后的回答、模块归属、禁止写入回合、工具错误和归档。Vitest 成功仅表示实验执行完成：应检查 `finalEvaluation.automatedVerdict`，并逐条审阅过期文档、重复与归属错误，才能判断质量是否验收通过。2026-09-09 验收报告 同时记录失败发现与通过项。普通 CI 跳过两个真实 API 用例。该模拟不能替代完整应用构建、真人半天工作流或 Windows 验证。
+默认每会话 12 轮，扩展工作负载为 24 轮。两者均使用关闭思考的 Flash、guided 召回与写回，以及默认 10,240 字节记忆上限。测试记录保留事实、临时标记、纠正后的回答、模块归属、禁止写入回合、工具错误和归档。Vitest 成功仅表示实验执行完成：应检查 `finalEvaluation.automatedVerdict`，并逐条审阅过期文档、重复与归属错误，才能判断质量是否验收通过。2026-09-09 验收报告 同时记录失败发现与通过项。普通 CI 跳过两个真实 API 用例。该模拟不能替代完整应用构建、真人半天工作流或 Windows 验证。
 
 生成的真实运行数据放在仓库外，上述命令已采用这种方式。遵循证据存放规范：提交摘要、复现输入与最小样例，完整脱敏数据作为 PR 附件保存，并注明 revision 和 SHA-256。
 
@@ -147,41 +146,34 @@ pnpm e2e:serve
 
 `pnpm e2e:serve` 接受下列选项，分为两类：
 
-- **准备类选项**改动 profile、模型桩或 WebUI 的运行方式：`--strategy-extensions`、`--live-model`、`--log-model-requests`、`--native-directory-picker`、`--plugin`、`--better-sidebar`、`--electron`、`--trusted-host`、`--remote-management`、`--without-mnemon-cli`、`--second-runtime`、`--review-failure`、`--runtime-archive` 与 `--archive-copies`。最后两个还会在回环地址上启动替身服务：一个 Hindsight 服务和一个响应缓慢的嵌入服务。
-- **脚本化模型**决定模型在某项检查中做什么：`--document-protection`、`--review-evidence`、`--document-archive`、`--openviking-write`、`--runtime-routing`、`--result-tool-cache`、`--runtime-write-scope`、`--legacy-session-replay`、`--strict-template`、`--general-strategy`、`--exact-id`、`--save-action`、`--profile-compaction`、`--remember-target`、`--recall-budget` 与 `--docs-demo`。同一时间只运行一个脚本化模型，所以请一次只用一个：同时给出多个时，以 `scripts/serve-e2e.mjs` 中排在最前的为准；`--live-model` 会关闭全部脚本化模型。它们都可以与准备类选项组合。
+- **准备类选项**改动 profile、模型桩或 WebUI 的运行方式：`--live-model`、`--log-model-requests`、`--native-directory-picker`、`--plugin`、`--better-sidebar`、`--electron`、`--trusted-host`、`--remote-management`、`--without-mnemon-cli`、`--runtime-archive` 与 `--archive-copies`。最后两个还会在回环地址上启动替身服务：一个 Hindsight 服务和一个响应缓慢的嵌入服务。
+- **脚本化模型**决定模型在某项检查中做什么：`--document-archive`、`--openviking-write`、`--runtime-routing`、`--result-tool-cache`、`--runtime-write-scope`、`--legacy-session-replay`、`--exact-id`、`--save-action`、`--profile-compaction`、`--remember-target`、`--recall-budget` 与 `--docs-demo`。同一时间只运行一个脚本化模型，所以请一次只用一个：同时给出多个时，以 `scripts/serve-e2e.mjs` 中排在最前的为准；`--live-model` 会关闭全部脚本化模型。它们都可以与准备类选项组合。
 
 除了这些替身服务，以及 `--openviking-write` 需要的 OpenViking 协议夹具，存储、工具、传输和浏览器都是真实运行，不使用个人凭据或记忆。每个夹具都以自己的前缀输出各步，前缀见表格。完整步骤以及修复前后的结果见对应记录；每个选项背后的文件见 [scripts/README.md](../../../scripts/README.md)（英文）。
 
 | 选项 | 准备了什么 | Issue | 记录 |
 |---|---|---|---|
-| `--strategy-extensions` | 打开随附的三个增强：范围组合、轻量上下文与主动记录 | — | 策略贡献验证 |
 | `--native-directory-picker` | 使用 DSH 正式发布的原生 Host/UI 目录选择器包，替代默认浏览式夹具；在宿主显示器打开系统目录选择器 | [PR #355](https://github.com/omdsh-dev/dsh-tingfeng/pull/355) | — |
 | `--live-model` | 改由 DeepSeek API 作答，而不是回环模型桩，脚本化模型随之关闭。密钥读取 `DEEPSEEK_API_KEY`，设置了 `DEEPSEEK_BASE_URL` 时也读取它作为端点，两者都不会保存 | — | — |
 | `--log-model-requests` | 每行 `Fixture model request:` 还以 JSON 给出该请求所用的模型、由谁发出（`conversation` 为会话，`title` 为 DSH 的会话标题，`memory task` 为带有 Mnemon 完成协议的子 Agent）、工具数量，以及请求设定时的思考模式与推理强度。不能与替换模型桩的 `--live-model` 同用 | — | 测试工具 |
-| `--docs-demo`（中文）、`--docs-demo=en` | 预置文档截图集使用的虚构项目 Lumen：用户画像与工作记忆、六份项目档案和三个记忆空间；同时为技能管理图集预置项目的技能：分布在四个技能目录中的六个技能、较早的复盘及其证据、测试用例、回测和一个团队技能目录，并开启自进化。先问结账（英文演示为 checkout），再让它记住新的目标（remember）；或者请它写 2.4 的版本说明（release notes），再发送 `/release-notes` 要求按包分组（group them by package），脚本化模型也会完成复盘、草案和回测。加上 `--live-model` 时由真实模型作答；界面变化后应以这种方式重新采集截图集。`Docs demo:` | — | 截图集 · 技能管理图集 |
+| `--docs-demo`（中文）、`--docs-demo=en` | 预置文档截图集使用的虚构项目 Lumen：用户画像与工作记忆、六份项目档案和三个记忆空间；同时为技能管理图集预置项目的技能：分布在四个技能目录中的六个技能和一个团队技能目录。先问结账（英文演示为 checkout），再让它记住新的目标（remember）；或者请它写 2.4 的版本说明（release notes），再发送 `/release-notes` 要求按包分组（group them by package）。加上 `--live-model` 时由真实模型作答；界面变化后应以这种方式重新采集截图集。`Docs demo:` | — | 截图集 · 技能管理图集 |
 | `--plugin=<包目录>` | 再把一个测试用插件链接进 profile，可重复使用以链接多个 | #340 | Slot 之外的设置 |
 | `--better-sidebar=<包目录>` | 把一个布局或皮肤包（例如 Better Sidebar 或 ORCA LINK 皮肤）链接进 profile | #232 | ORCA LINK 侧栏 |
 | `--electron=<可执行文件>` | 将正式发布的 DSH Web 栈运行在真实的 Electron 主进程内，Host 不设置 `ELECTRON_RUN_AS_NODE`，也无需重新编译 DSH；macOS 上指向 `Electron.app/Contents/MacOS/Electron`。通过 `npm_config_prefix` 给测试用 Electron 指定隔离的 npm 安装，通过 `MNEMON_CLI_PATH` 指定 CLI | #201 | Electron npm CLI |
 | `--trusted-host=<主机:端口>` | 把该授权主机（例如 `memory.test:4331`）加入 DSH 的浏览器信任边界，用于以远程页面身份检查 WebUI。同时把 `MNEMON_E2E_PORT` 设为同一端口，在测试浏览器中把该名称解析到 127.0.0.1（Chrome 可用 `--host-resolver-rules="MAP memory.test 127.0.0.1"` 并加 `--no-proxy-server`），再把打印出的启动 URL 中的回环地址换成该授权主机打开 | — | 插件配置 |
 | `--remote-management` | 设置 `remoteAccess: trusted-host`，因此与 `--trusted-host` 一起使用时，“插件 → 可组合记忆”页面可以保存 | — | 插件配置 |
 | `--without-mnemon-cli` | 把 `cliPath` 指向不存在的文件，即使 PATH 中有 Mnemon CLI，Host 也按未安装处理；请先连接另一个 Provider，例如 Provider Lab 的服务 | — | 可选的 Mnemon CLI |
-| `--document-protection` | 空闲审查等待缩短为 5 秒，审查会尝试覆盖一份已有档案。两轮用户文本合计至少 320 字。`Document protection:` | PR #199 | 档案保护 |
-| `--review-failure` | 空闲审查等待缩短为 5 秒，每个委派子 Agent（例如审查）都会收到 HTTP 400 `CONTEXT_WINDOW_EXCEEDED`。发送一段超过 150 字符、带“Please remember”的长期决策，再确认一次。`Review fixture:` | #210 | 空闲审查失败提示 |
-| `--review-evidence` | 与 `--strategy-extensions` 一起使用：空闲审查等待缩短为 5 秒，加入按 Agent 注册的合成概览工具，以及读取它的脚本化父会话与审查调用。按记录发送两轮。`Review evidence:` | #211 | 审查证据 |
 | `--document-archive` | 脚本决定归档选择；标题包含 `REJECT` 的档案会得到无效目标。在不同回合中依次发送 `archive-tool-222 prepare`、`archive-tool-222 update` 与 `archive-tool-222`。`Document archive:` | #222 | 档案归档 |
 | `--openviking-write` | 面向 OpenViking 的脚本化写入。另外运行 `node scripts/fixtures/openviking-protocol.mjs`，这是一个替身服务，其 `/__fixture` 端点会报告合成的请求和文件；把 OpenViking 配置为 `http://127.0.0.1:19335`，account/user 为 `default`，不设置 API key，然后发送 `openviking-write-233`。替身不能证明真实抽取的效果，后端验收需再对临时的真实服务执行同样流程。`OpenViking write:` | #233、#353 | OpenViking 写入、#353 |
 | `--runtime-routing` | 工作记忆上限设为 1,600 字节，路由模型返回按分块计数的序号。创建并激活两个 Native 记忆空间，再添加超过上限的工作记忆条目。`Runtime routing:` | #235 | 路由兜底 |
-| `--result-tool-cache` | 与 `MNEMON_CLI_PATH` 和 `--strategy-extensions` 一起使用：脚本化的写入任务连续写入两次。依次发送 `cache-round-239 first` 与 `cache-round-239 second`。`Result tool cache:` | #239 | 固定结果工具 |
+| `--result-tool-cache` | 与 `MNEMON_CLI_PATH` 一起使用：脚本化的写入任务连续写入两次。依次发送 `cache-round-239 first` 与 `cache-round-239 second`。`Result tool cache:` | #239 | 固定结果工具 |
 | `--runtime-archive` | 一个记录所接收写入的回环 Hindsight 替身，以及 300 字节的工作记忆上限。在记忆空间页面用夹具输出的地址启用 Hindsight，再添加超过上限的工作记忆条目。`Runtime archive accepted writes:` | #240 | 归档目标 |
-| `--runtime-write-scope` | 与 `MNEMON_CLI_PATH` 和 `--strategy-extensions` 一起使用，并启动全新临时夹具：工作记忆上限 512 字节，脚本模型限制子 Agent 调用次数，且需要真实的 create/update 回执。发送 `archive-scope-250`；`archive-scope-250 retry` 在新回合重试。`Runtime write scope:` | #250 | Runtime 写入范围 |
-| `--legacy-session-replay` | 与 `--strategy-extensions` 一起使用：只有修复后的旧会话重放出历史 call/result ID 与正文时，回环续写服务器才作答。`Legacy replay:` | #251 | 旧会话修复 |
-| `--strict-template` | 回环模型的行为与 Ollama 0.33 运行“要求用户查询的聊天模板”时一致，空闲审查 5 秒后运行、每会话一次。连续发送两个至少 150 字符的用户回合。`Strict template:` | #327 | 子 Agent 的用户消息 |
-| `--general-strategy` | 选中通用策略并停用分层策略。先发送 `general-strategy-check remember`，再发送 `general-strategy-check recall`。`General strategy:` | — | 主策略选择 |
-| `--second-runtime` | 只能与 `--general-strategy` 一起使用：在 Starter 的运行时 Source 旁再挂载一个 `mnemon-source-runtime-global`，数据目录单独存放。发送 `general-strategy-check remember`；`General strategy:` 组合行会给出 `otherRuntimeOffer` | #397 | 默认运行时实例 |
+| `--runtime-write-scope` | 与 `MNEMON_CLI_PATH` 一起使用，并启动全新临时夹具：工作记忆上限 512 字节，脚本模型限制子 Agent 调用次数，且需要真实的 create/update 回执。发送 `archive-scope-250`；`archive-scope-250 retry` 在新回合重试。`Runtime write scope:` | #250 | Runtime 写入范围 |
+| `--legacy-session-replay` | 只有修复后的旧会话重放出历史 call/result ID 与正文时，回环续写服务器才作答。`Legacy replay:` | #251 | 旧会话修复 |
 | `--exact-id` | 与 `MNEMON_CLI_PATH` 一起使用：脚本化的写入与遗忘工作 Agent。依次运行 `/mnemon remember <内容>`、用 `/mnemon recall <关键词>` 读到 id，再运行 `/mnemon forget <ID>`。`Exact id:` | #337 | 按精确 id 操作 |
 | `--archive-copies` | 与 `MNEMON_CLI_PATH` 一起使用：工作记忆接近 640 字节上限，每个条目在一个 Native 记忆空间中都有逐字副本，嵌入替身 12 秒后才响应（`MNEMON_E2E_EMBEDDING_DELAY_MS`）。在运行时记忆页面添加夹具输出的那一条。`Archive copies:` | #339 | 归档回执 |
-| `--save-action` | 与 `MNEMON_CLI_PATH` 一起使用：每轮都会收到一条值得保存的回复，脚本化的任务 Agent 写入收到的内容。用**存入记忆**保存一条回复，再修改已有回执的候选内容后再次提交。`Save action:` | #342 | 修改后再存入 |
-| `--profile-compaction` | 把 USER.md 上限设为 100 字节，并关闭空闲审查。分三条消息发送 `记住：回答尽量简洁，不要冗长的开场白。`、`记住：回答使用简体中文。` 和 `记住：汇报时先列出阻塞项。`。`Profile compaction:` | #356 | 子 Agent activation |
+| `--save-action` | 与 `MNEMON_CLI_PATH` 一起使用：每轮都会收到一条值得保存的回复。用**存入记忆**保存一条回复（机械直写到 `default` 记忆空间），再修改已有回执的候选内容后再次提交。`Save action:` | #342 | 修改后再存入 |
+| `--profile-compaction` | 把 USER.md 上限设为 100 字节，并通过脚本化写入检查容量处理。分三条消息发送 `记住：回答尽量简洁，不要冗长的开场白。`、`记住：回答使用简体中文。` 和 `记住：汇报时先列出阻塞项。`。`Profile compaction:` | #356 | 子 Agent activation |
 | `--remember-target` | 预置中文 Lumen 项目（其中「调研归档」空间已停用），除非由 `--docs-demo` 预置。先发送 `remember-target-check`，再发送 `remember-archive-check`。`Remember target:` | #387 | 指定的记忆空间 |
 | `--recall-budget` | 预置中文 Lumen 项目（除非由 `--docs-demo` 预置），并使用一个在同一回合内提出三个不同召回问题的模型。发送 `recall-budget-check`。`Recall budget:` | #389 | 召回预算 |
 

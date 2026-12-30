@@ -52,12 +52,9 @@ Sharing does not broadcast conversations or files. Mnemon-enabled agents can sha
 |   +-- index.json
 |   +-- active/
 |   +-- archived/
-+-- skills/                        # Skills; never a Mnemon Pack component
-|   +-- ledger.json
-|   +-- evals.json
-|   +-- trajectories/
-|   +-- versions/
-|   +-- market/
++-- skills/                        # Local skill management backups and staging; never a Mnemon Pack component
+|   +-- backups/
+|   +-- staged/
 |   +-- trash/
 +-- data/
 |   +-- .dsh-memory-bodies.json
@@ -68,7 +65,6 @@ Sharing does not broadcast conversations or files. Mnemon-enabled agents can sha
     +-- tombstones.json           # deletions this machine has already exported; excluded from Mnemon Packs
     +-- runtime-index.json        # the runtime entries the last export carried; excluded from Mnemon Packs
     +-- review-ledger.json        # reconciliation proposals awaiting a decision; 0600; excluded from Mnemon Packs
-    +-- idle-review/              # local per-session attempt/cooldown watermarks; opt-in; never Packed or synced
     +-- memory-providers.json     # third-party connection control plane; 0600; excluded from Mnemon Packs
     +-- sync-git.json             # Git sync configuration; 0600 when it holds a token; excluded from Mnemon Packs
     +-- sync/
@@ -90,9 +86,7 @@ The files under `state/`:
 None of `machine.json`, `tombstones.json`, `runtime-index.json` and `review-ledger.json` is a Pack component, so none of them syncs: a machine's identity and its review history stay on the machine that produced them.
 
 
-`state/idle-review/<sha256(parentSessionId)>.json` is a separate version-1 Host file containing the original session ID, safe integer `attempts`, and `lastReviewAttemptAt` (milliseconds, or `null` for an empty state). The root is the runtime graph actually serving that parent, independent of Source/View selection and the global USER.md option. Missing files start empty; malformed JSON, unknown versions, invalid IDs/numbers, files over 16 KiB and non-ENOENT I/O failures pause automatic review. New files use `0600` and the directory `0700` where supported.
-
-Reservations use a short synchronous read/check/atomic-replace critical section guarded by an exclusive per-session `<hash>.json.lock` directory. Independent Hosts sharing a local root cannot both reserve the same budget: contention immediately pauses the losing automatic review. Locks are never stolen automatically. A crash can leave a reservation consumed or a lock abandoned; stop all affected Hosts before repairing state/removing an abandoned lock, then reopen the session. This is a local-filesystem guarantee; network filesystems must provide equivalent exclusive-directory creation and atomic replacement semantics. A failed replacement preserves the previous file. Watermarks and temporary files stay out of Packs and Git sync. They contain no conversation content or completion replay and have no automatic retention cleanup. Disabling the setting or rolling back does not delete them; manually deleting a session file resets its quota.
+3.0 removed the automatic background review engine together with its per-session attempt/cooldown watermarks and reservation locks. No new files are created for it, and any old legacy watermark directory left on disk is ignored and never packed or synced.
 
 ## Runtime Memory
 
@@ -214,7 +208,7 @@ location      local store/CLI scope, or remote endpoint + provider scope
 ### Read and Write Boundaries
 
 - After initialization, Mnemon's native layer retains at least one Store and selects one default through `<storageRoot>/active`; ordinary Mnemon agents continue to use this single-Store model.
-- dsh-mnemon activation is an independent control plane: any 0..N Memory Spaces may be active, and making all inactive changes neither Mnemon's default Store nor remote data.
+- dsh-tingfeng activation is an independent control plane: any 0..N Memory Spaces may be active, and making all inactive changes neither Mnemon's default Store nor remote data.
 - Recall and browse use active spaces only; graph, entity, related, link, and delete behavior follows provider capabilities.
 - Reads explicitly targeting an inactive Memory Space are rejected.
 - Writes may target any registered space with `remember`; the receipt reflects the provider's exact or asynchronous extraction semantics.
@@ -235,22 +229,20 @@ location      local store/CLI scope, or remote endpoint + provider scope
 
 ### Cross-Agent Visibility
 
-`mnemon.db` is Mnemon's native data plane, not a private dsh-mnemon format. Another Mnemon-enabled agent can access the same durable memory when it uses the same `storageRoot` and Store. dsh-mnemon also discovers compatible Stores already present on disk; DSH-specific names, descriptions, and activation state remain managed by `.dsh-memory-bodies.json`.
+`mnemon.db` is Mnemon's native data plane, not a private dsh-tingfeng format. Another Mnemon-enabled agent can access the same durable memory when it uses the same `storageRoot` and Store. dsh-tingfeng also discovers compatible Stores already present on disk; DSH-specific names, descriptions, and activation state remain managed by `.dsh-memory-bodies.json`.
 
 Third-party visibility is determined by its provider scope, such as service plus URI, workspace/peers, bank, project/user, knowledge directory, or container. No provider extends sharing to `runtime/` or `documents/`; “shared third-tier memory” must not be presented as automatic sharing of the complete DSH context.
 
 ## Skills
 
-Skills manages files DSH already reads; it never joins a turn's View. The skills themselves stay in DSH's skill roots — `<project>/.dsh/skills`, `<project>/.agents/skills`, `$DSH_HOME/skills` (`~/.dsh/skills`) and `$DSH_AGENTS_HOME/skills` (`~/.agents/skills`) — and every write to them is fenced by the file's SHA-256. What Skills keeps about them lives in the storage root's `skills/` folder:
+Skills manages files DSH already reads; it never joins a turn's View. The skills themselves stay in DSH's skill roots — `<project>/.dsh/skills`, `<project>/.agents/skills`, `$DSH_HOME/skills` (`~/.dsh/skills`) and `$DSH_AGENTS_HOME/skills` (`~/.agents/skills`) — and every write to them is fenced by the file's SHA-256. Local management keeps only backups, staged imports and trash under its data folder:
 
 | Path | Holds | Kept |
 |---|---|---|
-| `ledger.json` | Suggestions, drafts, the review log, the summaries of recorded conversations, the version index and market installs | The newest 200 reviews and 60 drafts |
-| `evals.json` | Test cases and backtest runs | 40 cases and 20 runs per skill |
-| `trajectories/<id>.json` | One recorded conversation: its numbered steps and the review's notes on them, with secrets redacted | The newest 100; pinned records and those a suggestion or case cites go last |
-| `versions/<skill>/<id>.md` | Each earlier `SKILL.md`, for comparing and restoring | 30 per skill |
-| `market/registries.json`, `market/cache/<id>.json` | The sources added in the market and the last list each published | Until removed; refreshed after six hours |
-| `trash/` | Skill folders that were deleted, or replaced by an update or a restore | Until you delete them by hand |
+| `backups/<root-key>/` | Earlier `SKILL.md` versions and their `index.json`, for comparing and restoring | 40 per skill |
+| `staged/` | Local skill-pack imports waiting for confirmation | Until installed or discarded |
+| `state/switches/` | Baseline frontmatter switches for skill invocation state | While the skill exists |
+| `trash/` | Skill folders that were deleted, or replaced by an update or a restore | Until you empty the trash |
 
 
 ## Four Relationship Types
@@ -270,6 +262,4 @@ Mnemon Native preserves `temporal`, `semantic`, `causal`, and `entity` relations
 | Cross-machine deletions | `state/tombstones.json` | `state/runtime-index.json`, which is what a later export diffs against |
 | Reconciliation proposals | `state/review-ledger.json` | the review card; an accepted proposal is applied to the Sources, never to the ledger |
 | Long-term memory | Mnemon `mnemon.db` or remote provider | graph projection and cross-provider rank fusion |
-| Skills | The `SKILL.md` folders in DSH's skill roots | the catalog the Skills page shows; `skills/` versions, installs and market caches |
-| Skill evolution | `skills/ledger.json`, `skills/evals.json`, `skills/trajectories/` | the Evolution count, the Status card and the line under each turn |
-| Review quota and cooldown watermarks | Host process memory by default; `state/idle-review/` when persistence is enabled | status-page snapshot; never Packed or synced |
+| Skills | The `SKILL.md` folders in DSH's skill roots | the catalog the Skills page shows; local backups, staged imports and trash |

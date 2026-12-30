@@ -11,9 +11,9 @@
 → 发布 Starter → Registry 升级 smoke → GitHub Release
 ```
 
-官方包采用独立版本。`dsh-mnemon` Starter 是经过测试的物料清单：它精确固定每个内置插件，而插件 peer dependency 描述当前 minor 线内的兼容范围。只有自身制品或发布元数据变化的插件才升级；只要固定的组合发生变化，Starter 就升级。仅作为反向依赖测试目标的包不会因此重新发布。
+官方包采用独立版本。`dsh-tingfeng` Starter 是经过测试的物料清单：它精确固定每个内置插件，而插件 peer dependency 描述当前 minor 线内的兼容范围。只有自身制品或发布元数据变化的插件才升级；只要固定的组合发生变化，Starter 就升级。仅作为反向依赖测试目标的包不会因此重新发布。
 
-凡 PR 会改变发布制品，都使用 `pnpm changeset` 添加发布意图，并且只选择自身制品或发布元数据发生变化的包。仅改动测试、文档站点或 CI 时不需要发布意图；若希望在审阅时明确记录“不发布”，可以添加一份空的 changeset。`pnpm release:status` 可预览版本变化，已有的 source CI job 会把 PR 与其精确 base revision 比较，并拒绝任何已变化却未出现在新增 changeset 中的发布包。新增包的 PR 同样要为它添加发布意图；该包随下一个发布 PR 首次发布，版本由这份意图决定。专用发布 PR 运行 `pnpm release:version`，一次性应用意图、同步 Starter 与外部 fixture 的精确依赖、更新 Provider 中生成的版本声明并刷新 lockfile。workspace peer 与开发关系使用 minor 线兼容范围，因此未变化包的 manifest 也保持不变。若变化的插件开始使用同一版本新增的 Starter SDK 导出，发布 PR 还要把该插件的 `dsh-mnemon` peer 下限提高到新的 Starter 版本。`pnpm release:check` 是只读检查，验证完整的混合版本组合、内部兼容范围、Starter 精确版本、仓库元数据和每个包的 npm 通道。
+凡 PR 会改变发布制品，都使用 `pnpm changeset` 添加发布意图，并且只选择自身制品或发布元数据发生变化的包。仅改动测试、文档站点或 CI 时不需要发布意图；若希望在审阅时明确记录“不发布”，可以添加一份空的 changeset。`pnpm release:status` 可预览版本变化，已有的 source CI job 会把 PR 与其精确 base revision 比较，并拒绝任何已变化却未出现在新增 changeset 中的发布包。新增包的 PR 同样要为它添加发布意图；该包随下一个发布 PR 首次发布，版本由这份意图决定。专用发布 PR 运行 `pnpm release:version`，一次性应用意图、同步 Starter 与外部 fixture 的精确依赖、更新 Provider 中生成的版本声明并刷新 lockfile。workspace peer 与开发关系使用 minor 线兼容范围，因此未变化包的 manifest 也保持不变。若变化的插件开始使用同一版本新增的 Starter SDK 导出，发布 PR 还要把该插件的 `dsh-tingfeng` peer 下限提高到新的 Starter 版本。`pnpm release:check` 是只读检查，验证完整的混合版本组合、内部兼容范围、Starter 精确版本、仓库元数据和每个包的 npm 通道。
 
 ## 发布 PR
 
@@ -21,7 +21,7 @@
 
 - `.github/release-notes/vX.Y.Z.md`：GitHub Release 正文，中英文写在同一个文件里，链接固定到该版本的 tag。发布 workflow 从冻结的 revision 读取它，缺少时直接停止。
 - `docs/en/releases/vX.Y.Z.md` 与 `docs/zh-CN/releases/vX.Y.Z.md`：发布说明，各自在发布历史索引中加一行，并在中英文[文档中心](../README.md)的“最新变化”中写上这次发布。
-- `docs/en/guides/installation.md` 与 `docs/zh-CN/guides/installation.md` 中**常见问题**里发布当天的示例，改为新版本（`dsh-mnemon@X.Y.Z`）。
+- `docs/en/guides/installation.md` 与 `docs/zh-CN/guides/installation.md` 中**常见问题**里发布当天的示例，改为新版本（`dsh-tingfeng@X.Y.Z`）。
 - `docs/pr-assets/release-vX.Y.Z/`：验收记录。`README.md` 与 `README.zh-CN.md` 写明日期与宿主；在每个受支持 DSH 版本的全新宿主上，通过**添加插件**安装候选包，并从上一个版本更新；列出通过的检查，附上各步骤的截图，以及记录包摘要与结果的 `validation.json`；再在验收证据索引的最上方加一行。
 
 发布 PR 还会把实测的包大小与 `scripts/verify-package-contents.mjs` 中的上限比较，接近上限约 10% 以内时提高上限。

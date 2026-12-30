@@ -16,7 +16,7 @@ Source 不需要再实现 Provider；Provider 不需要理解 View 组合；Stra
 
 | 入口 | 职责 |
 |---|---|
-| `dsh-mnemon` | DSH Host 与默认 Starter |
+| `dsh-tingfeng` | DSH Host 与默认 Starter |
 | `dsh-tingfeng/core` | 安装 Source 无关服务的 Cordis 插件；不导出引擎，不带 Host/UI |
 | `dsh-tingfeng/contracts` | Source/Strategy 回调契约，以及 JSON 安全的 manifest、facts、ViewSpec、View、Evidence、Receipt |
 | `dsh-tingfeng/extension-sdk` | Source/Strategy 定义、生命周期注册与校验 |
@@ -112,7 +112,7 @@ helper 校验并冻结元信息副本，不执行 factory；返回的 `create(co
 | 声明 | 面板中的呈现 |
 |---|---|
 | `roles` | `strategy` 是**主策略**的一个选项；`source` 在**记忆来源**中有一行，关闭时也保留；`strategy-extension` 在**增强**中有一行；其他角色自成一组 |
-| `label`、`description`（`en`、`zh-CN`） | 该行的名称与说明，按页面语言显示；随附组件以同样方式声明；组件详情还会显示包名以及是否随附于 dsh-mnemon |
+| `label`、`description`（`en`、`zh-CN`） | 该行的名称与说明，按页面语言显示；随附组件以同样方式声明；组件详情还会显示包名以及是否随附于 dsh-tingfeng |
 | 扩展的 `strategyTypeId` | `'*'` 或所选主策略的类型与其他增强并列；其他类型收入“适用于其他主策略”的折叠分组 |
 | `requires`、`provides` | 开启组件时，若它需要的能力没有组件提供，会一同开启第一个已安装的提供者；关闭组件时，会一同关闭因此失去所需能力的组件。主策略的最后一个来源不能关闭，该开关会被拒绝。行内以关联标签点名它需要的唯一提供者、以及只依赖它的运行中组件；组件详情列出全部关系 |
 | `provides[].exclusive`、扩展的 `slot` | 两个组件声明同一能力且任一方独占，或两个扩展为有交集的主策略填充同一槽位时，不能同时运行：开启一个会关闭另一个 |
@@ -124,7 +124,7 @@ DSH 自己的插件列表从包内的 `locale/en.json` 与 `locale/zh.json`（`m
 
 #### 组件自己的设置与状态卡片
 
-声明的选项不够用时，组件可以在 `./client` 入口把自己的设置加入它的组件页，记忆空间就是这样带来它的 Provider 与嵌入。其他随附组件的设置仍由 dsh-mnemon 通过同一区域绘制：运行时记忆的用户画像范围、分层策略的后台任务。Source 还可以提供它运行时在记忆系统“状态”页卡片上显示的内容。
+声明的选项不够用时，组件可以在 `./client` 入口把自己的设置加入它的组件页，记忆空间就是这样带来它的 Provider 与嵌入。其他随附组件的设置仍由 dsh-tingfeng 通过同一区域绘制：运行时记忆的用户画像范围、分层策略的后台任务。Source 还可以提供它运行时在记忆系统“状态”页卡片上显示的内容。
 
 ```tsx
 import { installMemoryComponentUI } from 'dsh-tingfeng/client'
@@ -138,35 +138,35 @@ export function apply(ctx) {
 }
 ```
 
-设置渲染在 `mnemon.component.settings` 区域，以插件声明中的包名为键，位于组件页的状态、关系与声明的选项之后；该组件的行会出现打开它们的齿轮。它只接收页面知道的信息：`component`（`packageName`、`label`、`enabled`）、`writable`、`language`，以及存在时对话的 `sessionId` 与 `workspace`；所需的服务请通过自己的注册注入。注册会等待 dsh-mnemon 的配置出现，调用返回的函数即结束。请遵循页面的交互规则：开关与下拉选择改动即生效，需要输入的值等待你自己的**应用**，且不并入其他分组的保存。
+设置渲染在 `mnemon.component.settings` 区域，以插件声明中的包名为键，位于组件页的状态、关系与声明的选项之后；该组件的行会出现打开它们的齿轮。它只接收页面知道的信息：`component`（`packageName`、`label`、`enabled`）、`writable`、`language`，以及存在时对话的 `sessionId` 与 `workspace`；所需的服务请通过自己的注册注入。注册会等待 dsh-tingfeng 的配置出现，调用返回的函数即结束。请遵循页面的交互规则：开关与下拉选择改动即生效，需要输入的值等待你自己的**应用**，且不并入其他分组的保存。
 
-`dsh-tingfeng/client` 还导出记忆空间自己的设置所用的控件与样式，即 dsh-mnemon 绘制这些设置时所用的：`ToggleRow`，`useLive`、`useStaged` 以及 `PanelActions`、`WriteFailure`（一组设置的两种保存方式），`Callout`、`Reveal`、`GlobalLocationSetting`，以及配置页的类名表 `memorySettingsStyles`。类名表的键是一组固定的类名，属于 API：比 Starter 更旧或更新的已安装组件按名称查找它们，因此任何版本都不会重命名其中的类。配置页不会在组件的设置外层设置翻译，所以 `PanelActions` 与 `WriteFailure` 接收你传入的 `t`。导入它们的组件，应把 `dsh-mnemon` peer 最低版本声明为首个导出它们的 Starter，也就是同时导出 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 的那一版。
+`dsh-tingfeng/client` 还导出记忆空间自己的设置所用的控件与样式，即 dsh-tingfeng 绘制这些设置时所用的：`ToggleRow`，`useLive`、`useStaged` 以及 `PanelActions`、`WriteFailure`（一组设置的两种保存方式），`Callout`、`Reveal`、`GlobalLocationSetting`，以及配置页的类名表 `memorySettingsStyles`。类名表的键是一组固定的类名，属于 API：比 Starter 更旧或更新的已安装组件按名称查找它们，因此任何版本都不会重命名其中的类。配置页不会在组件的设置外层设置翻译，所以 `PanelActions` 与 `WriteFailure` 接收你传入的 `t`。导入它们的组件，应把 `dsh-tingfeng` peer 最低版本声明为首个导出它们的 Starter，也就是同时导出 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 的那一版。
 
-记忆空间是 dsh-mnemon 曾代为绘制设置的随附组件。dsh-mnemon 保留它的设置，并把只有自己掌握的内容借给记忆空间自己的设置：
+记忆空间是 dsh-tingfeng 曾代为绘制设置的随附组件。dsh-tingfeng 保留它的设置，并把只有自己掌握的内容借给记忆空间自己的设置：
 
-- **后备注册。** dsh-mnemon 以 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 自行注册记忆空间的设置（取自它固定的记忆空间版本），为随附组件保留的状态卡片也会这样注册。DSH 对每个键只渲染优先级数值最低的注册，因此记忆空间以默认优先级注册自己的设置后，只要仍在注册，就会替代后备注册。所以只要记忆空间自己的客户端没有注册设置，页面就由后备注册绘制：记忆空间关闭时、打开后其客户端加载期间、客户端加载失败或其条目出错时，以及搭配本身没有设置的 0.5.21 及更早的记忆空间时。打开记忆空间会在已打开的页面下把前者换成后者；前者存在 `host.retained` 中的内容让后者从前者所在的状态开始。
-- **只在 dsh-mnemon 让出时注册。** dsh-mnemon 0.5.31 及更早版本以默认优先级自己绘制记忆空间的设置，而 DSH 拒绝同一个包在同一优先级上的第二次注册。导出 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 是 dsh-mnemon 的承诺：它以该优先级保留这些设置，并借给它们 `host`。因此记忆空间只在 `dsh-tingfeng/client` 导出它时注册自己的设置。客户端包读取已加载的 dsh-mnemon 缺少的导出时得到 `undefined`，所以记忆空间在绘制时才读取较新的导出，而不是在加载时。
-- **`host`。** 注册在记忆空间键下的设置会收到 `host`。`host.configuration` 读取借给记忆空间的配置键，并通过页面带修订栅栏的设置写入 `set` 它拥有的那个键。`host.operations.read`/`write` 调用 dsh-mnemon 为记忆空间提供的 Host 操作，并始终在页面自己的对话与工作区中执行：输入中带 `sessionId` 或 `workspaceId` 的会被拒绝。记忆空间的设置自行发起的读取（`provider-services`、`status-summary`）在相同读取仍在进行时会与之合并，但只合并在配置当前修订下发起的那一次；嵌入测试总是向 Host 重新询问。`host.retained` 在页面的客户端运行期间保存设置重新挂载时需要的内容，`host.changed()` 让记忆系统重新读取它的页面。与 Source 页面的 `management` 客户端一样，`host` 从不交出设置服务或传输层。它跟随键而不是注册者：注册在其他键下的设置不会收到它；其他包只有抢先注册在记忆空间的键下才能拿到它，而这不会给它超出 DSH 已与所有客户端插件共享的连接之外的任何权限。
+- **后备注册。** dsh-tingfeng 以 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 自行注册记忆空间的设置（取自它固定的记忆空间版本），为随附组件保留的状态卡片也会这样注册。DSH 对每个键只渲染优先级数值最低的注册，因此记忆空间以默认优先级注册自己的设置后，只要仍在注册，就会替代后备注册。所以只要记忆空间自己的客户端没有注册设置，页面就由后备注册绘制：记忆空间关闭时、打开后其客户端加载期间、客户端加载失败或其条目出错时，以及搭配本身没有设置的 0.5.21 及更早的记忆空间时。打开记忆空间会在已打开的页面下把前者换成后者；前者存在 `host.retained` 中的内容让后者从前者所在的状态开始。
+- **只在 dsh-tingfeng 让出时注册。** dsh-tingfeng 0.5.31 及更早版本以默认优先级自己绘制记忆空间的设置，而 DSH 拒绝同一个包在同一优先级上的第二次注册。导出 `MNEMON_COMPONENT_FALLBACK_PRIORITY` 是 dsh-tingfeng 的承诺：它以该优先级保留这些设置，并借给它们 `host`。因此记忆空间只在 `dsh-tingfeng/client` 导出它时注册自己的设置。客户端包读取已加载的 dsh-tingfeng 缺少的导出时得到 `undefined`，所以记忆空间在绘制时才读取较新的导出，而不是在加载时。
+- **`host`。** 注册在记忆空间键下的设置会收到 `host`。`host.configuration` 读取借给记忆空间的配置键，并通过页面带修订栅栏的设置写入 `set` 它拥有的那个键。`host.operations.read`/`write` 调用 dsh-tingfeng 为记忆空间提供的 Host 操作，并始终在页面自己的对话与工作区中执行：输入中带 `sessionId` 或 `workspaceId` 的会被拒绝。记忆空间的设置自行发起的读取（`provider-services`、`status-summary`）在相同读取仍在进行时会与之合并，但只合并在配置当前修订下发起的那一次；嵌入测试总是向 Host 重新询问。`host.retained` 在页面的客户端运行期间保存设置重新挂载时需要的内容，`host.changed()` 让记忆系统重新读取它的页面。与 Source 页面的 `management` 客户端一样，`host` 从不交出设置服务或传输层。它跟随键而不是注册者：注册在其他键下的设置不会收到它；其他包只有抢先注册在记忆空间的键下才能拿到它，而这不会给它超出 DSH 已与所有客户端插件共享的连接之外的任何权限。
 
 状态卡片渲染在 `mnemon.component.status` 区域，同样以包名为键，在组件声明的名称下方显示 `<strong>` 中的一行要点与 `<p>` 中的一行说明。它接收 `component`、`language`，以及存在时记忆系统的 `sessionId` 与 `workspace`，并自行读取自己的 Source。无论是否提供内容，每个 Source 组件都有一张卡片：组件已关闭或其 Source 未运行时显示页面自己的说明，未提供内容时显示正在运行。标签页、卡片与页头都使用组件声明的名称。
 
 第三方插件仍走 DSH 原生 Profile/Loader 流程：用准确包名执行 `dsh plugin --profile <Profile> add <包名>@<版本> --save-exact`，检查其 `peerDependencies` 与 `dsh.bundle.patch`，重启后在 Profile 装配中明确激活。下载 npm 包本身不等于激活，Mnemon 也不会在当前进程热加载新代码。欢迎外部作者按本页契约贡献独立仓库；通用图形化管理会在接口和社区用例稳定后再评估，不是 v0.5 承诺。
 
-卸载 dsh-mnemon 后，第三方 bundle 行可能仍然安装着，因此入口必须能在 Mnemon 包缺席时加载：`name`、`inject`、`memoryPlugin` 保持为纯数据，模块顶层只使用类型导入，把 `dsh-tingfeng/*` 的运行时导入延迟到 `apply()` 内。间接导入 SDK 的本地模块也要延迟，如上面的 `source.js`。声明 `inject: ['mnemonMemory']` 后，Cordis 会等待服务出现才调用 `apply`，服务消失时清理 Source 注册，服务恢复后重新激活。构建时将这些导入保留为 external，避免把运行时依赖提升到入口顶层。不要吞掉激活错误并伪装为注册成功；服务存在时 SDK 缺失或不兼容仍应报错。除了正常激活和清理，还要把构建入口放进没有 Mnemon 依赖的独立目录验证；外部消费方的 `absent-host.spec.ts` 覆盖这两条路径。
+卸载 dsh-tingfeng 后，第三方 bundle 行可能仍然安装着，因此入口必须能在 Mnemon 包缺席时加载：`name`、`inject`、`memoryPlugin` 保持为纯数据，模块顶层只使用类型导入，把 `dsh-tingfeng/*` 的运行时导入延迟到 `apply()` 内。间接导入 SDK 的本地模块也要延迟，如上面的 `source.js`。声明 `inject: ['mnemonMemory']` 后，Cordis 会等待服务出现才调用 `apply`，服务消失时清理 Source 注册，服务恢复后重新激活。构建时将这些导入保留为 external，避免把运行时依赖提升到入口顶层。不要吞掉激活错误并伪装为注册成功；服务存在时 SDK 缺失或不兼容仍应报错。除了正常激活和清理，还要把构建入口放进没有 Mnemon 依赖的独立目录验证；外部消费方的 `absent-host.spec.ts` 覆盖这两条路径。
 
 <a id="默认三层扩展"></a>
 
 ### 标准 View 扩展
 
-`dsh-tingfeng/extension-sdk` 的 `defineMemoryViewExtension` 以 `ANY_MEMORY_STRATEGY`（`'*'`）为目标：扩展跟随声明了该槽的所选 Strategy，否则保持停用并给出诊断。每个槽只有一个所有者：两个扩展指向同一 Strategy，或其中任一以 `'*'` 为目标时，后注册者会被拒绝，因为切换主策略后二者会在同一个槽相遇。`validateMemoryViewExtension` 与 `memoryViewExtensionValues` 让 Strategy 读取同样经过校验的值。`dsh-tingfeng-strategy-default-three-tier/extension-sdk` 保留 `defineThreeTierExtension`，供只作用于该 Strategy 的扩展使用。随附增强使用以下标准槽：
+`dsh-tingfeng/extension-sdk` 的 `defineMemoryViewExtension` 以 `ANY_MEMORY_STRATEGY`（`'*'`）为目标：扩展跟随声明了该槽的所选 Strategy，否则保持停用并给出诊断。每个槽只有一个所有者：两个扩展指向同一 Strategy，或其中任一以 `'*'` 为目标时，后注册者会被拒绝，因为切换主策略后二者会在同一个槽相遇。`validateMemoryViewExtension` 与 `memoryViewExtensionValues` 让 Strategy 读取同样经过校验的值。`dsh-tingfeng-strategy-default-three-tier/extension-sdk` 保留 `defineThreeTierExtension`，供只作用于该 Strategy 的扩展使用。分层策略仍接受以下标准可选槽，但 3.0 不再随附增强包；第三方扩展可基于这些槽声明自己的包：
 
-| 可选插件 | 槽 | 贡献与边界 |
+| 可选槽 | 槽 | 贡献与边界 |
 |---|---|---|
 | `selection` extension | `selection` | Source key 顺序、可写子集；不创建 Source、不改变其物理存储范围 |
-| `maxProjectionCharacters` | `projection` | 一份共享投影上限，只收紧 Host 预算；不是增量注入或摘要压缩 |
-| `dsh-tingfeng-strategy-auto-capture` | `capture` | 当前对话的记录指引、目标与明确 Action id；不启动后台 Agent、不直接写入 |
+| `projection` extension | `projection` | 一份共享投影上限，只收紧 Host 预算；不是增量注入或摘要压缩 |
+| `capture` extension | `capture` | 当前对话的记录指引、目标与明确 Action id；不启动后台 Agent、不直接写入 |
 
-Starter 会安装这三个包并注册为停用的 DSH Entry，因此开关始终可用，但默认组合、预算和提醒保持 v0.4 行为。打开开关后，对应贡献自动参与当前主策略，不改变主策略；关闭只撤销该贡献，不删除任何 Source 数据。通用策略（`default-three-tier`）同样接受这三个槽。Runtime 当前没有展开 route；把常驻预算压得很低可能隐藏运行时记忆，需要针对实际任务评测。
+安装的扩展会参与当前主策略，不改变主策略；关闭只撤销该贡献，不删除任何 Source 数据。Runtime 当前没有展开 route；把常驻预算压得很低可能隐藏运行时记忆，需要针对实际任务评测。
 
 `scoped` 的 Source key 若包含 Loader 的 include 前缀，应使用实例目录中的完整 key；省略配置时按角色/key 确定性组合现有实例，不创建新的存储。面板的**选项**可编辑包声明的字段；Profile 配置仍可用于自动化。
 
@@ -191,7 +191,7 @@ export function apply(ctx: Context): void {
 
 分层策略插件用此钩子实现旧版 Documents 单次查询、Recall 两次查询的共享证据预算、去重与 Related 准入。命名工具和通用 View Route 共用这套策略。Source 保留原始检索、存储和维护能力；显式的 DSH 辅助写入/归档仍由 Host 工作流执行，不成为 Core 的通用后台任务。
 
-策略在 manifest 的 `workflows` 中声明 Host 要为它组合的回合运行哪些后台工作。`idle-review` 让 Host 在对话空闲时审查由该策略组合的回合（[工作流](../reference/workflows.md)）。`runtime-capacity` 让 Host 接管 Runtime Source 的 `mutate` Action：写入会超出运行时记忆容量时，先归档较早的条目；具名工具、通用 View Action、子 Agent 与浏览器管理都走这一流程。分层策略声明了这两项，其他随附的策略都不声明。以展开分层策略 manifest 的方式构造的策略会连同 `workflows` 一起复制；写 `workflows: []` 可让它两项都不参与。策略选用的空闲审查就是分层策略的空闲审查：设置项是分层策略的 `idleReview`，任务 Agent 通过运行时记忆与项目档案工具写入。Host 会忽略自己不认识的工作流 id；0.5.10 之前的分层策略没有声明，按声明了这两项处理。分层策略插件仍导出 `threeTierActionWorkflow` 供已有调用方使用，Host 不再使用它。这些都不改变 Source 的独立管理协议，也不向 Core 添加三层存储逻辑。模型写入保留发起回合的 View、实例与权限，归档目标限定在该 View 的可写 Memory Spaces Source 及其定义的写入范围内；多个可写归档 Source 无法唯一确定目标时拒绝归档。浏览器使用已登记工作区对应的 scope、实例与确认修订，无需绑定用户会话。只有需要模型判断时才创建独立维护任务。
+策略在 manifest 的 `workflows` 中声明 Host 要为它组合的回合运行哪些后台工作。3.0 唯一支持的工作流 id 是 `runtime-capacity`：它让 Host 接管 Runtime Source 的 `mutate` Action，写入会超出运行时记忆容量时先归档较早的条目；具名工具、子 Agent 与浏览器管理都走这一流程。分层策略声明 `runtime-capacity`；3.0 已移除空闲审查工作流及其设置。以展开分层策略 manifest 的方式构造的策略会连同 `workflows` 一起复制；写 `workflows: []` 可让它不参与。Host 会忽略自己不认识的工作流 id。这些都不改变 Source 的独立管理协议，也不向 Core 添加三层存储逻辑。模型写入保留发起回合的 View、实例与权限，归档目标限定在该 View 的可写 Memory Spaces Source 及其定义的写入范围内；多个可写归档 Source 无法唯一确定目标时拒绝归档。浏览器使用已登记工作区对应的 scope、实例与确认修订，无需绑定用户会话。只有需要模型判断时才创建独立维护任务。
 
 归档预检时，Host 可向所选 Memory Spaces Source 的 `body-directory` 读取传入 `{ writeScope: { viewId, grant } }`。可选响应 `writeScope: { viewId, sourceInstanceKey, memoryBodyIds }` 与 `remember` 使用相同权限：grant 中已知的命名空间，加上该 View 创建的命名空间。Source 校验 grant 所属实例；Host 校验返回的 View 与 Source 身份，将空范围视为无授权，并在写入前复查权限与当前能力。未返回此字段的 Source 仍使用较窄的已激活命名空间固定范围。响应格式损坏时拒绝操作。Host 不会用其他 Source 或当前目录替代缺失的授权；召回保留原有命名空间固定范围。
 
@@ -199,7 +199,7 @@ export function apply(ctx: Context): void {
 
 [external-strategy.ts](../../../scripts/fixtures/plugin-consumer/src/external-strategy.ts) 是完整的显式选择示例。安装后，它会出现在“插件 → 可组合记忆”页面的**主策略**选择器中，选择结果以 `memoryView.strategyTypeId` 保存；自动化部署可在尚未保存选择时通过 `mnemon.memoryTopology.strategyId` 选择它；多个适用 Strategy 是错误，不采用“后导入覆盖前者”。Profile 显式替换默认 Entry；只安装一个包不等于允许它替换当前组合。
 
-可选 `ViewSpec.guidance` 承载 Strategy 的可信 `system`、`routing` 和读写提醒，与 Source 的引用数据分离，经校验后进入 View digest。没有提供时，Host 使用通用路由提示。已有 DSH 命名工具只显示本轮可用性，不重复注入工具目录中的 schema；外部或未绑定的操作仍展示准确 id 和 schema。已有产品工具与人工管理保留；工具存在不代表对应 Source 已进入本轮 View。分层策略的自动后台整理只在选择 `default-three-tier` 时运行，自定义 Strategy 不会隐式触发这项业务流程。
+可选 `ViewSpec.guidance` 承载 Strategy 的可信 `system`、`routing` 和读写提醒，与 Source 的引用数据分离，经校验后进入 View digest。没有提供时，Host 使用通用路由提示。已有 DSH 命名工具只显示本轮可用性，不重复注入工具目录中的 schema；外部或未绑定的操作仍展示准确 id 和 schema。已有产品工具与人工管理保留；工具存在不代表对应 Source 已进入本轮 View。自动运行时容量维护只在选择 `default-three-tier` 时运行，自定义 Strategy 不会隐式触发这项业务流程。
 
 ## 开放操作，有限执行
 
@@ -245,7 +245,7 @@ Provider 还可以实现可选的 `get(body, id, signal)`：返回空间中这�
 
 用户每次点击工作区顶栏的**刷新**，`refreshKey` 都会变化；配置页改变了页面要显示的内容时也会变化，例如切换组件、保存 Provider、同步、合并、导入 ZIP 或执行整理方案，页面隐藏时也可能变化。页面应在它变化时重新读取数据，而不是自己放置刷新或同步按钮。只有对话中的锚点（例如回合记忆栏里的一条内容）打开页面时，`navigationInput` 才是 `{ seed, nonce }`；点击标签页打开时没有它。默认 Source 把 seed 分别理解为档案 id（项目档案选中它）、召回查询（记忆空间打开后立即执行）或条目文本（运行时记忆高亮并滚动到它）。新的 `nonce` 表示对同一 seed 的又一次请求。
 
-`dsh-tingfeng/client` 还导出默认 Source 使用的控件，让安装的 Source 与它们外观和行为一致：`SearchField`（带搜索图标的 DSH 输入框）、`SelectField`（带标签的 DSH 选择菜单，支持 `inline`、`size: 'sm'`、`hideLabel` 与 `ariaLabel`）、`WriteReceipt`（写入的结果、摘要与可选的查看操作）和 `TaskAgentTag`（任务 Agent 能否接手）。它们遵循[交互约定](../guides/ui-guide.md#交互约定)。导入这些控件或读取 `refreshKey` 的 Source，应把 `dsh-mnemon` peer 最低版本声明为首个导出它们的 Starter 0.5.19。传入 `unembedded` 时，`WriteReceipt` 会多一行说明这条记忆没有向量，`embeddingManaged` 决定它的措辞：`false` 表示 DSH 不管理 Mnemon Native 嵌入配置，显示中性的说明；`true` 或不传则显示嵌入没有成功的提醒。dsh-mnemon 0.5.31 及更早版本会忽略 `embeddingManaged`。
+`dsh-tingfeng/client` 还导出默认 Source 使用的控件，让安装的 Source 与它们外观和行为一致：`SearchField`（带搜索图标的 DSH 输入框）、`SelectField`（带标签的 DSH 选择菜单，支持 `inline`、`size: 'sm'`、`hideLabel` 与 `ariaLabel`）、`WriteReceipt`（写入的结果、摘要与可选的查看操作）和 `TaskAgentTag`（任务 Agent 能否接手）。它们遵循[交互约定](../guides/ui-guide.md#交互约定)。导入这些控件或读取 `refreshKey` 的 Source，应把 `dsh-tingfeng` peer 最低版本声明为首个导出它们的 Starter 0.5.19。传入 `unembedded` 时，`WriteReceipt` 会多一行说明这条记忆没有向量，`embeddingManaged` 决定它的措辞：`false` 表示 DSH 不管理 Mnemon Native 嵌入配置，显示中性的说明；`true` 或不传则显示嵌入没有成功的提醒。dsh-tingfeng 0.5.31 及更早版本会忽略 `embeddingManaged`。
 
 ## 独立仓库验收
 
@@ -289,4 +289,4 @@ RSI 应保存可复现候选输入/制品，对照已知组合评估，经明确
 
 ## Source 的执行内状态
 
-`query` 与 `mutate` 接收冻结的 `MemorySourceViewContext`。从 dsh-mnemon 0.5.40 起，同一个 Source 在同一次执行中得到稳定的对象引用，可用作 `WeakMap` 键保存临时状态。独立执行即使固定了完全相同的 View，也会获得不同对象。不要用 `view.id` 或 ReadGrant id 保存临时授权：这些确定性标识可以重复。上下文仅含 View 身份与范围，不扩大读取权限，也不绕过 Action 授权。依赖此对象身份的 Source 应声明 dsh-mnemon peer 下限为 0.5.40。
+`query` 与 `mutate` 接收冻结的 `MemorySourceViewContext`。从 dsh-tingfeng 0.5.40 起，同一个 Source 在同一次执行中得到稳定的对象引用，可用作 `WeakMap` 键保存临时状态。独立执行即使固定了完全相同的 View，也会获得不同对象。不要用 `view.id` 或 ReadGrant id 保存临时授权：这些确定性标识可以重复。上下文仅含 View 身份与范围，不扩大读取权限，也不绕过 Action 授权。依赖此对象身份的 Source 应声明 dsh-tingfeng peer 下限为 0.5.40。

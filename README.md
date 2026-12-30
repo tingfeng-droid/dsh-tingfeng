@@ -84,7 +84,7 @@ Every step is explained in the UI guide; all screens, recordings and the capture
 | **Project Documents** | Designs, investigations, procedures and handoffs | Searched first, then read when relevant |
 | **Memory Spaces** | Durable facts, decisions, entities and their relationships | Recalled on demand from the enabled Providers |
 
-The default **Layered strategy** keeps runtime memory resident and reads the other two on demand. The **General strategy** offers every available source within one budget and lets the model decide how to use each. A **memory space** is one named, Provider-backed scope for long-term evidence; the Chinese product term is 记忆空间.
+The default **Layered strategy** keeps runtime memory resident and reads the other two on demand. Your **memory space** is one named, Provider-backed scope for long-term evidence; the Chinese product term is 记忆空间.
 
 ## Quick start
 

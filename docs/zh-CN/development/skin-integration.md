@@ -9,7 +9,7 @@
 Sidebar 与会话标签页共用以下根选择器：
 
 ```css
-[data-dsh-plugin="dsh-mnemon"][data-dsh-part="mnemon-view"]
+[data-dsh-plugin="dsh-tingfeng"][data-dsh-part="mnemon-view"]
 ```
 
 受支持的背景变量为 `--mn-bg`、`--mn-backdrop`、`--mn-surface` 和 `--mn-block-fill`。值类型、默认合成、层叠优先级与继承范围以[界面指南的皮肤约定](../guides/ui-guide.md#theme-skin-overrides)为准。未覆盖时保留默认背景，官方主题保持不透明。
@@ -20,7 +20,7 @@ Sidebar 与会话标签页共用以下根选择器：
 
 原生 Sidebar 入口与“插件”一样，由 DSH 通过 `sidebar.panellist` 渲染。因此，皮肤的原生面板行规则统一提供颜色、字体、间距、选中状态和折叠表现。Mnemon 只提供标签及跟随请求尺寸的图标；上面的工作台背景契约作用于打开后的页面。
 
-替换布局若没有原生面板席位，Mnemon 会在“新建会话”下方插入自己的入口：`[data-dsh-plugin="dsh-mnemon"][data-dsh-part="sidebar-entry"]`。它沿用 DSH 面板行的数值：继承的 14px 字号、主要文字色、36px 行高配 `7px 8px` 内边距与 `0 2px` 外边距、`--dsw-radius-md` 圆角、16px 图标（折叠侧栏为 18px），悬停与打开状态使用同一悬停背景。打开时还会设置 `data-active` 与 `aria-current="page"`。重绘原生面板行的皮肤可以用该选择器保持一致。
+替换布局若没有原生面板席位，Mnemon 会在“新建会话”下方插入自己的入口：`[data-dsh-plugin="dsh-tingfeng"][data-dsh-part="sidebar-entry"]`。它沿用 DSH 面板行的数值：继承的 14px 字号、主要文字色、36px 行高配 `7px 8px` 内边距与 `0 2px` 外边距、`--dsw-radius-md` 圆角、16px 图标（折叠侧栏为 18px），悬停与打开状态使用同一悬停背景。打开时还会设置 `data-active` 与 `aria-current="page"`。重绘原生面板行的皮肤可以用该选择器保持一致。
 
 原生主面板仅在最外层预留一次 DSH 的 `--dsh-frame-top-clearance`，保证桌面窗口控件可用。页面层位于 body 装饰层之上、DSH 窗口控件之下；皮肤不应再给内部工作台叠加窗口标题栏偏移。
 
@@ -36,7 +36,7 @@ Sidebar 与会话标签页共用以下根选择器：
 
 ```css
 html[data-dsh-skin="my-glass-skin"]
-[data-dsh-plugin="dsh-mnemon"][data-dsh-part="mnemon-view"] {
+[data-dsh-plugin="dsh-tingfeng"][data-dsh-part="mnemon-view"] {
   --mn-bg: var(--dsw-alias-bg-base);
   --mn-backdrop: var(--mn-bg);
   --mn-surface: var(--mn-bg);

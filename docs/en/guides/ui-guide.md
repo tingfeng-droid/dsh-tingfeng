@@ -39,22 +39,22 @@ Temporary progress, guesses and secrets are not written.
 
 ### Save to memory
 
-**Select the brain mark under a reply, edit the candidate, send it to the task Agent, then view the new memory from the receipt**
+**Select the brain mark under a reply, edit the candidate, save it to the default Memory Space, then view the new memory from the receipt**
 
 Each finished reply has a brain-shaped **Save to memory** in its action strip, the same mark as the Memory System; the database icon beside it is DSH's usage, not memory. Selecting it reads that reply and opens a dialog:
 
-- The title is **Save to memory**, with one line on what happens to the text. **Task Agent ready** means the task Agent can take it.
+- The title is **Save to memory**, with one line on what happens to the text. A tag beside the candidate reports whether the background task model route is available; saved text itself never calls it.
 - **Candidate (editable)** starts with the whole reply; usually you keep only the sentence worth remembering. **Cancel** changes nothing.
 - **Save to** picks where it goes:
-  - **Let the Agent decide** is the default while a task Agent can write. **Send to task Agent** hands the text to an independent task Agent, which decides whether it is worth keeping, picks the right Memory Space, removes duplicates, distils and writes, outside the conversation.
-  - **Working memory (MEMORY.md)**, **User profile (USER.md)** or an active Memory Space by name: **Save** writes the text there at once, through the same write as that place's page; no task Agent decides where it goes. Working memory and the user profile keep it as one line. Before saving, the dialog says when the text is too long for one entry or for the file, and when the file is full: working memory then keeps part of its entries and moves the rest out, and a task Agent condenses the user profile, which needs one.
+  - **Default Memory Space (default)** is the default while a Memory Space Provider can take writes. **Save** writes the candidate verbatim to the `default` Memory Space as a mechanical direct write: it creates no task Agent, removes no duplicates and neither distils nor rewrites the text.
+  - **Working memory (MEMORY.md)**, **User profile (USER.md)** or an active Memory Space by name: **Save** writes the text there at once, through the same write as that place's page. Working memory and the user profile keep it as one line. Before saving, the dialog says when the text is too long for one entry or for the file, and when the file is full: working memory then keeps part of its entries and moves the rest out, and the user profile is condensed mechanically.
   - A place is listed while its layer is on, its component runs and its writes are not switched off.
-  - Without a task Agent, or without a Memory Space Provider, the dialog starts on **Working memory** while it is listed. With no place open at all, it says so and sending stays closed.
-- A receipt follows: the outcome (**Saved**, **Updated**, **Submitted; the Provider confirms later**, **Skipped**, **Partly saved**, **Not finished** or **Failed**), a summary of where the text went, and a link to it: **View in Memory Spaces**, or Runtime Memory for working memory and the user profile. A memory saved without a vector gets a line saying so: semantic matching misses it until the vector is filled in from the Mnemon Native embedding settings on [Memory Spaces' page](#memory-spaces-page), and keyword search still finds it. While **Manage embedding settings in DSH** is off, as it is by default, the line is a plain note that no embedding service is available; while it is on, the line is a caution that the embedding service set up there did not produce a vector. **Cancel** becomes **Close**. Sending the same text to the same place again needs an edit, and with **Let the Agent decide** the task Agent takes the edited text as a new candidate; another place, or a send that failed, takes it as it is.
+  - Without a Memory Space Provider, the dialog starts on **Working memory** while it is listed. With no place open at all, it says so and saving stays closed.
+- A receipt follows: the outcome (**Saved**, **Updated**, **Submitted; the Provider confirms later**, **Skipped**, **Partly saved**, **Not finished** or **Failed**), a summary of where the text went, and a link to it: **View in Memory Spaces**, or Runtime Memory for working memory and the user profile. A memory saved without a vector gets a line saying so: semantic matching misses it until the vector is filled in from the Mnemon Native embedding settings on [Memory Spaces' page](#memory-spaces-page), and keyword search still finds it. While **Manage embedding settings in DSH** is off, as it is by default, the line is a plain note that no embedding service is available; while it is on, the line is a caution that the embedding service set up there did not produce a vector. **Cancel** becomes **Close**. Sending the same text to the same place again needs an edit. With **Default Memory Space (default)**, edited text replaces the earlier candidate for that message; another place, or a send that failed, takes it as it is.
 
-| Edit the candidate | Choose where it goes | The task Agent's receipt |
+| Edit the candidate | Choose where it goes | The receipt after saving |
 |---|---|---|
-| **Save to memory with Task Agent ready and the candidate cut down to one fact** | **Save to open: Let the Agent decide, Working memory (MEMORY.md), User profile (USER.md), and the Lumen project and Team conventions Memory Spaces** | **Receipt: saved in the Lumen project Memory Space and linked to the earlier note on the synchronous SDK, with View in Memory Spaces** |
+| **Save to memory with the candidate cut down to one fact** | **Save to open: Default Memory Space (default), Working memory (MEMORY.md), User profile (USER.md), and the Lumen project and Team conventions Memory Spaces** | **Receipt: saved in the Lumen project Memory Space and linked to the earlier note on the synchronous SDK, with View in Memory Spaces** |
 
 **Save to memory** at the top of Memory Spaces opens the Memory Spaces dialog, without the conversation's **Save to** choice. The turn memory bar and the Save to memory button are on by default and can be turned off under [Interface](#interface). In the conversation-tab placement, these entries open the Memory System tab of the conversation they came from; with several eligible tabs in split panes, open the intended one yourself.
 
@@ -69,7 +69,7 @@ Each finished reply has a brain-shaped **Save to memory** in its action strip, t
 
 The Memory System has five pages, named by the components that provide them: **Status**, **Runtime memory**, **Project Documents**, **Memory Spaces** and **Skills**. An installed Source adds its own page the same way. Turning off a Source or its memory layer hides its tabs; turning it back on restores them. If the open page is turned off, the view returns to Status. The configuration entry stays available, and an enabled Source that fails to run keeps its diagnostic tab. The header shows the connection and the composing main strategy, for example *Connected · Layered strategy*, the storage scope, **Refresh** and a gear that opens the Plugins page. **Refresh** reloads the open page, so pages carry no refresh or sync buttons of their own.
 
-When the panel is at most 520px wide, the title and actions share the first row and the workspace selector uses a second row. The connection dot, refresh, gear and any Back to chat action remain available. Remote read-only and paused idle-review guidance share a **Notices** summary: select it to expand the full text, or select it again to collapse it. This choice stays while switching pages. Errors, composition diagnostics and restart reminders remain visible. Wider panels show the full notices as before.
+When the panel is at most 520px wide, the title and actions share the first row and the workspace selector uses a second row. The connection dot, refresh, gear and any Back to chat action remain available. Remote read-only guidance uses a **Notices** summary: select it to expand the full text, or select it again to collapse it. This choice stays while switching pages. Errors, composition diagnostics and restart reminders remain visible. Wider panels show the full notices as before.
 
 By default the Memory System is a sidebar entry that keeps its page when you come back. Opened from a turn's item, a page lands on that item; a tab in the header opens the page fresh. Under **Interface → Memory System opens in**, choose **Conversation tab** to open it inside a conversation instead; the pages are the same. **Back to chat** and Escape return to the conversation.
 
@@ -127,7 +127,7 @@ Conversation tools bind Project Documents to the session workspace (`session.hea
 
 When a memory space can take the index, for an explicit archive or capacity maintenance, an independent task Agent without memory tools proposes a summary and one eligible memory space. A local archive needs no task Agent: the Host moves the original and notes why there is no index. The Host validates it, adds the exact cold path and content hash, writes the index and records lineage before moving the original. An invalid proposal changes nothing. If the move fails, the Host removes only the index it just created; existing verified indexes are reused and never deleted. If cleanup fails or the Provider outcome is uncertain, inspect the reported destination before retrying.
 
-Archiving moves only the managed original and leaves a cold-reference index; the legacy idle review engine was removed in 3.0 and no longer edits documents in the background.
+Archiving moves only the managed original and leaves a cold-reference index; the background idle scanning engine was removed in 3.0 and no longer edits documents in the background.
 
 </details>
 
@@ -168,7 +168,7 @@ Each space declares what its Provider can really supply. Mnemon Native gives typ
 
 **Save to memory on the Memory Spaces page**
 
-**Save to memory** here works like the conversation's dialog with **Let the Agent decide**: write the candidate, send it to the task Agent, and view the result under **Content** from the receipt. Open **Advanced options** only when a target, category or importance is genuinely required.
+**Save to memory** here works like the conversation's default destination: write the candidate, save it directly to the `default` Memory Space, and view the result under **Content** from the receipt. Open **Advanced options** only when a target, category or importance is genuinely required.
 
 ### On a phone
 
@@ -203,7 +203,7 @@ A change saved from another window, or an edit of the profile, shows up without 
 
 **The main strategy selector: Layered strategy**
 
-- **Layered strategy** is the only main strategy shipped in 3.0: it keeps runtime memory resident, reads Documents and Memory Spaces on demand and runs runtime capacity maintenance. 3.0 removed the General strategy, Light context, Active capture and Scoped composition enhancements.
+- **Layered strategy** is the only main strategy shipped in 3.0: it keeps runtime memory resident, reads Documents and Memory Spaces on demand and runs runtime capacity maintenance. 3.0 ships no alternative main strategy or enhancement packages.
 
 When the active Strategy does not drive runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. Manual actions keep their existing permissions.
 
@@ -224,7 +224,7 @@ The gear on a row, the gear beside **Main strategy**, and a component's name any
 
 - **Runtime memory's page**: **User profile scope** and **Capacity limits**. *Shared globally* combines a global `USER.md` with workspace or custom `MEMORY.md`, without moving either. Set each capacity in bytes and choose **Apply**, or **Discard changes** to restore the saved values. Lowering a limit does not delete existing entries; see [Runtime Memory budgets](../reference/configuration.md#runtime-memory-budgets).
 - **Memory Spaces' page**: the **Memory providers**. Mnemon Native is the only bundled Provider in 3.0 and, expanded, holds only its embedding settings; external Provider plugins are no longer bundled, and storage is fixed at one global storage root.
-- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces, document archiving and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; 3.0 removed idle-review switches and parameters.
+- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces, document archiving and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; 3.0 has no automatic background review switches or parameters.
 
 **Skills' page under Plugins: local skill management, local skill pack import/export and Sidebar entry**
 
@@ -272,7 +272,7 @@ Below the configuration, DSH lists the components the Starter includes under the
 | **Inspected workspace** | The Memory System header | Which `<workspace>/.mnemon` the pages show and edit |
 | **Effective workspace** | The current conversation's working directory | Which root conversation tools, commands and lifecycle hooks use |
 
-You can inspect project B while talking in project A. The conversation stays on A; Save to memory, Ask Agent, Tidy names and descriptions and document archiving started from the Memory System run as task Agents scoped to B. Remote Provider namespaces never change with the DSH workspace. Global and custom storage resolve to one root and need no alignment.
+You can inspect project B while talking in project A. The conversation stays on A; retained task Agent work such as Ask Agent, Tidy names and descriptions and document archiving started from the Memory System runs scoped to B. Save to memory is a mechanical direct write and creates no task Agent. Remote Provider namespaces never change with the DSH workspace. Global and custom storage resolve to one root and need no alignment.
 
 <a id="theme-skin-overrides"></a>
 
@@ -306,7 +306,7 @@ Use the paired selector in an unlayered stylesheet. Its specificity `(0,2,0)` be
 Memory surfaces follow one set of conventions everywhere:
 
 - **One mark**: the turn memory bar, Save to memory and the Memory System in the sidebar share the brain mark; DSH's database icon means usage, not memory.
-- **One name, one receipt**: writing to long-term memory is called **Save to memory** everywhere, and the task Agent, or the place you choose in a conversation, answers with the same receipt.
+- **One name, one receipt**: writing to long-term memory is called **Save to memory** everywhere, and the mechanical direct write, or the place you choose in a conversation, answers with the same receipt.
 - **Names over identifiers**: memories are referred to by title, content and space name, never by raw id or path; **Copy ID** stays on the cards for when you need one.
 - **The same controls**: search boxes, choices, switches and dialog buttons use DSH's input, selector, switch and outlined Cancel; menus and tooltips open above dialogs.
 - **Refresh lives in the header**: **Refresh** reloads the open page; pages carry no refresh or sync buttons of their own.

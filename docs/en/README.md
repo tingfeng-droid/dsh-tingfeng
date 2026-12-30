@@ -2,9 +2,9 @@
 
 [简体中文](../zh-CN/README.md) | **English** | [Project home](../../README.md)
 
-dsh-mnemon gives DeepSeek Harness three kinds of memory: **runtime memory** in every turn, **Project Documents** searched when a question needs them, and **Memory Spaces** for durable evidence on the Provider you choose. A main strategy decides how they take part in each turn; you pick it, and any enhancements, on the Plugins page. Start with the default Layered strategy; you never need to manage plugins to use it.
+dsh-tingfeng gives DeepSeek Harness three kinds of memory: **runtime memory** in every turn, **Project Documents** searched when a question needs them, and **Memory Spaces** for durable evidence on the Provider you choose. The Layered strategy is the only main strategy shipped in 3.0 and decides how they take part in each turn; you pick components on the Plugins page, and never need to manage plugins to use the system.
 
-**The Memory composition board on the dsh-mnemon plugin page**
+**The Memory composition board on the dsh-tingfeng plugin page**
 
 ## Use the system
 
@@ -39,6 +39,8 @@ dsh-mnemon gives DeepSeek Harness three kinds of memory: **runtime memory** in e
 | Contribute: the rules, the scripts and the design plans | [CONTRIBUTING](../../CONTRIBUTING.md) · [Scripts](../../scripts/README.md) · [Design plans](../plans/README.md) |
 
 ## What is new
+
+3.0 is the current release line. The earlier 0.5.x notes below are kept as historical release records only; several components they mention no longer ship in 3.0.
 
 v0.5.40 supports immediate edits to newly created Documents, explains inactive strategy maintenance and workspace ownership, fixes Skills scrolling, and verifies published DSH 0.2.2-rc.1. v0.5.39 fixes accepted-turn memory access, PTC history, Unicode activity summaries and Git authors, adds skill draft destinations, and supports current DSH RC and alpha contracts. v0.5.38 reduces redundant conversation-switch reads, respects idle-review tool guards, retains optional review quotas across restarts, and improves small-screen controls and ByteRover startup. v0.5.37 adds skill task model choices and Runtime capacity settings, improves evolution scrolling, and verifies embedding model usability. v0.5.36 fixes frozen skill-review suggestions, adds independent suggestion controls and an optional directory chooser, adapts the rc.3 model directory, and clarifies OpenViking text writes. v0.5.35 improves Skills Trash and text-only evals, preserves Runtime importance and sync overflow, fixes Provider writes and score handling, and exposes workspace identity helpers. v0.5.34 adds Skills, an experimental component that manages the DSH skills a workspace loads, improves them from your conversations with backtested drafts you adopt, keeps each skill's test cases, and installs more from skills.sh, GitHub and Agent Skills sites. v0.5.33 lets Git sync find its token whatever Git configures, offers gitee.com the user name it takes, keeps memory tasks from leaving empty conversations in DSH's lists, and documents how the desktop app updates from 0.5.30 and earlier on DSH 0.2.1. All releases · Roadmap · Historical evidence
 

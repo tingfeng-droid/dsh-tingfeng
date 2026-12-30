@@ -2,45 +2,26 @@
 
 [简体中文](../../zh-CN/reference/compatibility.md) | **English** | [Documentation](../README.md)
 
-The Starter pins a tested combination of official plugins. The table records verification scope, not a promise that every upstream release or account configuration works.
+## Supported releases in 3.0
+
+3.0 is the current release line. Every package declares `engines.node >=22.13.0` and `engines.dsh >=0.3.0`; DSH 0.2.x and older are rejected at install time. The bundled distribution contains the root package plus six plugins: Runtime, Documents, Memory Spaces and Skills Sources, the Layered strategy, and the Mnemon Native Provider. The General strategy, the optional enhancement packages and the third-party Provider set are no longer part of 3.0; [Migration to 3.0](../guides/migration-3.0.md) lists what changed and how existing configuration is handled.
 
 | Component | Baseline | What is verified |
 |---|---|---|
-| DSH current RC | `0.2.2-rc.1` | Published npm `next` on 2026-11-04. Full installed-Host tests and packed Starter installation/upgrade checks run on Node 24.22.2; the Host requires Node >=24.9.0. |
-| DSH development baseline | `0.2.1-rc.5` | Pinned development dependencies and an installed-Host CI target on Node 22.13. The npm `latest` tag still pointed here on 2026-11-04. |
-| DSH earlier supported hosts | `0.2.0-rc.2`, `0.2.1-rc.3` | CI runs every root test against these installed packages. See [DSH 0.2.0 and 0.2.1](#dsh-020-and-021) for version differences; the supported range still admits 0.2.1-rc.1 and rc.2. |
-| Node.js | `22.13` and `24` | Source CI and packed-artifact CI respectively; development requires `^22.13.0 \|\| >=24.11.0` |
-| Node.js 20 | Public package imports only | Does not establish that the DSH Host runs on Node 20 |
-| Mnemon Native CLI | `0.2.9`; embedding model checks require `0.2.13+` | Opt-in tests against a real CLI and disposable data; install the CLI separately. Older versions retain their other commands, but Test status asks for an upgrade because their availability fields only establish provider reachability |
-| Third-party Providers | Adapter contracts and fixtures | Does not establish live cloud-account conformance or upstream availability |
+| DSH | `0.3.x` and `0.4.x` (`0.4.0-alpha.1` development baseline) | `tests/dsh-host-compatibility.spec.ts` runs DSH's own pre-install compatibility check over all seven package manifests for supported and rejected releases |
+| Node.js | `>=22.13.0` | Root, plugin and standalone Client tests run on Node 22/24 |
+| Mnemon Native CLI | Bundled `0.2.10` for the default Windows helper, or another installed CLI | Tests use temporary data directories only; never a personal `~/.mnemon` root |
+| Memory Space Providers | Mnemon Native only | Third-party Provider plugins follow their own installation and compatibility notes |
 
-DSH 0.2.2 support targets the official published **0.2.2-rc.1**. Alpha builds are no longer compatibility or CI targets; users on alpha should upgrade to the published RC. The broad manifest range is an installation gate, not a promise of alpha support. Earlier isolated alpha Host evidence is retained as a historical record only.
-
-DSH 0.2.1-rc.3 and the current RC target fetch the official API-key model directory over the network. The task Agent model selector allows that Provider up to six seconds, covering DSH's default five-second request budget; other Providers retain their three-second bound. This changes directory loading only, not model selection, inference timeouts or saved configuration.
-
-The manifest admits `>=0.2.0-rc.2 <0.2.1-0 || >=0.2.1-rc.1 <0.3.0-0`: DSH 0.2.0 from 0.2.0-rc.2, and DSH 0.2.1 and the later 0.2 releases from 0.2.1-rc.1, final releases included. DSH 0.2.1 reads the range from the Starter's `engines.dsh`; DSH 0.2.0 reads it from the Starter's DSH peers (`dsh-app-boot`, which is optional, and `dsh-typert-protocol`), which state the same range. Before DSH installs a plugin, and each time a profile starts, it checks the range against its own version, prereleases included, and refuses a release that excludes it or turns it off. `tests/dsh-host-compatibility.spec.ts` runs DSH's own check over all 19 package manifests, for the supported releases and for those no longer supported. The five Strategy packages require `dsh-mnemon ^0.5.17`, whose extension SDK they use; the Documents Source requires `^0.5.40` for execution-local creation tracking, Memory Spaces and Runtime require `^0.5.19`, and Skills requires `^0.5.37`. The Providers depend on the Memory Spaces Source instead.
-
-Published DSH 0.2.2-rc.1 places tool execution into separate native/PTC executor plugins and changes `tools.execute()` to a batch API. Mnemon detects the published `setExecutor()` capability, submits one correlated call, and accepts only its matching final outcome. The Host still owns guards, pre/post policy and PTC dispatch. Automatic admission also needs the in-turn audit fix from #541; the missing-View case in #542 is a separate fix. This compatibility change uses published npm packages and isolated synthetic profiles; it does not change DSH source, storage formats, or the supported version range. Verification scope and upstream references are recorded in current DSH evidence.
-
-Source tool activation uses the published DSH `tools.register()` disposer and scoped `tools.get()` contracts on supported 0.2.0/0.2.1 Hosts. Child allowlists omit unregistered optional tools before DSH applies `restrict()`. Initial Loader-managed startup publishes named families in historical registry order after `Loader.await()`; later reactivation appends them without restarting surviving tools. DSH independently sorts wire schemas by default. Source configuration transactions retain the prior inventory until their final committed state. Synthetic Host evidence records local schema updates, surviving Documents/Runtime writes, and spawn/fork review coverage; remote compatibility CI remains required for the PR head. Storage formats, Provider contracts and existing View authority checks are unchanged.
-
-<a id="host-behavior-on-a-first-install"></a>
-
-Git sync keeps its existing settings and payload formats. The saved default author pair now follows the mirror's Git identity before using the placeholder; other custom pairs retain precedence. Retrying an author-rejected sync rebuilds only the unpublished mirror commit from current memory and preserves published history. On rollback to 0.5.38 or earlier, select **This computer's Git** (blank author fields) or **Custom** to retain the real identity; those releases interpret the default pair literally. See [Git repository sync](../guides/operations.md#git-repository-sync).
-
-Installing for the first time? How DSH chooses the registry, and why its result card shows the package's English description, is in [Install and start](../guides/installation.md#3-install-and-enable-dsh-tingfeng); why a release younger than 24 hours can install an earlier one is under [Common problems](../guides/installation.md#common-problems).
+The manifest range is an installation gate, not a promise that every prerelease works. Compatibility with pre-3.0 releases is recorded below as historical context for upgrades; those sections keep their original anchors so existing links continue to resolve.
 
 <a id="older-dsh-releases"></a>
 
-**Older DSH releases.** Keep the dsh-mnemon release that supports your DSH until you upgrade the host:
+**Older DSH releases (historical).** Before 3.0, each package release supported a narrow DSH range. Those notes describe pre-3.0 releases only; 3.0 requires DSH `>=0.3.0` and a matching 3.0 plugin release.
 
-| DSH | dsh-mnemon |
-|---|---|
-| `0.1.7-rc.2`, `0.2.0-rc.1`, `0.2.1-alpha.2` | `0.5.30` |
-| `0.2.1-alpha.3` and later alphas | None works in full: memory subagents and **Check versions → Update** fail in 0.5.30. Upgrade DSH to `0.2.1-rc.2` or later |
-| `0.1.5-rc.1` to `0.1.7-alpha.1` | `0.5.16` |
+<a id="host-behavior-on-a-first-install"></a>
 
-What those hosts needed is kept under [Older DSH hosts](#older-dsh-hosts). How each release was verified, and the earlier Headless and WebUI records that remain historical evidence, are under [Verification and evidence](#verification-and-evidence).
+Installing for the first time? How DSH chooses the registry, and why its result card shows the package's English description, is in [Install and start](../guides/installation.md#3-install-and-enable-dsh-tingfeng); why a release younger than 24 hours can install an earlier one is under [Common problems](../guides/installation.md#common-problems).
 
 ### Published DSH 0.2.2 RC1 and issue #554
 
@@ -53,15 +34,15 @@ The installed RC and packed Starter use the Host's own dependencies. Tests resol
 ## Upgrade the default installation
 
 1. Export a Mnemon Pack and protect any required Provider connection backup as described in [Operations](../guides/operations.md#backup-and-recovery).
-2. Upgrade `dsh-mnemon` in each DSH profile that uses it, with **Check versions → Update** or the [commands in Install and start](../guides/installation.md#update-and-uninstall). The Starter installs its exact plugin versions; do not update its child packages independently and assume the resulting mixture is tested. Moving to another DSH release as well? Follow the [upgrade order](#upgrade-order).
+2. Upgrade `dsh-tingfeng` in each DSH profile that uses it, with **Check versions → Update** or the [commands in Install and start](../guides/installation.md#update-and-uninstall). The Starter installs its exact plugin versions; do not update its child packages independently and assume the resulting mixture is tested. Moving to another DSH release as well? Follow the [upgrade order](#upgrade-order).
 3. Restart DSH after installing new package code. Check **Memory System → Status**, then read an existing Runtime entry, Document and active Memory Space.
 4. Verify the selected storage scope before writing. Changing the scope selects a different authority; it does not migrate data.
 
 ### Upgrade order
 
-Update dsh-mnemon on your current DSH first, then upgrade DSH. On DSH 0.1.7-rc.2 that means dsh-mnemon 0.5.30 first (`dsh plugin --profile web add dsh-mnemon@0.5.30`); then install DSH 0.2.0-rc.2 or 0.2.1-rc.2 and update dsh-mnemon again. If DSH was upgraded first, DSH 0.2 turns a release before 0.5.19 off, with memory data untouched, and updating the plugin brings it back; on DSH 0.2.1, releases up to 0.5.30 keep running, but their memory subagents and **Check versions → Update** fail until you update. Do not use `allow-version` to let an unsupported release through.
+Update dsh-tingfeng on your current DSH first, then upgrade DSH. On DSH 0.1.7-rc.2 that means dsh-tingfeng 0.5.30 first (`dsh plugin --profile web add dsh-tingfeng@0.5.30`); then install DSH 0.2.0-rc.2 or 0.2.1-rc.2 and update dsh-tingfeng again. If DSH was upgraded first, DSH 0.2 turns a release before 0.5.19 off, with memory data untouched, and updating the plugin brings it back; on DSH 0.2.1, releases up to 0.5.30 keep running, but their memory subagents and **Check versions → Update** fail until you update. Do not use `allow-version` to let an unsupported release through.
 
-On DSH 0.2.1, **Check versions → Update** in dsh-mnemon 0.5.30 and earlier stops with `already-installed`. Quit DSH, run `dsh plugin --profile web add dsh-mnemon@<version>`, then start DSH again. The command line does not manage the desktop app's `desktop` profile: there, uninstall dsh-mnemon on the Plugins page and add it again with **Add plugin** as `dsh-mnemon@<version>`, then quit the app completely and open it again. Your memory data and settings stay. Later updates go through **Check versions** as usual.
+On DSH 0.2.1, **Check versions → Update** in dsh-tingfeng 0.5.30 and earlier stops with `already-installed`. Quit DSH, run `dsh plugin --profile web add dsh-tingfeng@<version>`, then start DSH again. The command line does not manage the desktop app's `desktop` profile: there, uninstall dsh-tingfeng on the Plugins page and add it again with **Add plugin** as `dsh-tingfeng@<version>`, then quit the app completely and open it again. Your memory data and settings stay. Later updates go through **Check versions** as usual.
 
 ### Upgrading from v0.4
 
@@ -75,20 +56,20 @@ Independent plugin authors use declared peer ranges and public exports. Old priv
 
 ## DSH 0.2.0 and 0.2.1
 
-dsh-mnemon runs the same on both releases, with the same memory data.
+dsh-tingfeng runs the same on both releases, with the same memory data.
 
-Turn memory registers with a stable ID in DSH's `conversation.chat.turnTail` list slot and checks that the turn is complete before reading or showing activity. The sidebar placement and the `dsh-mnemon` page under Plugins follow DSH's public default/main session binding; the conversation-tab placement and Better Sidebar keep their explicit owning session. DSH keeps live settings in profile Config and edits a plugin's configuration on its page under Plugins; Mnemon's configuration page writes through it. Memory data and Provider formats do not change.
+Turn memory registers with a stable ID in DSH's `conversation.chat.turnTail` list slot and checks that the turn is complete before reading or showing activity. The sidebar placement and the `dsh-tingfeng` page under Plugins follow DSH's public default/main session binding; the conversation-tab placement and Better Sidebar keep their explicit owning session. DSH keeps live settings in profile Config and edits a plugin's configuration on its page under Plugins; Mnemon's configuration page writes through it. Memory data and Provider formats do not change.
 
-Where the two differ, dsh-mnemon takes the path each one offers:
+Where the two differ, dsh-tingfeng takes the path each one offers:
 
-- **Memory subagents.** DSH 0.2.0 starts a child with the one-shot `subagents.start`, and its spawn and fork providers take the child's instructions and tool filter in the start request. DSH 0.2.1 starts every child as a managed activation (`startActivation`, [#356](https://github.com/omdsh-dev/dsh-tingfeng/issues/356)) and takes neither: a child runs with its parent's tools and instructions, or with an Agent Preset named for it. On DSH 0.2.1 dsh-mnemon starts each memory subagent with caller delivery, so the result returns to Mnemon and the conversation gets no completion notice, and it registers the child's instructions and tool list in the child's own scope while DSH publishes it, before its first step and before other plugins see it. Either way the child sees only its memory tools and its result tool. This covers Save to memory, Memory Space writes such as `mnemon_remember`, USER.md compaction, working-memory archiving, idle review, Document archive and Git sync's reconciliation review. On DSH 0.2.1 only a provider whose children DSH creates in this process, such as its spawn and fork, is used this way; any other is refused before it starts, so a memory task never runs with the conversation's tools.
+- **Memory subagents.** DSH 0.2.0 starts a child with the one-shot `subagents.start`, and its spawn and fork providers take the child's instructions and tool filter in the start request. DSH 0.2.1 starts every child as a managed activation (`startActivation`, [#356](https://github.com/omdsh-dev/dsh-tingfeng/issues/356)) and takes neither: a child runs with its parent's tools and instructions, or with an Agent Preset named for it. On DSH 0.2.1 dsh-tingfeng starts each memory subagent with caller delivery, so the result returns to Mnemon and the conversation gets no completion notice, and it registers the child's instructions and tool list in the child's own scope while DSH publishes it, before its first step and before other plugins see it. Either way the child sees only its memory tools and its result tool. This covers Save to memory, Memory Space writes such as `mnemon_remember`, USER.md compaction, working-memory archiving, background review, Document archive and Git sync's reconciliation review. On DSH 0.2.1 only a provider whose children DSH creates in this process, such as its spawn and fork, is used this way; any other is refused before it starts, so a memory task never runs with the conversation's tools.
 - **Continuable memory tasks on DSH 0.2.1.** Every local child is continuable there:
-  - a child started under the conversation, such as a delegated write or an idle review, is listed among its subagents as continuable. A later message from the model, or one you send it from that list, resumes it outside Mnemon's delegation, with the conversation's own tools and instructions. Once its task has finished, Mnemon refuses it every memory tool, so it can only reply ([#387](https://github.com/omdsh-dev/dsh-tingfeng/issues/387)). Mnemon cannot remove these entries, so leave them and ask in the conversation instead;
+  - a child started under the conversation, such as a delegated write or an background review, is listed among its subagents as continuable. A later message from the model, or one you send it from that list, resumes it outside Mnemon's delegation, with the conversation's own tools and instructions. Once its task has finished, Mnemon refuses it every memory tool, so it can only reply ([#387](https://github.com/omdsh-dev/dsh-tingfeng/issues/387)). Mnemon cannot remove these entries, so leave them and ask in the conversation instead;
   - while it runs, it takes one of the conversation's subagent slots (`maxActiveSubagents`, 8 by default). With all of them taken, a memory task fails with `subagent limit reached`.
 
   On DSH 0.2.0 a memory task cannot be resumed.
 - **Working directory.** Before each step DSH 0.2.1 returns an Agent to its session's original directory when the current one is gone, and stops it when that is gone too. A background memory task for a workspace whose folder was deleted or moved therefore keeps that workspace, whose memory it works on, and runs from the first existing workspace or where DSH started. DSH 0.2.0 keeps no working directory per session.
-- **Check versions → Update.** DSH 0.2.0 installs the new version through its own installer. With hot reload, DSH 0.2.1 no longer installs over a plugin the profile has: another version replaces it only after it is removed, which would stop dsh-mnemon halfway through its own update, and a failed install would leave the profile without it. There dsh-mnemon runs DSH's own `dsh plugin add` for the new version ([how updates work](../guides/operations.md#version-checks-and-updates)). It holds the profile's lock, uses the package manager DSH was started with, and refuses a release incompatible with the running DSH before it installs anything. Where DSH offers no such command, the error names the `dsh plugin` command to run with DSH stopped. On both releases a restart applies the update. dsh-mnemon 0.5.30 and earlier stop on DSH 0.2.1 with `DSH could not install dsh-mnemon@<version>: already-installed`; update those once as [Upgrade order](#upgrade-order) describes.
+- **Check versions → Update.** DSH 0.2.0 installs the new version through its own installer. With hot reload, DSH 0.2.1 no longer installs over a plugin the profile has: another version replaces it only after it is removed, which would stop dsh-tingfeng halfway through its own update, and a failed install would leave the profile without it. There dsh-tingfeng runs DSH's own `dsh plugin add` for the new version ([how updates work](../guides/operations.md#version-checks-and-updates)). It holds the profile's lock, uses the package manager DSH was started with, and refuses a release incompatible with the running DSH before it installs anything. Where DSH offers no such command, the error names the `dsh plugin` command to run with DSH stopped. On both releases a restart applies the update. dsh-tingfeng 0.5.30 and earlier stop on DSH 0.2.1 with `DSH could not install dsh-tingfeng@<version>: already-installed`; update those once as [Upgrade order](#upgrade-order) describes.
 - **Incompatible releases.** When DSH refuses an update as incompatible, the error names what the release needs: `requires DSH ^0.3.0` where DSH 0.2.1 reports the release's requirements, `requires @deepseek-ai/dsh ^0.3.0` where DSH 0.2.0 reports its peers.
 - **Plugins page.** DSH 0.2.0 lists the Starter's grouping row as an off component; see [the bundle component list on DSH 0.2.0](#the-bundle-component-list-on-dsh-020). DSH 0.2.1 lists only the components.
 
@@ -100,7 +81,7 @@ DSH desktop windows load from the app's own `dsh-app://app/` address instead of 
 
 ## Installing and enabling the Starter without a restart
 
-Desktop generation directories and pnpm installs can expose only the `dsh-mnemon` root in the profile, as first seen on DSH `0.1.7-rc.2`. The component packages exist in its dependency tree, but a host started without the bundle selected may still use its startup package-resolution table. First activation then reports `ERR_MODULE_NOT_FOUND` for Runtime, Documents, Memory Spaces and the default Strategy.
+Desktop generation directories and pnpm installs can expose only the `dsh-tingfeng` root in the profile, as first seen on DSH `0.1.7-rc.2`. The component packages exist in its dependency tree, but a host started without the bundle selected may still use its startup package-resolution table. First activation then reports `ERR_MODULE_NOT_FOUND` for Runtime, Documents, Memory Spaces and the default Strategy.
 
 The Starter's component group `mnemon-bundle` (the module `dsh-tingfeng/bundle`) prepares dependency resolution and then mounts its children with DSH's own `cordis:group`. It uses the host's public package-resolution service, preserves startup routes for other bundles, and lets the host reject incompatible module rebinding. It does not flatten packages, rewrite profile links or patch DSH. Existing Entry IDs, the core disable gate, independent component choices and memory data stay intact. In 0.5.18 and 0.5.19 a separate readiness entry, `dsh-tingfeng/starter` (`mnemon-starter`), did this, and the group waited for its `mnemonStarterReady`. From 0.5.20 they are one entry: the Plugins page no longer shows a separate readiness row, and the group cannot be left waiting because that row was turned off.
 
@@ -114,14 +95,14 @@ A fresh installation through the official WebUI can use **Enable now** in the sa
 
 ## The bundle component list on DSH 0.2.0
 
-On DSH 0.2.0, as on 0.1.7, the **Plugins → dsh-mnemon** detail page lists the internal `mnemon-bundle` container as an off component (shown as `dsh-tingfeng/bundle` from 0.5.20, `cordis:group` before). With all nine real components running the list reads “10 total · 9 running · 1 off”. Clicking the container switch returns `unknown-plugin`; the Chinese UI reports “组件启用失败：找不到该插件”. See the original screenshot and upstream issue #649. DSH 0.2.1 no longer lists the container.
+On DSH 0.2.0, as on 0.1.7, the **Plugins → dsh-tingfeng** detail page lists the internal `mnemon-bundle` container as an off component (shown as `dsh-tingfeng/bundle` from 0.5.20, `cordis:group` before). With all nine real components running the list reads “10 total · 9 running · 1 off”. Clicking the container switch returns `unknown-plugin`; the Chinese UI reports “组件启用失败：找不到该插件”. See the original screenshot and upstream issue #649. DSH 0.2.1 no longer lists the container.
 
 The host's display and management inventories disagree: its bundle declaration list includes native groups, but its manageable plugin inventory deliberately excludes them. This container's off state does not mean the Mnemon core or its children are disabled, and does not establish whether memory reads and writes work.
 
 When this happens:
 
 1. Inspect **Memory System → Status** and the actual Source and Strategy components. If only the container is incorrectly shown as off, while the required components and reads/writes work, you can continue using Mnemon. Actual component errors or failed operations still need separate investigation.
-2. Use the top-level `dsh-mnemon` bundle switch or the core component with entry ID `mnemon` to stop and restore the composition. Do not use the `mnemon-bundle` container row's switch. Where DSH lists that row, the `dsh-mnemon` configuration page says this right above the component list.
+2. Use the top-level `dsh-tingfeng` bundle switch or the core component with entry ID `mnemon` to stop and restore the composition. Do not use the `mnemon-bundle` container row's switch. Where DSH lists that row, the `dsh-tingfeng` configuration page says this right above the component list.
 3. Keep existing configuration and memory. This display issue requires neither a data reset nor configuration or memory migration.
 
 The Starter retains the stable group ID and the existing `mnemon` configuration target. Disabling the core stops its Sources, Strategies and private Provider children; re-enabling it restores their independent choices. Removing the group leaves enabled dependents waiting for the missing core, while making the group anonymous can leave old instances alive after a profile reload. Do not remove the container, its stable ID or alter the group declaration to hide the row. The [published lifecycle regression](../development/README.md#test-ownership-and-coverage) checks manager persistence, restarts and literal or expression-based legacy disable flags without changing the installed host.
@@ -138,11 +119,11 @@ DSH imports a `settings.yaml` left by an older host into the profile once and ke
 
 If the original `settings.yaml` still exists when Mnemon starts, DSH owns that import. Restart the profile once more after it finishes to recover Mnemon-specific preferences. DSH exposes no completion signal for its importer, so Mnemon deliberately waits for a new host process instead of racing it. A read-only or ambiguous root cannot be edited; malformed relevant sections are not partially imported or marked complete. Retain the backup and review the startup diagnostic before repairing it. Custom root IDs and another profile's hashed namespaces are not guessed.
 
-When rolling back to such an older host, keep a copy of the profile patch and retained settings backup, and reinstall the dsh-mnemon release that supports it (see Older DSH releases). Settings edited since are not automatically exported back to the older settings file; restore the matching backup or reapply those preferences in the older host. Runtime, Documents, Memory Spaces, and Provider data are unaffected. See the DSH 0.1.7 settings verification.
+When rolling back to such an older host, keep a copy of the profile patch and retained settings backup, and reinstall the dsh-tingfeng release that supports it (see Older DSH releases). Settings edited since are not automatically exported back to the older settings file; restore the matching backup or reapply those preferences in the older host. Runtime, Documents, Memory Spaces, and Provider data are unaffected. See the DSH 0.1.7 settings verification.
 
 <a id="ptc-idle-review-history-recovery"></a>
 
-## PTC idle review history recovery
+## PTC background review history recovery
 
 In v0.5.38, automatic review could execute its PTC availability probe after `turn/end`. DSH's v4 reader then rejects the whole session with `tool/ptc-dispatch-start is outside an open turn`. The fix performs and drains that check inside the awaited stopping hook; upgrading prevents new occurrences but does not rewrite already damaged history.
 
@@ -159,19 +140,19 @@ The first command only previews. The copy step recognizes paired out-of-turn `mn
 
 ## Older DSH hosts
 
-These notes describe hosts that only the older dsh-mnemon releases in the [table above](#older-dsh-releases) support.
+These notes describe hosts that only the older dsh-tingfeng releases in the [table above](#older-dsh-releases) support.
 
 ### Desktop windows on DSH 0.1.7
 
-The DSH 0.1.7 desktop app declares no transport for its `dsh-app://app/` page. dsh-mnemon 0.5.18 and earlier therefore treated desktop windows as remote pages: every call went through the API Gateway, and the default `remoteAccess: read-only` made runtime memory, Memory Spaces and the plugin settings read only in the interface while agent tools could still write ([#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)). From 0.5.19 such a page uses the local channels, as [Desktop windows](#desktop-windows) describes.
+The DSH 0.1.7 desktop app declares no transport for its `dsh-app://app/` page. dsh-tingfeng 0.5.18 and earlier therefore treated desktop windows as remote pages: every call went through the API Gateway, and the default `remoteAccess: read-only` made runtime memory, Memory Spaces and the plugin settings read only in the interface while agent tools could still write ([#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)). From 0.5.19 such a page uses the local channels, as [Desktop windows](#desktop-windows) describes.
 
 How it was verified: an Electron window standing in for the desktop shell registers the same standard, secure `dsh-app` scheme as the official app and proxies to a Host that listens only on 127.0.0.1. The published 0.5.18 reproduced the read-only state on DSH 0.1.7-rc.2 (all 13 Mnemon calls through the API Gateway); with the fix, both DSH 0.1.7-rc.2 and 0.2.0-rc.1 (`ownsHost: true`) add runtime memory through the local `/dsh-tingfeng-write` channel, and Memory Spaces and the plugin settings are editable, while a remote page opened through a trusted authority stays read only and says why.
 
 ### Desktop profile generations
 
-Desktop may remove private `@deepseek-ai/*` packages from a plugin generation and use its own framework versions. Mnemon builds its live settings schema from the host's public Volatile APIs, which DSH `0.1.7-rc.2` provides through Cosmokit `1.8.5`. A generation whose host carries an older Cosmokit without them, such as `1.8.3`, is an unsupported host; keep dsh-mnemon `v0.5.16` there.
+Desktop may remove private `@deepseek-ai/*` packages from a plugin generation and use its own framework versions. Mnemon builds its live settings schema from the host's public Volatile APIs, which DSH `0.1.7-rc.2` provides through Cosmokit `1.8.5`. A generation whose host carries an older Cosmokit without them, such as `1.8.3`, is an unsupported host; keep dsh-tingfeng `v0.5.16` there.
 
-In the affected `0.5.13` install, Desktop's fallback hides a missing `createVolatile` export behind `Cannot find package 'dsh-mnemon'`. Flattening `mnemon-bundle` does not fix that import failure. The Starter retains its group, root disable gate, independent Source/Strategy choices, private Provider children and existing settings namespaces. Update Mnemon in the owning profile and restart; no memory or configuration migration is required for this fix. See the original Desktop reproduction and verification.
+In the affected `0.5.13` install, Desktop's fallback hides a missing `createVolatile` export behind `Cannot find package 'dsh-tingfeng'`. Flattening `mnemon-bundle` does not fix that import failure. The Starter retains its group, root disable gate, independent Source/Strategy choices, private Provider children and existing settings namespaces. Update Mnemon in the owning profile and restart; no memory or configuration migration is required for this fix. See the original Desktop reproduction and verification.
 
 ## Verification and evidence
 
@@ -183,7 +164,7 @@ See also the upgrade evidence and the current development checks. A passing mech
 
 ### Product media
 
-The v0.5.32 Light gallery, captured on DSH 0.2.1-rc.2, covers the bilingual desktop pages, DSH's Plugins page and dsh-mnemon's page, and a conversation, Memory Spaces and the composition board at 390 × 844, where long names truncate and, in English, the active Memory System tab can sit off-screen. It does not retest every Host settings surface, DSH 0.2.0 or physical phones, so phone support is not declared complete; the historical v0.5.2 layout failure at 390 px keeps its versioned evidence.
+The v0.5.32 Light gallery, captured on DSH 0.2.1-rc.2, covers the bilingual desktop pages, DSH's Plugins page and dsh-tingfeng's page, and a conversation, Memory Spaces and the composition board at 390 × 844, where long names truncate and, in English, the active Memory System tab can sit off-screen. It does not retest every Host settings surface, DSH 0.2.0 or physical phones, so phone support is not declared complete; the historical v0.5.2 layout failure at 390 px keeps its versioned evidence.
 
 <a id="other-records"></a>
 

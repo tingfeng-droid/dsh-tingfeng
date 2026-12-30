@@ -46,7 +46,7 @@ slots are public through `dsh-tingfeng-strategy-default-three-tier/extension-sdk
 | --- | --- | --- |
 | `selection` | Ordered Source keys and an optional writable subset | External `selection` extension |
 | `projection` | A ceiling within the Host's projection-character budget | `maxProjectionCharacters` config |
-| `capture` | In-turn recording guidance, explicit recording Action ids and optional Source keys | `dsh-tingfeng-strategy-auto-capture` |
+| `capture` | In-turn recording guidance, explicit recording Action ids and optional Source keys | External `capture` extension |
 
 Enable these ordinary Cordis Entries alongside this Strategy; no `strategyId`
 change is needed. They can coexist because each owns a different slot. Core

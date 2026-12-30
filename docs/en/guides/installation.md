@@ -168,7 +168,7 @@ dsh plugin --profile headless add dsh-tingfeng
 dsh --profile headless "Check persistent project context before answering."
 ```
 
-Headless mounts the same runtime context, Project Documents, Memory Space tools, lifecycle guidance and supervised write path as a Web Agent. It does not mount the workbench, the conversation buttons, the RPC channels or an interactive slash-command surface. [Profile surfaces](../reference/interfaces.md#profile-surfaces) lists the differences, such as the idle review a one-shot run cancels when it exits, and [the `workspace` scope](../reference/configuration.md#workspace) says where Headless keeps per-workspace memory.
+Headless mounts the same runtime context, Project Documents, Memory Space tools, lifecycle guidance and mechanical write path as a Web Agent. It does not mount the workbench, the conversation buttons, the RPC channels or an interactive slash-command surface. [Profile surfaces](../reference/interfaces.md#profile-surfaces) lists the differences; memory uses the same single global storage root as the Web Agent since 3.0.
 
 ### Update and uninstall
 
