@@ -1,9 +1,9 @@
 import z from '@deepseek-ai/schemastery'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
-import type { MemoryPersistenceStrategy, ResolvedMemoryPersistenceStrategy, MemoryPlacementCapability, MemoryPlacementPreference, MemoryProviderId, MemoryProviderConnection, MnemonEmbeddingConfig, ResolvedMnemonEmbeddingConfig, RecallQualityConfig, ResolvedRecallQualityConfig } from './contracts.ts'
+import type { MemoryPersistenceStrategy, ResolvedMemoryPersistenceStrategy, MemoryPlacementCapability, MemoryPlacementPreference, MemoryProviderId, MemoryProviderConnection, MnemonEmbeddingConfig, ResolvedMnemonEmbeddingConfig, RecallQualityConfig, ResolvedRecallQualityConfig, RetrievalConfig, ResolvedRetrievalConfig } from './contracts.ts'
 import { DEFAULT_EMBEDDING_ENDPOINT, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_PROTOCOL, MEMORY_PLACEMENT_CAPABILITIES, MEMORY_SPACE_ID_PATTERN, MNEMON_EMBEDDING_PROTOCOLS, NATIVE_PROVIDER_ID } from './contracts.ts'
-import { DEFAULT_TIMEOUT_MS, DEFAULT_RECALL_LIMIT, DEFAULT_RECALL_QUALITY_POLICY, DEFAULT_RECALL_LOW_SCORE_THRESHOLD, DEFAULT_RECALL_HIGH_SCORE_THRESHOLD, DEFAULT_RECALL_CANDIDATE_MULTIPLIER, DEFAULT_RECALL_MAX_MEDIUM_RESULTS, DEFAULT_RECALL_MAX_RANKED_RESULTS, DEFAULT_RECALL_MAX_UNKNOWN_RESULTS } from './defaults.ts'
+import { DEFAULT_TIMEOUT_MS, DEFAULT_RECALL_LIMIT, DEFAULT_RECALL_QUALITY_POLICY, DEFAULT_RECALL_LOW_SCORE_THRESHOLD, DEFAULT_RECALL_HIGH_SCORE_THRESHOLD, DEFAULT_RECALL_CANDIDATE_MULTIPLIER, DEFAULT_RECALL_MAX_MEDIUM_RESULTS, DEFAULT_RECALL_MAX_RANKED_RESULTS, DEFAULT_RECALL_MAX_UNKNOWN_RESULTS, DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS, DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS, DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE, DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS, DEFAULT_LOCAL_FUSION_TOP_K, DEFAULT_LOCAL_FUSION_RRF_K, DEFAULT_LOCAL_FUSION_LINK_DISCOUNT, DEFAULT_LOCAL_FUSION_MMR_THRESHOLD, DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT, DEFAULT_LOCAL_FUSION_WEIGHTS } from './defaults.ts'
 
 export interface MemorySpacesConfig {
   dataDir?: string
@@ -14,6 +14,7 @@ export interface MemorySpacesConfig {
   writeEnabled?: boolean
   embedding?: MnemonEmbeddingConfig
   recallQuality?: RecallQualityConfig
+  retrieval?: RetrievalConfig
   persistenceStrategy?: MemoryPersistenceStrategy
 }
 
@@ -27,6 +28,7 @@ export interface ResolvedMemorySpacesConfig {
   writeEnabled: boolean
   embedding: ResolvedMnemonEmbeddingConfig
   recallQuality: ResolvedRecallQualityConfig
+  retrieval: ResolvedRetrievalConfig
   persistenceStrategy: ResolvedMemoryPersistenceStrategy
 }
 
@@ -36,7 +38,7 @@ export const MemorySpacesConfig = z.object({
   // roadmap; until then each keeps its own, so that stored values validate as they did.
   timeoutMs: z.number().step(1).min(1).max(600_000),
   defaultRecallLimit: z.number().step(1).min(1).max(50),
-  writeEnabled: z.boolean(), embedding: z.any(), recallQuality: z.any(), persistenceStrategy: z.any(),
+  writeEnabled: z.boolean(), embedding: z.any(), recallQuality: z.any(), retrieval: z.any(), persistenceStrategy: z.any(),
 }) as unknown as z<MemorySpacesConfig>
 
 function optionalText(value: string | undefined): string | undefined { return value?.trim() || undefined }
@@ -124,6 +126,45 @@ export function resolveRecallQuality(value: RecallQualityConfig | undefined): Re
 }
 
 
+export function resolveRetrieval(value: RetrievalConfig | undefined): ResolvedRetrievalConfig {
+  const maxConcurrentReads = value?.maxConcurrentReads ?? DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS
+  const briefExcerptChars = value?.briefExcerptChars ?? DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS
+  const yuanjiHintMinScore = value?.yuanjiHintMinScore ?? DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE
+  if (!Number.isInteger(maxConcurrentReads) || maxConcurrentReads < 1 || maxConcurrentReads > 32) throw new Error('dsh-tingfeng: retrieval maxConcurrentReads must be an integer within 1..32')
+  if (!Number.isInteger(briefExcerptChars) || briefExcerptChars < 40 || briefExcerptChars > 2000) throw new Error('dsh-tingfeng: retrieval briefExcerptChars must be an integer within 40..2000')
+  if (!Number.isFinite(yuanjiHintMinScore) || yuanjiHintMinScore < 0 || yuanjiHintMinScore > 1) throw new Error('dsh-tingfeng: retrieval yuanjiHintMinScore must be within 0..1')
+  const fusion = value?.localFusion ?? {}
+  const enabled = fusion.enabled ?? true
+  const dbPathRaw = optionalText(fusion.dbPath) ?? ''
+  const dbPath = dbPathRaw === '' ? '' : dbPathRaw === '~' ? homedir() : dbPathRaw.startsWith('~/') ? join(homedir(), dbPathRaw.slice(2)) : dbPathRaw
+  if (dbPath !== '' && !isAbsolute(dbPath)) throw new Error('dsh-tingfeng: localFusion dbPath must be absolute or start with ~/')
+  const syncIntervalMs = fusion.syncIntervalMs ?? DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS
+  if (!Number.isInteger(syncIntervalMs) || syncIntervalMs < 0 || syncIntervalMs > 3_600_000) throw new Error('dsh-tingfeng: localFusion syncIntervalMs must be an integer within 0..3600000')
+  const topK = fusion.topK ?? DEFAULT_LOCAL_FUSION_TOP_K
+  if (!Number.isInteger(topK) || topK < 1 || topK > 10) throw new Error('dsh-tingfeng: localFusion topK must be an integer within 1..10')
+  const rrfK = fusion.rrfK ?? DEFAULT_LOCAL_FUSION_RRF_K
+  if (!Number.isFinite(rrfK) || rrfK < 1 || rrfK > 1000) throw new Error('dsh-tingfeng: localFusion rrfK must be within 1..1000')
+  const weight = (name: keyof typeof DEFAULT_LOCAL_FUSION_WEIGHTS, fallback: number): number => {
+    const configured = fusion.weights?.[name] ?? fallback
+    if (!Number.isFinite(configured) || configured < 0 || configured > 10) throw new Error(`dsh-tingfeng: localFusion weights.${name} must be within 0..10`)
+    return configured
+  }
+  const weights = {
+    lexical: weight('lexical', DEFAULT_LOCAL_FUSION_WEIGHTS.lexical),
+    exact: weight('exact', DEFAULT_LOCAL_FUSION_WEIGHTS.exact),
+    relation: weight('relation', DEFAULT_LOCAL_FUSION_WEIGHTS.relation),
+    time: weight('time', DEFAULT_LOCAL_FUSION_WEIGHTS.time),
+  }
+  const linkDiscount = fusion.linkDiscount ?? DEFAULT_LOCAL_FUSION_LINK_DISCOUNT
+  if (!Number.isFinite(linkDiscount) || linkDiscount < 0 || linkDiscount > 1) throw new Error('dsh-tingfeng: localFusion linkDiscount must be within 0..1')
+  const mmrThreshold = fusion.mmrThreshold ?? DEFAULT_LOCAL_FUSION_MMR_THRESHOLD
+  if (!Number.isFinite(mmrThreshold) || mmrThreshold < 0 || mmrThreshold > 1) throw new Error('dsh-tingfeng: localFusion mmrThreshold must be within 0..1')
+  const importanceWeight = fusion.importanceWeight ?? DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT
+  if (!Number.isFinite(importanceWeight) || importanceWeight < 0 || importanceWeight > 1) throw new Error('dsh-tingfeng: localFusion importanceWeight must be within 0..1')
+  return { maxConcurrentReads, briefExcerptChars, yuanjiHintMinScore, localFusion: { enabled, dbPath, syncIntervalMs, topK, rrfK, weights, linkDiscount, mmrThreshold, importanceWeight } }
+}
+
+
 /** Capture only this Source's settings, with an instance-local default authority. */
 export function resolveMemorySpacesConfig(value: MemorySpacesConfig = {}, sourceInstanceKey = 'standalone'): ResolvedMemorySpacesConfig {
   const config = MemorySpacesConfig(value)
@@ -140,6 +181,7 @@ export function resolveMemorySpacesConfig(value: MemorySpacesConfig = {}, source
     timeoutMs: config.timeoutMs ?? DEFAULT_TIMEOUT_MS, defaultRecallLimit: config.defaultRecallLimit ?? DEFAULT_RECALL_LIMIT,
     writeEnabled: config.writeEnabled ?? true,
     embedding: resolveEmbedding(config.embedding), recallQuality: resolveRecallQuality(config.recallQuality),
+    retrieval: resolveRetrieval(config.retrieval),
     persistenceStrategy: resolvePersistenceStrategy(config.persistenceStrategy),
   }
 }

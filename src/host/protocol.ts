@@ -25,7 +25,7 @@ export interface MemoryCompositionStatus {
   configuration: ResolvedMemoryTopologyConfig
 }
 
-import type { RecallQualityConfig, ResolvedRecallQualityConfig, MnemonEmbeddingConfig, ResolvedMnemonEmbeddingConfig } from 'dsh-tingfeng-source-memory-spaces/contracts'
+import type { RecallQualityConfig, ResolvedRecallQualityConfig, MnemonEmbeddingConfig, ResolvedMnemonEmbeddingConfig, RetrievalConfig, ResolvedRetrievalConfig } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type {
   MemoryPersistenceStrategy,
   ResolvedMemoryPersistenceStrategy,
@@ -245,6 +245,8 @@ export interface Config {
   /** Successful import of this profile's removed settings namespaces. */
   legacySettingsImported?: boolean
   recallQuality?: RecallQualityConfig
+  /** Retrieval pipeline tuning (read concurrency, brief hydration, local fusion sidecar, low-confidence hint). */
+  retrieval?: RetrievalConfig
   routingGuidance?: boolean
   /** Entry placement only. Legacy `buildin` input is migrated to `builtin`. */
   displayMode?: MnemonDisplayMode | 'buildin'
@@ -417,6 +419,7 @@ export interface ResolvedConfig {
   embedding: ResolvedMnemonEmbeddingConfig
   memoryTopology: ResolvedMemoryTopologyConfig
   recallQuality: ResolvedRecallQualityConfig
+  retrieval: ResolvedRetrievalConfig
   routingGuidance: boolean
   displayMode: MnemonDisplayMode
   tabEnabled: boolean

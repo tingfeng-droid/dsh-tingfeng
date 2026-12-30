@@ -5,6 +5,8 @@ import type { ResolvedMemorySpacesConfig as ResolvedConfig } from './config.ts'
 import { ProcessError, runProcess, type ProcessFailureReason, type ProcessOptions, type ProcessRunner } from './providers/process.ts'
 import { withMemoryStorageLock } from 'dsh-tingfeng/extension-sdk'
 import { findMnemonCommand, isMnemonExecutable, mnemonNpmPackageVersion, resolveMnemonInvocation, type CommandDiscoveryOptions } from './native-cli.ts'
+import { DISABLED_EMBEDDING_ENDPOINT } from './defaults.ts'
+import { nativeDatabasePath, nativeExactContentMatches, nativeReadContents } from './native-sqlite.ts'
 
 /** Why a CLI call failed where callers act on the cause; a call that ran and exited non-zero carries none. */
 export type MnemonCliFailure = ProcessFailureReason | 'no-database' | 'crash'
@@ -28,7 +30,13 @@ export interface MnemonRunOptions {
    * Database file the call needs, checked once the call holds the storage lock: Mnemon creates
    * the Store it opens, so a space removed while the call waited is not created again (#392).
    */
+  /**
+   * Database file the call needs, checked once the call holds the storage lock: Mnemon creates
+   * the Store it opens, so a space removed while the call waited is not created again (#392).
+   */
   database?: string
+  /** Run this call under the exclusive storage lock even if its subcommand is otherwise lock-free (a step inside a write operation). */
+  exclusive?: boolean
 }
 
 export interface MnemonTextCommand {
@@ -47,6 +55,67 @@ export interface MnemonRunner {
   /** Read Mnemon's persisted active-file selection, ignoring config and environment overrides. */
   persistedStore(): string
   effectiveStore(): string
+  /** Whether DSH manages embeddings for this Source (false means vectors are explicitly off). */
+  embeddingEnabled?(): boolean
+  /** Exact byte-for-byte content lookup against a read-only snapshot of one Store. */
+  exactContentMatches?(store: string, contents: readonly string[], signal?: AbortSignal): Promise<Map<string, { id: string; content: string }>>
+  /** Full contents by id against a read-only snapshot of one Store. */
+  readContents?(store: string, ids: readonly string[], signal?: AbortSignal): Promise<Map<string, string>>
+}
+
+/** Pure-read subcommands (each verified with `--readonly` on Mnemon 0.2.10) open a snapshot and take no store lock. */
+const READONLY_SUBCOMMANDS = new Set(['recall', 'search', 'show', 'related', 'status', 'viz'])
+const GLOBAL_FLAGS_WITH_VALUE = new Set(['--data-dir', '--store'])
+
+function commandPosition(args: readonly string[]): { index: number; command: string } | undefined {
+  let index = 0
+  while (index < args.length) {
+    const token = args[index]!
+    if (token === '--') { index += 1; break }
+    if (!token.startsWith('-')) break
+    index += GLOBAL_FLAGS_WITH_VALUE.has(token) ? 2 : 1
+  }
+  const command = args[index]
+  return command === undefined ? undefined : { index, command }
+}
+
+function isReadOnlyInvocation(args: readonly string[]): boolean {
+  if (args.includes('--readonly')) {
+    const position = commandPosition(args)
+    return position !== undefined && READONLY_SUBCOMMANDS.has(position.command)
+  }
+  const position = commandPosition(args)
+  if (position === undefined) return false
+  if (READONLY_SUBCOMMANDS.has(position.command)) return true
+  return position.command === 'embed' && args.includes('--status')
+}
+
+/** Insert the global `--readonly` flag directly before a pure-read subcommand. */
+function withReadonlyFlag(args: readonly string[]): string[] {
+  if (args.includes('--readonly')) return [...args]
+  const position = commandPosition(args)
+  if (position === undefined) return [...args]
+  const readOnly = READONLY_SUBCOMMANDS.has(position.command) || (position.command === 'embed' && args.includes('--status'))
+  if (!readOnly) return [...args]
+  return [...args.slice(0, position.index), '--readonly', ...args.slice(position.index)]
+}
+
+/** Bounds concurrent read-only CLI processes; writes never pass through this gate. */
+class ConcurrentReadGate {
+  private active = 0
+  private readonly waiting: Array<() => void> = []
+  constructor(private readonly maximum: number) {}
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= this.maximum) await new Promise<void>(resolve => this.waiting.push(resolve))
+    this.active += 1
+    try {
+      return await task()
+    } finally {
+      this.active -= 1
+      this.waiting.shift()?.()
+    }
+  }
 }
 
 const EMBEDDING_ENVIRONMENT_KEYS = new Set(['MNEMON_EMBED_ENDPOINT', 'MNEMON_EMBED_MODEL', 'MNEMON_EMBED_API_KEY', 'MNEMON_EMBED_PROTOCOL'])
@@ -128,10 +197,15 @@ function processFailureMessage(error: unknown, args: readonly string[]): string 
   return `${detail}. ${hint}`
 }
 
-/** Preserve the Host environment while making saved embedding overrides authoritative. */
-function processEnvironment(config: ResolvedConfig): NodeJS.ProcessEnv | undefined {
-  if (!config.embedding.enabled) return undefined
+/**
+ * Preserve the Host environment while making saved embedding overrides authoritative.
+ * With embeddings disabled, an explicit fail-fast endpoint is injected so the CLI
+ * makes no vector request at all (not even a metadata probe) and never falls back to
+ * an inherited endpoint or its built-in localhost default.
+ */
+function processEnvironment(config: ResolvedConfig): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !EMBEDDING_ENVIRONMENT_KEYS.has(key.toUpperCase())))
+  if (!config.embedding.enabled) return { ...inherited, MNEMON_EMBED_ENDPOINT: DISABLED_EMBEDDING_ENDPOINT }
   return {
     ...inherited,
     MNEMON_EMBED_ENDPOINT: config.embedding.endpoint,
@@ -176,13 +250,13 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
   ): Promise<string> => {
     throwIfAborted(options.signal)
     if (options.database !== undefined && !existsSync(options.database)) throw new MnemonCliError(`mnemon ${args.find(arg => !arg.startsWith('-')) ?? 'command'}: no database at ${options.database}`, 'no-database')
-    const argv = options.globalFlags === false ? [...args] : [...globalArgs(options.store), ...args]
+    const argv = options.globalFlags === false ? withReadonlyFlag(args) : [...globalArgs(options.store), ...withReadonlyFlag(args)]
     const environment = processEnvironment(config)
     const embeddingKey = config.embedding.apiKey
     const safeError = (message: string): string => embeddingKey ? message.replaceAll(embeddingKey, '[redacted]') : message
     const processOptions: ProcessOptions = {
       timeoutMs: options.timeoutMs ?? config.timeoutMs,
-      ...(environment === undefined ? {} : { env: environment }),
+      env: environment,
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
     }
@@ -250,10 +324,16 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
     return result.stdout
   }
 
+  const readGate = new ConcurrentReadGate(config.retrieval.maxConcurrentReads)
   const execute = (
     args: readonly string[],
     options: MnemonRunOptions = {},
   ): Promise<string> => {
+    // Pure reads run as read-only snapshots and may overlap within the configured
+    // concurrency cap; writes keep the exclusive storage lock. `--version` never
+    // touches storage, and a step of a write operation may opt into the lock.
+    const lockFree = options.exclusive !== true && (isReadOnlyInvocation(args) || args.includes('--version'))
+    if (lockFree) return readGate.run(() => launch(args, options))
     return withMemoryStorageLock(effectiveDataDir(), () => launch(args, options))
   }
 
@@ -290,6 +370,17 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
       const fromEnvironment = process.env.MNEMON_STORE?.trim()
       if (fromEnvironment !== undefined && fromEnvironment !== '') return fromEnvironment
       return persistedStore()
+    },
+    embeddingEnabled() {
+      return config.embedding.enabled
+    },
+    async exactContentMatches(store, contents, signal) {
+      throwIfAborted(signal)
+      return nativeExactContentMatches(nativeDatabasePath(effectiveDataDir(), store), contents)
+    },
+    async readContents(store, ids, signal) {
+      throwIfAborted(signal)
+      return nativeReadContents(nativeDatabasePath(effectiveDataDir(), store), ids)
     },
   }
 }

@@ -412,7 +412,7 @@ describe('MemorySpacesService', () => {
     }
     await expect(service.embeddingStatus()).resolves.toEqual(expected)
     expect(process).toHaveBeenNthCalledWith(2, FAKE_CLI, [
-      '--data-dir', dataDir, '--store', 'work', 'embed', '--status',
+      '--data-dir', dataDir, '--store', 'work', '--readonly', 'embed', '--status',
     ], expect.anything())
     for (const _output of invalid) await expect(service.embeddingStatus()).rejects.toThrow('invalid response')
     expect(outputs).toEqual([])
@@ -472,14 +472,14 @@ describe('MemorySpacesService', () => {
     const runner = createRunner(config, process)
     const service = createService(runner, config, createRegistry(runner, true))
     await expect(service.embeddingStatus()).resolves.toEqual({ available: true, model: 'nomic-embed-text', totalInsights: 0, embedded: 0, coverage: '0%', spaces: [] })
-    expect(process.mock.calls.map(([, args]) => args)).toEqual([['--version'], ['--data-dir', scratch[0], 'embed', '--status']])
+    expect(process.mock.calls.map(([, args]) => args)).toEqual([['--version'], ['--data-dir', scratch[0], '--readonly', 'embed', '--status']])
     // Mnemon creates the Store it opens: the scratch directory goes again, and the data directory gains no Store.
     expect(scratch[0]!.startsWith(dataDir)).toBe(false)
     expect(existsSync(scratch[0]!)).toBe(false)
     expect(existsSync(join(dataDir, 'data', 'ghost'))).toBe(false)
   })
 
-  it('neither counts nor fills a space removed while its call waited, and never creates its Store again (#392)', async () => {
+  it('neither counts nor fills a space removed before its call runs, and never creates its Store again (#392)', async () => {
     const dataDir = populatedDataDir()
     mkdirSync(join(dataDir, 'data', 'notes'), { recursive: true })
     writeFileSync(join(dataDir, 'data', 'notes', 'mnemon.db'), 'fixture database')
@@ -493,18 +493,19 @@ describe('MemorySpacesService', () => {
     const config = resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir, store: 'work' })
     const runner = createRunner(config, process)
     const service = createService(runner, config, createRegistry(runner, true))
-    // Another operation on the storage root, such as a space's removal, holds the lock while both calls wait.
+    // Another write, such as a space's removal, holds the storage lock while the fill waits on its first step.
     let release!: () => void
     const gate = new Promise<void>(resolve => { release = resolve })
     const held = withMemoryStorageLock(runner.effectiveDataDir(), () => gate)
-    const status = service.embeddingStatus()
     const fill = service.embedMissing('notes')
     rmSync(join(dataDir, 'data', 'notes'), { recursive: true, force: true })
     release()
     await held
     await expect(fill).rejects.toThrow('Memory Space Notes has no database')
-    await expect(status).resolves.toMatchObject({ totalInsights: 2, embedded: 1, spaces: [expect.objectContaining({ memoryBodyId: 'work' })] })
-    expect((await status).spaces).toHaveLength(1)
+    // A pure-read status does not wait for the storage lock, but a Store already removed is not read or recreated.
+    const status = await service.embeddingStatus()
+    expect(status).toMatchObject({ totalInsights: 2, embedded: 1, spaces: [expect.objectContaining({ memoryBodyId: 'work' })] })
+    expect(status.spaces).toHaveLength(1)
     expect(process.mock.calls.filter(([, args]) => args.includes('--store')).map(([, args]) => args[args.indexOf('--store') + 1])).toEqual(['work'])
     expect(existsSync(join(dataDir, 'data', 'notes'))).toBe(false)
   })

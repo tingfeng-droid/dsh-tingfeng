@@ -116,6 +116,22 @@ function commaList(values: string[] | undefined, label: string, limit: number): 
   return normalized.length === 0 ? undefined : normalized.join(',')
 }
 
+const EXACT_LOOKUP_RESULT_LIMIT = 50
+const EXACT_PROBE_MAX_CHARS = 160
+
+/**
+ * A substring of `content` for the SQL LIKE probe: the longest fragment that
+ * contains no LIKE wildcards, falling back to a plain prefix.
+ */
+export function exactProbe(content: string): string {
+  const trimmed = content.trim()
+  if (trimmed === '') return ''
+  const fragments = trimmed.split(/[%_]/u).map(fragment => fragment.trim()).filter(fragment => fragment !== '')
+  const longest = fragments.reduce((best, fragment) => fragment.length > best.length ? fragment : best, '')
+  const probe = longest.length >= 4 ? longest : trimmed
+  return probe.slice(0, EXACT_PROBE_MAX_CHARS)
+}
+
 
 /** Native CLI data plane owned and independently testable by this Provider. */
 export class MnemonNativeProvider implements MemoryProviderAdapter {
@@ -210,6 +226,13 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
       ? [...readonly, 'search', request.query, '--limit', String(request.limit ?? this.config.defaultRecallLimit)]
       : [...readonly, 'recall', request.query, '--limit', String(request.limit ?? this.config.defaultRecallLimit)]
     if (mode === 'basic') args.push('--basic')
+    const brief = request.brief === true
+    if (brief) {
+      args.push('--brief', '--excerpt-chars', String(request.excerptChars ?? 240))
+    }
+    // Verbose adds per-result signals (including similarity); only smart recall can score semantically.
+    const verbose = mode === 'smart' && this.runner.embeddingEnabled?.() === true
+    if (verbose) args.push('--verbose')
     if (mode !== 'keyword') {
       if (request.category !== undefined) args.push('--cat', request.category)
       if (request.source !== undefined) args.push('--source', request.source)
@@ -219,9 +242,15 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
     const wrapper = record(payload)
     const values = Array.isArray(payload) ? payload : Array.isArray(wrapper?.results) ? wrapper.results : []
     const hint = text(wrapper?.hint)
+    const vectorUsed = verbose && values.some(value => {
+      const similarity = number(record(record(value)?.signals)?.similarity)
+      return similarity !== undefined && similarity > 0
+    })
     return {
       results: values.map(normalizeInsight).filter((entry): entry is Insight => entry !== undefined),
       ...(hint === undefined ? {} : { hint }),
+      ...(brief ? { brief: true } : {}),
+      ...(vectorUsed ? { vectorUsed: true } : {}),
     }
   }
 
@@ -253,7 +282,7 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
     // deduplication can skip a distinct configuration or correction that merely
     // resembles an earlier entry. Reuse only byte-identical persisted content,
     // and import the remaining originals without semantic replacement.
-    const existing = new Map((await this.allNativeInsights(body, signal, true)).map(entry => [entry.content, entry]))
+    const existing = await this.exactExisting(body, requests, signal)
     const ordered = new Array<JsonValue>(requests.length)
     const reused = new Set<number>()
     let pending = new Map<string, { request: RememberRequest; indexes: number[] }>()
@@ -290,6 +319,35 @@ export class MnemonNativeProvider implements MemoryProviderAdapter {
     }
     if (importedAny) await this.backfillImportedVectors(body, signal)
     return ordered
+  }
+
+  /**
+   * Byte-identical active content already stored in this Space. Uses the
+   * read-only snapshot lookup when the Source provides it, so candidates stay a
+   * small targeted set rather than the whole store; older Source hosts fall back
+   * to a `--basic` probe per distinct content and verify equality client-side.
+   */
+  private async exactExisting(body: MemorySpace, requests: readonly RememberRequest[], signal?: AbortSignal): Promise<Map<string, { id: string; content: string }>> {
+    const unique = [...new Set(requests.map(request => request.content))]
+    const found = new Map<string, { id: string; content: string }>()
+    if (unique.length === 0) return found
+    if (this.runner.exactContentMatches !== undefined) {
+      try {
+        return await this.runner.exactContentMatches(body.id, unique, signal)
+      } catch {
+        // Snapshot lookup unavailable: use the targeted CLI probe below.
+      }
+    }
+    for (const content of unique) {
+      const probe = exactProbe(content)
+      if (probe === '') continue
+      const payload = await this.runner.runJson(['--readonly', 'recall', probe, '--basic', '--limit', String(EXACT_LOOKUP_RESULT_LIMIT)], { ...(signal === undefined ? {} : { signal }), store: body.id })
+      const values = Array.isArray(payload) ? payload : Array.isArray(record(payload)?.results) ? record(payload)!.results as JsonValue[] : []
+      for (const entry of values.map(normalizeInsight)) {
+        if (entry !== undefined && entry.content === content && !found.has(content)) found.set(content, { id: entry.id, content: entry.content })
+      }
+    }
+    return found
   }
 
   /** Import entries as written, record their receipts and return what Mnemon pruned after it. */

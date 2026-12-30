@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMemorySpacesConfig as resolveConfig } from '../src/config.ts'
+import { DISABLED_EMBEDDING_ENDPOINT } from '../src/defaults.ts'
 import { createRunner } from '../src/runner.ts'
 import { ProcessError, type ProcessRunner } from '../src/providers/process.ts'
 import { findMnemonCommand, nodeLauncherEnvironment } from '../src/native-cli.ts'
@@ -178,7 +179,7 @@ describe('Mnemon CLI discovery', () => {
     const runner = createRunner(resolveConfig({ cliPath: command, dataDir: root }), run)
     expect(runner.commandFound).toBe(true)
     await runner.runText(['status'], { store: 'fixture' })
-    expect(run).toHaveBeenCalledWith(process.execPath, [launcher, '--data-dir', root, '--store', 'fixture', 'status'], expect.any(Object))
+    expect(run).toHaveBeenCalledWith(process.execPath, [launcher, '--data-dir', root, '--store', 'fixture', '--readonly', 'status'], expect.any(Object))
     writeFileSync(command, '@some-other-command %*')
     expect(findMnemonCommand({}, { platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root, resolveBundled: () => undefined })).toBeUndefined()
   })
@@ -212,10 +213,12 @@ describe('Mnemon CLI discovery', () => {
       embedding: { enabled: embedding, endpoint: 'http://configured.invalid', model: 'configured-model', apiKey: 'test-key', protocol },
     }))
     await expect(runner.runJson(['status', 'literal & $argument'], { store: 'fixture' })).resolves.toEqual({
-      args: ['--data-dir', root, '--store', 'fixture', 'status', 'literal & $argument'], runAsNode: '1',
-      endpoint: embedding ? 'http://configured.invalid' : 'http://inherited.invalid',
-      model: embedding ? 'configured-model' : 'inherited-model', key: embedding ? 'test-key' : 'inherited-test-key',
-      ...(embedding && protocol === 'auto' ? {} : { protocol: embedding ? protocol : 'ollama' }), dimensions: '256',
+      args: ['--data-dir', root, '--store', 'fixture', '--readonly', 'status', 'literal & $argument'], runAsNode: '1',
+      endpoint: embedding ? 'http://configured.invalid' : DISABLED_EMBEDDING_ENDPOINT,
+      ...(embedding
+        ? { model: 'configured-model', key: 'test-key', ...(protocol === 'auto' ? {} : { protocol }) }
+        : {}),
+      dimensions: '256',
     })
     expect(process.env.ELECTRON_RUN_AS_NODE).toBe('0')
     expect(process.env.MNEMON_EMBED_PROTOCOL).toBe('ollama')
@@ -229,7 +232,11 @@ describe('Mnemon CLI discovery', () => {
     const signal = new AbortController().signal
     const runner = createRunner(resolveConfig({ cliPath: command, dataDir: root, timeoutMs: 4321 }), run)
     await runner.runJson(['status'], { signal })
-    expect(run).toHaveBeenCalledWith(command, ['--data-dir', root, 'status'], { timeoutMs: 4321, signal })
+    expect(run).toHaveBeenCalledWith(command, ['--data-dir', root, '--readonly', 'status'], {
+      timeoutMs: 4321, signal, env: expect.objectContaining({ MNEMON_EMBED_ENDPOINT: DISABLED_EMBEDDING_ENDPOINT }),
+    })
+    const env = run.mock.calls[0]?.[2]?.env
+    expect(env?.ELECTRON_RUN_AS_NODE).toBeUndefined()
     expect(process.env.ELECTRON_RUN_AS_NODE).toBeUndefined()
   })
 })
@@ -249,7 +256,10 @@ describe('Mnemon CLI output caps and failure messages', () => {
     await runner.runText(['viz', '--format', 'html', '--output', '-'], { store: 'work', maxOutputBytes: 64 })
     await runner.runJson(['status'], { store: 'work' })
     await runner.runTextBatch([{ args: ['store', 'set', 'work'], options: { store: 'work', maxOutputBytes: 32 } }])
-    expect(run.mock.calls.map(call => call[2])).toEqual([
+    expect(run.mock.calls.map(call => {
+      const { env: _env, ...rest } = call[2] as { env?: NodeJS.ProcessEnv; timeoutMs?: number; maxOutputBytes?: number }
+      return rest
+    })).toEqual([
       { timeoutMs: 4321, maxOutputBytes: 128 * 1024 * 1024 },
       { timeoutMs: 4321, maxOutputBytes: 64 },
       { timeoutMs: 4321 },

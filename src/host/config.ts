@@ -2,14 +2,22 @@ import z from '@deepseek-ai/schemastery'
 import { isAbsolute } from 'node:path'
 import { normalizeDisplayMode } from './display-mode.ts'
 import { schema as MemoryViewConfig, preferences as validateMemoryViewPreferences } from './view-preferences.ts'
-import { resolveEmbedding, resolvePersistenceStrategy, resolveRecallQuality } from 'dsh-tingfeng-source-memory-spaces'
+import { resolveEmbedding, resolvePersistenceStrategy, resolveRecallQuality, resolveRetrieval } from 'dsh-tingfeng-source-memory-spaces'
 import { MEMORY_PLACEMENT_CAPABILITIES, MEMORY_SPACE_ID_PATTERN } from 'dsh-tingfeng-source-memory-spaces/contracts'
 
-export { resolveEmbedding, resolvePersistenceStrategy, resolveRecallQuality } from 'dsh-tingfeng-source-memory-spaces'
+export { resolveEmbedding, resolvePersistenceStrategy, resolveRecallQuality, resolveRetrieval } from 'dsh-tingfeng-source-memory-spaces'
 import {
   DEFAULT_EMBEDDING_ENDPOINT,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROTOCOL,
+  DEFAULT_LOCAL_FUSION_ENABLED,
+  DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT,
+  DEFAULT_LOCAL_FUSION_LINK_DISCOUNT,
+  DEFAULT_LOCAL_FUSION_MMR_THRESHOLD,
+  DEFAULT_LOCAL_FUSION_RRF_K,
+  DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS,
+  DEFAULT_LOCAL_FUSION_TOP_K,
+  DEFAULT_LOCAL_FUSION_WEIGHTS,
   DEFAULT_RECALL_CANDIDATE_MULTIPLIER,
   DEFAULT_RECALL_HIGH_SCORE_THRESHOLD,
   DEFAULT_RECALL_LIMIT,
@@ -18,6 +26,9 @@ import {
   DEFAULT_RECALL_MAX_RANKED_RESULTS,
   DEFAULT_RECALL_MAX_UNKNOWN_RESULTS,
   DEFAULT_RECALL_QUALITY_POLICY,
+  DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS,
+  DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS,
+  DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE,
   DEFAULT_RUNTIME_MAINTENANCE_MAX_TOKENS,
   DEFAULT_RUNTIME_MEMORY_LIMIT_BYTES,
   DEFAULT_RUNTIME_USER_LIMIT_BYTES,
@@ -36,6 +47,7 @@ import type {
   RecallQualityConfig,
   ResolvedConfig as SharedResolvedConfig,
   ResolvedInteractionConfig as SharedResolvedInteractionConfig,
+  RetrievalConfig,
   RuntimeMemoryConfig,
   IndexSyncConfig,
   ResolvedIndexSyncConfig,
@@ -113,6 +125,50 @@ const RecallQualitySchema: z<RecallQualityConfig> = z.object({
   maxMediumResults: z.number().step(1).min(0).max(50).default(DEFAULT_RECALL_MAX_MEDIUM_RESULTS),
   maxRankedResults: z.number().step(1).min(0).max(50).default(DEFAULT_RECALL_MAX_RANKED_RESULTS),
   maxUnknownResults: z.number().step(1).min(0).max(50).default(DEFAULT_RECALL_MAX_UNKNOWN_RESULTS),
+})
+
+const LocalFusionSchema = z.object({
+  enabled: z.boolean().default(DEFAULT_LOCAL_FUSION_ENABLED),
+  dbPath: z.string().default(''),
+  syncIntervalMs: z.number().step(1).min(0).max(3_600_000).default(DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS),
+  topK: z.number().step(1).min(1).max(10).default(DEFAULT_LOCAL_FUSION_TOP_K),
+  rrfK: z.number().min(1).max(1000).default(DEFAULT_LOCAL_FUSION_RRF_K),
+  weights: z.object({
+    lexical: z.number().min(0).max(10).default(DEFAULT_LOCAL_FUSION_WEIGHTS.lexical),
+    exact: z.number().min(0).max(10).default(DEFAULT_LOCAL_FUSION_WEIGHTS.exact),
+    relation: z.number().min(0).max(10).default(DEFAULT_LOCAL_FUSION_WEIGHTS.relation),
+    time: z.number().min(0).max(10).default(DEFAULT_LOCAL_FUSION_WEIGHTS.time),
+  }).default({
+    lexical: DEFAULT_LOCAL_FUSION_WEIGHTS.lexical,
+    exact: DEFAULT_LOCAL_FUSION_WEIGHTS.exact,
+    relation: DEFAULT_LOCAL_FUSION_WEIGHTS.relation,
+    time: DEFAULT_LOCAL_FUSION_WEIGHTS.time,
+  }),
+  linkDiscount: z.number().min(0).max(1).default(DEFAULT_LOCAL_FUSION_LINK_DISCOUNT),
+  mmrThreshold: z.number().min(0).max(1).default(DEFAULT_LOCAL_FUSION_MMR_THRESHOLD),
+  importanceWeight: z.number().min(0).max(1).default(DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT),
+})
+
+const RetrievalSchema: z<RetrievalConfig> = z.object({
+  maxConcurrentReads: z.number().step(1).min(1).max(32).default(DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS),
+  briefExcerptChars: z.number().step(1).min(40).max(2000).default(DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS),
+  yuanjiHintMinScore: z.number().min(0).max(1).default(DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE),
+  localFusion: LocalFusionSchema.default({
+    enabled: DEFAULT_LOCAL_FUSION_ENABLED,
+    dbPath: '',
+    syncIntervalMs: DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS,
+    topK: DEFAULT_LOCAL_FUSION_TOP_K,
+    rrfK: DEFAULT_LOCAL_FUSION_RRF_K,
+    weights: {
+      lexical: DEFAULT_LOCAL_FUSION_WEIGHTS.lexical,
+      exact: DEFAULT_LOCAL_FUSION_WEIGHTS.exact,
+      relation: DEFAULT_LOCAL_FUSION_WEIGHTS.relation,
+      time: DEFAULT_LOCAL_FUSION_WEIGHTS.time,
+    },
+    linkDiscount: DEFAULT_LOCAL_FUSION_LINK_DISCOUNT,
+    mmrThreshold: DEFAULT_LOCAL_FUSION_MMR_THRESHOLD,
+    importanceWeight: DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT,
+  }),
 })
 
 const RuntimeMemorySchema: z<RuntimeMemoryConfig> = z.object({
@@ -204,6 +260,27 @@ export const Config: z<Config> = z.object({
     maxMediumResults: DEFAULT_RECALL_MAX_MEDIUM_RESULTS,
     maxRankedResults: DEFAULT_RECALL_MAX_RANKED_RESULTS,
     maxUnknownResults: DEFAULT_RECALL_MAX_UNKNOWN_RESULTS,
+  }),
+  retrieval: RetrievalSchema.default({
+    maxConcurrentReads: DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS,
+    briefExcerptChars: DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS,
+    yuanjiHintMinScore: DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE,
+    localFusion: {
+      enabled: DEFAULT_LOCAL_FUSION_ENABLED,
+      dbPath: '',
+      syncIntervalMs: DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS,
+      topK: DEFAULT_LOCAL_FUSION_TOP_K,
+      rrfK: DEFAULT_LOCAL_FUSION_RRF_K,
+      weights: {
+        lexical: DEFAULT_LOCAL_FUSION_WEIGHTS.lexical,
+        exact: DEFAULT_LOCAL_FUSION_WEIGHTS.exact,
+        relation: DEFAULT_LOCAL_FUSION_WEIGHTS.relation,
+        time: DEFAULT_LOCAL_FUSION_WEIGHTS.time,
+      },
+      linkDiscount: DEFAULT_LOCAL_FUSION_LINK_DISCOUNT,
+      mmrThreshold: DEFAULT_LOCAL_FUSION_MMR_THRESHOLD,
+      importanceWeight: DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT,
+    },
   }),
   routingGuidance: z.boolean().default(true),
   // Retain the raw alias here so startup can migrate the exact stored field.
@@ -427,6 +504,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     embedding: resolveEmbedding(config.embedding),
     memoryTopology: resolveMemoryTopology(config.memoryTopology),
     recallQuality: resolveRecallQuality(config.recallQuality),
+    retrieval: resolveRetrieval(config.retrieval),
     routingGuidance: config.routingGuidance ?? true,
     displayMode: normalizeDisplayMode(config.displayMode),
     tabEnabled: config.tabEnabled ?? true,

@@ -38,11 +38,35 @@ function primarySelection(candidates: readonly EvaluatedRecallQualityCandidate[]
   return candidates.filter(candidate => candidate.decision.action === 'keep').slice(0, context.requestedLimit)
 }
 
+/**
+ * Lexical-mode decision: the score is a lexical/fusion relevance rank, not a
+ * vector-calibrated confidence. Keep every positive match as `high` (so the
+ * strategy's medium/unknown caps do not cut it), drop only zero/non-finite ones.
+ */
+function lexicalDecision(candidate: RecallQualityCandidate): RecallQualityDecision {
+  const score = candidate.insight.score
+  if (score === undefined) return { action: 'keep', tier: 'high', reason: 'lexical-score' }
+  if (!Number.isFinite(score)) return { action: 'drop', tier: 'low', reason: 'invalid-score' }
+  if (score <= 0) return { action: 'drop', tier: 'low', reason: 'non-positive-score', normalizedScore: 0 }
+  return { action: 'keep', tier: 'high', reason: 'lexical-score', normalizedScore: Math.min(1, score) }
+}
+
+function evaluateCandidate(
+  candidate: RecallQualityCandidate,
+  context: RecallQualityPolicyContext,
+  lowScoreAction: RecallQualityDecision['action'],
+  nonPositiveAction: RecallQualityDecision['action'],
+): RecallQualityDecision {
+  if (context.retrievalMode === 'lexical') return lexicalDecision(candidate)
+  return scoreDecision(candidate, context, lowScoreAction, nonPositiveAction)
+}
+
 export const STRICT_RECALL_QUALITY_POLICY: RecallQualityPolicy = {
   id: 'strict-v1',
   candidateLimit: expandedLimit,
-  evaluate: (candidate, context) => scoreDecision(candidate, context, 'drop', 'drop'),
+  evaluate: (candidate, context) => evaluateCandidate(candidate, context, 'drop', 'drop'),
   select(candidates, context) {
+    if (context.retrievalMode === 'lexical') return primarySelection(candidates, context)
     const kept = candidates.filter(candidate => candidate.decision.action === 'keep')
     let medium = 0
     let ranked = 0
@@ -62,8 +86,9 @@ export const STRICT_RECALL_QUALITY_POLICY: RecallQualityPolicy = {
 export const BALANCED_RECALL_QUALITY_POLICY: RecallQualityPolicy = {
   id: 'balanced-v1',
   candidateLimit: expandedLimit,
-  evaluate: (candidate, context) => scoreDecision(candidate, context, 'keep', 'drop'),
+  evaluate: (candidate, context) => evaluateCandidate(candidate, context, 'keep', 'drop'),
   select(candidates, context) {
+    if (context.retrievalMode === 'lexical') return primarySelection(candidates, context)
     const kept = candidates.filter(candidate => candidate.decision.action === 'keep')
     return [
       ...kept.filter(candidate => candidate.decision.tier !== 'low'),
@@ -75,8 +100,10 @@ export const BALANCED_RECALL_QUALITY_POLICY: RecallQualityPolicy = {
 export const EXHAUSTIVE_RECALL_QUALITY_POLICY: RecallQualityPolicy = {
   id: 'exhaustive-v1',
   candidateLimit: expandedLimit,
-  evaluate: (candidate, context) => scoreDecision(candidate, context, 'keep', 'keep'),
-  select: primarySelection,
+  evaluate: (candidate, context) => evaluateCandidate(candidate, context, 'keep', 'keep'),
+  select(candidates, context) {
+    return primarySelection(candidates, context)
+  },
 }
 
 export const BUILTIN_RECALL_QUALITY_POLICIES = [

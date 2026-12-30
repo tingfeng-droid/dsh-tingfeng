@@ -328,6 +328,14 @@ export interface SearchRequest {
    * in flight; a check that must see a write leaves the flag unset.
    */
   inspect?: boolean
+  /**
+   * Ask the Provider for lightweight candidate excerpts (mnemon `--brief`)
+   * instead of full bodies. Callers that rank and then keep a subset hydrate
+   * the selected rows' full content separately.
+   */
+  brief?: boolean
+  /** Excerpt width in characters when `brief` is requested. */
+  excerptChars?: number
 }
 
 export interface RememberRequest {
@@ -571,10 +579,68 @@ export interface ResolvedRecallQualityConfig {
 }
 
 
+/** Ranking weights of the local sidecar index's routes before RRF fusion. */
+export interface LocalFusionWeightsConfig {
+  lexical?: number
+  exact?: number
+  relation?: number
+  time?: number
+}
+
+export interface LocalFusionConfig {
+  /** Default true. Pure local lexical retrieval; falls back to the CLI path when unavailable. */
+  enabled?: boolean
+  /** Optional sidecar path override; empty derives `<dataDir>/tingfeng-lexical-index.sqlite`. */
+  dbPath?: string
+  /** Minimum interval between source-fingerprint checks for a space, in milliseconds. */
+  syncIntervalMs?: number
+  /** Candidate pool multiplier over the requested limit. */
+  topK?: number
+  /** Reciprocal-rank-fusion smoothing constant. */
+  rrfK?: number
+  weights?: LocalFusionWeightsConfig
+  /** Discount applied to one-hop relation candidates, within 0..1. */
+  linkDiscount?: number
+  /** Near-duplicate Jaccard threshold above which a lower-ranked candidate is deferred. */
+  mmrThreshold?: number
+  /** Slight importance weighting added to the normalized fused score. */
+  importanceWeight?: number
+}
+
+/** Host-level retrieval tuning forwarded to the Memory Spaces Source. */
+export interface RetrievalConfig {
+  /** Maximum concurrent read-only CLI processes; writes stay strictly serialized. */
+  maxConcurrentReads?: number
+  /** Excerpt width used for brief candidate fetches before hydrating selected rows. */
+  briefExcerptChars?: number
+  /** Below this best fused confidence (0..1), recall hints that yuanji_search may help. */
+  yuanjiHintMinScore?: number
+  localFusion?: LocalFusionConfig
+}
+
+export interface ResolvedLocalFusionConfig {
+  enabled: boolean
+  dbPath: string
+  syncIntervalMs: number
+  topK: number
+  rrfK: number
+  weights: { lexical: number; exact: number; relation: number; time: number }
+  linkDiscount: number
+  mmrThreshold: number
+  importanceWeight: number
+}
+
+export interface ResolvedRetrievalConfig {
+  maxConcurrentReads: number
+  briefExcerptChars: number
+  yuanjiHintMinScore: number
+  localFusion: ResolvedLocalFusionConfig
+}
+
 export type MnemonEmbeddingProtocol = (typeof MNEMON_EMBEDDING_PROTOCOLS)[number]
 
 export interface MnemonEmbeddingConfig {
-  /** When false or omitted, Mnemon keeps its inherited environment and built-in defaults. */
+  /** When false or omitted, the Source injects an explicit fail-fast endpoint so the CLI never attempts vectors. */
   enabled?: boolean
   endpoint?: string
   model?: string

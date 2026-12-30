@@ -34,6 +34,16 @@ export interface MemorySpaceNativeRunOptions {
 export interface MemorySpaceNativeRunner {
   runJson(args: readonly string[], options?: MemorySpaceNativeRunOptions): Promise<JsonValue>
   runText(args: readonly string[], options?: MemorySpaceNativeRunOptions): Promise<string>
+  /** Whether the Source manages embeddings (saved embedding overrides are enabled). */
+  embeddingEnabled?(): boolean
+  /**
+   * Exact byte-for-byte content lookup on a native store's read-only SQLite
+   * snapshot: requested content -> the first active insight with that content.
+   * Older Source hosts omit it; the Provider then falls back to a targeted query.
+   */
+  exactContentMatches?(store: string, contents: readonly string[], signal?: AbortSignal): Promise<Map<string, { id: string; content: string }>>
+  /** Full contents by id from the same read-only snapshot; missing ids are omitted. */
+  readContents?(store: string, ids: readonly string[], signal?: AbortSignal): Promise<Map<string, string>>
 }
 
 export interface MemoryProviderAdapterFactoryContext {
@@ -54,6 +64,10 @@ export interface ProviderSpaceStatus {
 export interface ProviderSearchResult {
   results: Insight[]
   hint?: string
+  /** True when `results` carry brief excerpts rather than full content bodies. */
+  brief?: boolean
+  /** True when the Provider observed a semantic (vector) signal for this query. */
+  vectorUsed?: boolean
 }
 
 export interface ProviderScoreSemantics {

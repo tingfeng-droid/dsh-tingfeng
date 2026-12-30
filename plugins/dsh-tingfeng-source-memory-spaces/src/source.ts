@@ -591,7 +591,9 @@ export function createMemorySpacesSource(providerSnapshot: MemorySpaceProviderSn
             memoryBodyIds: requestedSpaces,
             ...(category === undefined ? {} : { category }), ...(source === undefined ? {} : { source }), ...(intent === undefined ? {} : { intent }),
           }, request.signal)
-          return evidence(request, result.results, result.results.length === 0 ? result.hint : undefined)
+          const recallEvidence = evidence(request, result.results, result.results.length === 0 ? result.hint : undefined)
+          // Source-owned hint (e.g. low-confidence guidance): strategy appends it to the recall hint.
+          return result.hint === undefined ? recallEvidence : { ...recallEvidence, metadata: { hint: result.hint } }
         }
         if (request.route.sourceRouteId === 'related') {
           const id = text(input.id, 'id', 2_000)!

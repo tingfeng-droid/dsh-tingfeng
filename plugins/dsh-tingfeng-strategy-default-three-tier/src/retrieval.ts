@@ -297,6 +297,8 @@ class ThreeTierTurn implements MemoryStrategyTurn {
       if (predecessor !== undefined) await predecessor
       signal.throwIfAborted()
       const evidence = await read(json(scoped))
+      // Source-owned hint (e.g. low-confidence guidance from the memory Source) stays beside the strategy hint.
+      const sourceHint = optionalObject(evidence.metadata)?.hint
       const result = { query: scoped.query, mode: scoped.mode ?? 'smart', results: evidenceInsights(evidence) }
       const priorAttempts = retrieval.recallAttempts.slice(0, attemptIndex)
       const priorResults = priorAttempts.flatMap(entry => entry.result?.results ?? [])
@@ -318,18 +320,19 @@ class ThreeTierTurn implements MemoryStrategyTurn {
         excludeDigests: retrieval.evidenceDigests,
       })
       const results = envelope.results
+      const strategyHint = attemptIndex === 0
+        ? results.length === 0
+          ? 'No durable evidence was admitted. If exact history is still required, you may make one materially different focused Recall query; otherwise stop and answer with appropriate uncertainty.'
+          : 'Answer from this admitted evidence. Only if it is insufficient for the current question may you make one materially different focused Recall query; otherwise stop retrieval. Use Related only when graph context is materially required.'
+        : results.length === 0
+          ? 'Recall refinement admitted no new durable evidence. The turn Recall budget is closed; stop retrieval and answer with appropriate uncertainty.'
+          : 'Recall refinement is complete. The turn Recall budget is closed; stop retrieval and answer from the admitted evidence. Use Related only when graph context is materially required.'
       const response: RecallResult = {
         query: result.query,
         mode: result.mode,
         results,
         memoryEvidence: recallEvidence(evidence, results),
-        hint: attemptIndex === 0
-          ? results.length === 0
-            ? 'No durable evidence was admitted. If exact history is still required, you may make one materially different focused Recall query; otherwise stop and answer with appropriate uncertainty.'
-            : 'Answer from this admitted evidence. Only if it is insufficient for the current question may you make one materially different focused Recall query; otherwise stop retrieval. Use Related only when graph context is materially required.'
-          : results.length === 0
-            ? 'Recall refinement admitted no new durable evidence. The turn Recall budget is closed; stop retrieval and answer with appropriate uncertainty.'
-            : 'Recall refinement is complete. The turn Recall budget is closed; stop retrieval and answer from the admitted evidence. Use Related only when graph context is materially required.',
+        hint: typeof sourceHint === 'string' && sourceHint !== '' ? `${strategyHint}\n${sourceHint}` : strategyHint,
       }
       attempt.result = structuredClone(response)
       for (const insight of results) {

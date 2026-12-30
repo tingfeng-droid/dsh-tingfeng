@@ -19,3 +19,17 @@ export const DEFAULT_RECALL_CANDIDATE_MULTIPLIER = recallDefaults.candidateMulti
 export const DEFAULT_RECALL_MAX_MEDIUM_RESULTS = recallDefaults.maxMediumResults
 export const DEFAULT_RECALL_MAX_RANKED_RESULTS = recallDefaults.maxRankedResults
 export const DEFAULT_RECALL_MAX_UNKNOWN_RESULTS = recallDefaults.maxUnknownResults
+
+import { resolveRetrieval } from 'dsh-tingfeng-source-memory-spaces'
+const retrievalDefaults = resolveRetrieval(undefined)
+export const DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS = retrievalDefaults.maxConcurrentReads
+export const DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS = retrievalDefaults.briefExcerptChars
+export const DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE = retrievalDefaults.yuanjiHintMinScore
+export const DEFAULT_LOCAL_FUSION_ENABLED = retrievalDefaults.localFusion.enabled
+export const DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS = retrievalDefaults.localFusion.syncIntervalMs
+export const DEFAULT_LOCAL_FUSION_TOP_K = retrievalDefaults.localFusion.topK
+export const DEFAULT_LOCAL_FUSION_RRF_K = retrievalDefaults.localFusion.rrfK
+export const DEFAULT_LOCAL_FUSION_WEIGHTS = retrievalDefaults.localFusion.weights
+export const DEFAULT_LOCAL_FUSION_LINK_DISCOUNT = retrievalDefaults.localFusion.linkDiscount
+export const DEFAULT_LOCAL_FUSION_MMR_THRESHOLD = retrievalDefaults.localFusion.mmrThreshold
+export const DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT = retrievalDefaults.localFusion.importanceWeight

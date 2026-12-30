@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMemorySpacesConfig } from '../src/config.ts'
+import { DISABLED_EMBEDDING_ENDPOINT } from '../src/defaults.ts'
 import { createRunner } from '../src/runner.ts'
 import type { ProcessOptions, ProcessRunner } from '../src/providers/process.ts'
 afterEach(() => vi.unstubAllEnvs())
@@ -60,8 +61,11 @@ describe('Source-owned CLI configuration and serialization', () => {
     }))
   })
 
-  it('leaves child environment inheritance untouched when the DSH override is disabled', async () => {
+  it('injects an explicit fail-fast endpoint and strips inherited embedding keys when the DSH override is disabled', async () => {
     vi.stubEnv('MNEMON_EMBED_ENDPOINT', 'http://launchctl.example:11434')
+    vi.stubEnv('MNEMON_EMBED_MODEL', 'launchctl-model')
+    vi.stubEnv('MNEMON_EMBED_API_KEY', 'host-secret')
+    vi.stubEnv('MNEMON_EMBED_PROTOCOL', 'ollama')
     const processRunner = vi.fn<ProcessRunner>(async () => ({ stdout: '{}', stderr: '', exitCode: 0 }))
     const runner = createRunner(resolveMemorySpacesConfig({
       cliPath: '/fake/mnemon',
@@ -70,10 +74,19 @@ describe('Source-owned CLI configuration and serialization', () => {
 
     await runner.runText(['status'])
 
-    expect(processRunner.mock.calls[0]![2]).not.toHaveProperty('env')
+    const options = processRunner.mock.calls[0]![2] as ProcessOptions
+    expect(options.env?.MNEMON_EMBED_ENDPOINT).toBe(DISABLED_EMBEDDING_ENDPOINT)
+    expect(options.env?.MNEMON_EMBED_MODEL).toBeUndefined()
+    expect(options.env?.MNEMON_EMBED_API_KEY).toBeUndefined()
+    expect(options.env?.MNEMON_EMBED_PROTOCOL).toBeUndefined()
+    expect(processRunner.mock.calls[0]![1]).toEqual(['--data-dir', expect.any(String), '--readonly', 'status'])
+    // The Host environment is never mutated.
+    expect(process.env.MNEMON_EMBED_ENDPOINT).toBe('http://launchctl.example:11434')
+    expect(process.env.MNEMON_EMBED_MODEL).toBe('launchctl-model')
+    expect(process.env.MNEMON_EMBED_API_KEY).toBe('host-secret')
   })
 
-  it('serializes CLI processes so concurrent WebUI reads cannot race Mnemon migrations', async () => {
+  it('lets pure-read CLI calls overlap instead of serializing them behind the storage lock', async () => {
     let active = 0
     let maximumActive = 0
     const process = vi.fn<ProcessRunner>(async () => {
@@ -92,7 +105,7 @@ describe('Source-owned CLI configuration and serialization', () => {
     ])
 
     expect(process).toHaveBeenCalledTimes(3)
-    expect(maximumActive).toBe(1)
+    expect(maximumActive).toBe(3)
   })
 
   it('continues the CLI queue after one command fails', async () => {

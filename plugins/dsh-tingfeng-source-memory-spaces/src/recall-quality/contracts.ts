@@ -12,6 +12,8 @@ export type RecallQualityDecisionReason =
   | 'out-of-range-score'
   | 'unscaled-score'
   | 'unscored'
+  /** Lexical / local-fusion ranking score (0..1), not a vector-calibrated threshold. */
+  | 'lexical-score'
 
 export interface RecallQualityCandidate {
   insight: Insight
@@ -37,6 +39,13 @@ export interface EvaluatedRecallQualityCandidate {
 export interface RecallQualityPolicyContext {
   requestedLimit: number
   config: ResolvedRecallQualityConfig
+  /**
+   * `semantic` (default): vector-calibrated 0..1 scores, so vector thresholds
+   * apply. `lexical`: scores are lexical/local-fusion ranks; calibrated
+   * thresholds and medium/ranked caps do not apply — everything with positive
+   * relevance is kept up to the requested limit.
+   */
+  retrievalMode?: 'semantic' | 'lexical'
 }
 
 /** Pure, bounded policy applied before recall rows are serialized to an Agent. */

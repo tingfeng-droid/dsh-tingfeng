@@ -7,3 +7,17 @@ export const DEFAULT_RECALL_CANDIDATE_MULTIPLIER = 3
 export const DEFAULT_RECALL_MAX_MEDIUM_RESULTS = 4
 export const DEFAULT_RECALL_MAX_RANKED_RESULTS = 4
 export const DEFAULT_RECALL_MAX_UNKNOWN_RESULTS = 2
+export const DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS = 4
+export const DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS = 240
+export const DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE = 0.3
+export const DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS = 15_000
+export const DEFAULT_LOCAL_FUSION_TOP_K = 4
+export const DEFAULT_LOCAL_FUSION_RRF_K = 60
+export const DEFAULT_LOCAL_FUSION_LINK_DISCOUNT = 0.7
+export const DEFAULT_LOCAL_FUSION_MMR_THRESHOLD = 0.85
+export const DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT = 0.05
+export const DEFAULT_LOCAL_FUSION_WEIGHTS = Object.freeze({ lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 })
+export const LOCAL_FUSION_DATABASE_FILE = 'tingfeng-lexical-index.sqlite'
+export const YUANJI_SEARCH_TOOL_NAME = 'yuanji_search'
+/** Explicit fail-fast endpoint injected when embeddings are disabled in DSH. */
+export const DISABLED_EMBEDDING_ENDPOINT = 'http://127.0.0.1:0'

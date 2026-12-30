@@ -72,7 +72,7 @@ export function memoryGenerationOptions(config: ResolvedConfig, workspaceRoot: s
       if (type === 'memory-spaces') return JSON.parse(JSON.stringify({
         dataDir: directory, cliPath: config.cliPath, store: config.store, timeoutMs: config.timeoutMs,
         defaultRecallLimit: config.defaultRecallLimit, writeEnabled: config.writeEnabled,
-        embedding: config.embedding, recallQuality: config.recallQuality, persistenceStrategy: config.persistenceStrategy,
+        embedding: config.embedding, recallQuality: config.recallQuality, retrieval: config.retrieval, persistenceStrategy: config.persistenceStrategy,
       }))
       return {}
     },

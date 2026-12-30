@@ -116,6 +116,33 @@ describe('recall quality policies', () => {
     expect(exhaustive.selected.map(entry => entry.candidate.insight.id)).toEqual(['zero', 'low'])
   })
 
+  it('lexical mode fills the requested limit from graded fusion scores without medium caps or the vector 0.25 cutoff', () => {
+    for (const policy of [STRICT_RECALL_QUALITY_POLICY, BALANCED_RECALL_QUALITY_POLICY, EXHAUSTIVE_RECALL_QUALITY_POLICY]) {
+      const policyContext = { ...context(policy.id, 8), retrievalMode: 'lexical' as const }
+      const candidates = [0.88, 0.71, 0.6, 0.5, 0.42, 0.33, 0.24, 0.11, 0.05, 0].map((score, index) => candidate(`c${index + 1}`, score))
+      const result = applyRecallQualityPolicy(prepareRecallQualityPolicy(policy, policyContext), candidates, policyContext)
+      expect(result.selected.map(entry => entry.candidate.insight.id)).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'])
+      expect(result.evaluated.map(entry => entry.decision)).toEqual(expect.arrayContaining([
+        expect.objectContaining({ action: 'keep', tier: 'high', reason: 'lexical-score', normalizedScore: 0.24 }),
+        expect.objectContaining({ action: 'keep', tier: 'high', reason: 'lexical-score', normalizedScore: 0.11 }),
+        expect.objectContaining({ action: 'drop', reason: 'non-positive-score' }),
+      ]))
+      // Medium/ranked/unknown budgets are not applied in lexical mode: eight medium-like rows all survive.
+      expect(result.evaluated.filter(entry => entry.decision.action === 'keep')).toHaveLength(9)
+    }
+    // Invalid and unscored numbers still drop/keep deterministically in lexical mode.
+    const lexicalContext = { ...context('strict-v1', 4), retrievalMode: 'lexical' as const }
+    const edge = applyRecallQualityPolicy(prepareRecallQualityPolicy(STRICT_RECALL_QUALITY_POLICY, lexicalContext), [
+      candidate('positive', 0.31), candidate('invalid', Number.NaN), candidate('negative', -0.5), candidate('unscored'),
+    ], lexicalContext)
+    expect(edge.evaluated.map(entry => [entry.candidate.insight.id, entry.decision.action, entry.decision.reason])).toEqual([
+      ['positive', 'keep', 'lexical-score'],
+      ['invalid', 'drop', 'invalid-score'],
+      ['negative', 'drop', 'non-positive-score'],
+      ['unscored', 'keep', 'lexical-score'],
+    ])
+  })
+
   it('registers replaceable policies and rejects duplicate ids', () => {
     const registry = new RecallQualityPolicyRegistry([])
     const custom: RecallQualityPolicy = { ...STRICT_RECALL_QUALITY_POLICY, id: 'custom-v1' }

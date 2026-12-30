@@ -66,7 +66,7 @@ describe('npm native CLI in desktop Hosts', () => {
     }), run)
     const signal = new AbortController().signal
     await runner.runJson(['status'], { store: 'fixture-store', signal })
-    expect(run).toHaveBeenCalledWith(f.binary, ['--data-dir', f.root, '--store', 'fixture-store', 'status'], expect.objectContaining({
+    expect(run).toHaveBeenCalledWith(f.binary, ['--data-dir', f.root, '--store', 'fixture-store', '--readonly', 'status'], expect.objectContaining({
       timeoutMs: 9876, signal, env: expect.objectContaining({ MNEMON_EMBED_ENDPOINT: 'http://127.0.0.1/v1', MNEMON_EMBED_MODEL: 'fixture', MNEMON_EMBED_API_KEY: 'synthetic-fixture-key', MNEMON_EMBED_PROTOCOL: 'openai' }),
     }))
   })

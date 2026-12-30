@@ -174,9 +174,11 @@ describe('independent Native Provider', () => {
     const cap = (args: readonly string[], options?: { maxOutputBytes?: number }) => [args.find(arg => !arg.startsWith('-')), options?.maxOutputBytes]
     expect(runText.mock.calls.map(([args, options]) => cap(args, options))).toEqual([['viz', STORE_DUMP_MAX_OUTPUT_BYTES], ['embed', undefined]])
     expect(runJson.mock.calls.map(([args, options]) => cap(args, options))).toEqual([
-      ['recall', STORE_DUMP_MAX_OUTPUT_BYTES], ['recall', STORE_DUMP_MAX_OUTPUT_BYTES], ['recall', STORE_DUMP_MAX_OUTPUT_BYTES],
-      ['import', undefined], ['recall', undefined], ['status', undefined],
+      ['recall', STORE_DUMP_MAX_OUTPUT_BYTES], ['recall', STORE_DUMP_MAX_OUTPUT_BYTES],
+      ['recall', undefined], ['import', undefined], ['recall', undefined], ['status', undefined],
     ])
+    // Exact duplicate lookup on the CLI fallback probes a small targeted candidate set, never the whole store.
+    expect(runJson.mock.calls[2]?.[0]).toEqual(['--readonly', 'recall', 'Two', '--basic', '--limit', '50'])
     expect(STORE_DUMP_MAX_OUTPUT_BYTES).toBeGreaterThanOrEqual(64 * 1024 * 1024)
   })
 })

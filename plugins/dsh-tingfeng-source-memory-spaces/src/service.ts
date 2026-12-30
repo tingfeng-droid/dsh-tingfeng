@@ -13,6 +13,9 @@ import { EMPTY_MEMORY_PROVIDER_CATALOG, MemoryProviderCatalog } from './provider
 import { type MemoryProviderAdapter, type ProviderSpaceStatus, type ProviderSearchResult } from './providers/adapter.ts'
 import { MemoryProviderAdapterRegistry } from './providers/registry.ts'
 import { lexicalRequiredMatchCount, lexicalSearchTokens, lexicalTokenMatchCount } from './search-tokens.ts'
+import { LocalFusionIndex } from './local-fusion/index.ts'
+import { nativeReadContents } from './native-sqlite.ts'
+import { LOCAL_FUSION_DATABASE_FILE, YUANJI_SEARCH_TOOL_NAME } from './defaults.ts'
 import { ENTITY_INDEX_LIST_LIMIT, ENTITY_RAIL_LIMIT, buildSpaceEntityIndex, memoriesWithEntity, mergeEntityCounts, type SpaceEntityIndex } from './entity-index.ts'
 import {
   applyRecallQualityPolicy,
@@ -422,6 +425,8 @@ export class MemorySpacesService {
   /** The related read each page view is waiting for; a newer selection cancels the older one. */
   private readonly entityRelatedViews = new Map<string, AbortController>()
   private providersDisposed = false
+  /** Local FTS5 sidecar opened on first eligible native search. */
+  private localFusionIndex: LocalFusionIndex | undefined
   /** The CLI version a full status last read, and the binary it read it from. */
   private cliVersion: { binary: string; version: string } | undefined
 
@@ -469,6 +474,8 @@ export class MemorySpacesService {
   async dispose(): Promise<void> {
     if (this.providersDisposed) return
     this.providersDisposed = true
+    this.localFusionIndex?.close()
+    this.localFusionIndex = undefined
     const failures: unknown[] = []
     for (const provider of [...this.providers.values()].reverse()) {
       try {
@@ -695,7 +702,8 @@ export class MemorySpacesService {
     const failed = (error: unknown): Error => new Error(cliFailure(error, 'no-database') ? `Memory Space ${body.name} has no database` : cliReason(error), { cause: error })
     const count = async (): Promise<MnemonEmbeddingStatus> => {
       try {
-        return embeddingCounts(await this.runner.runJson(['embed', '--status'], options))
+        // Counting is a step of this write operation, so it stays inside the exclusive storage lock.
+        return embeddingCounts(await this.runner.runJson(['embed', '--status'], { ...options, exclusive: true }))
       } catch (error) {
         throw failed(error)
       }
@@ -838,53 +846,199 @@ export class MemorySpacesService {
     }
   }
 
+  private localFusion(): LocalFusionIndex {
+    if (this.localFusionIndex === undefined) {
+      const configured = this.config.retrieval.localFusion.dbPath
+      const path = configured !== '' ? configured : join(this.config.dataDir ?? '.', LOCAL_FUSION_DATABASE_FILE)
+      this.localFusionIndex = new LocalFusionIndex(path, this.config.retrieval.localFusion)
+    }
+    return this.localFusionIndex
+  }
+
+  /** Fill full bodies for selected brief candidates from a read-only native snapshot, with a CLI fallback. */
+  private async hydrateContents(body: MemorySpace, ids: readonly string[], signal?: AbortSignal): Promise<Map<string, string>> {
+    const contents = new Map<string, string>()
+    if (ids.length === 0) return contents
+    if (this.isNativeSpace(body)) {
+      try {
+        for (const [id, content] of nativeReadContents(body.dbPath, ids)) contents.set(id, content)
+      } catch {
+        // Snapshot read unavailable: fall back to per-id Provider reads below.
+      }
+      if (contents.size === ids.length) return contents
+    }
+    const provider = this.providerFor(body)
+    for (const id of ids) {
+      if (contents.has(id)) continue
+      try {
+        const insight = await provider.get?.(body, id, signal)
+        if (insight !== undefined) contents.set(id, insight.content)
+      } catch {
+        // Keep the brief excerpt for this id rather than failing the recall.
+      }
+    }
+    return contents
+  }
+
   /** exclude: memoryKey()s to leave out before the quality policy selects. */
   async search(request: SearchRequest, signal?: AbortSignal, options: { exclude?: ReadonlySet<string> } = {}): Promise<{ query: string; mode: string; results: Insight[]; hint?: string; sources: MemoryReadSource[] }> {
     const query = required(request.query, 'query', 2000)
     const limit = integer(request.limit, this.config.defaultRecallLimit, 1, 50)
-    const qualityContext: RecallQualityPolicyContext = { requestedLimit: limit, config: this.config.recallQuality }
-    const preparedPolicy = prepareRecallQualityPolicy(this.recallQualityPolicy, qualityContext)
     const mode = allowed(request.mode, ['smart', 'keyword', 'basic'] as const, 'mode') ?? 'smart'
     const category = allowed(request.category, CATEGORIES, 'category')
     const source = allowed(request.source, SOURCES, 'source')
     const intent = allowed(request.intent, INTENTS, 'intent')
     const spaces = this.readSpaces(request.memoryBodyIds)
-    const normalizedRequest: SearchRequest = {
+    const retrieval = this.config.retrieval
+    const fusionConfig = retrieval.localFusion
+    const embeddingEnabled = this.config.embedding.enabled
+    const preparedPolicy = prepareRecallQualityPolicy(this.recallQualityPolicy, { requestedLimit: limit, config: this.config.recallQuality })
+    const candidateLimit = preparedPolicy.candidateLimit
+    const briefCandidates = candidateLimit > limit
+    const fusionEligible = fusionConfig.enabled && mode === 'smart' && category === undefined && source === undefined && intent === undefined
+    const fusionSpaces = fusionEligible ? spaces.filter(body => this.isNativeSpace(body) && existsSync(body.dbPath)) : []
+    const focusTermsAllowed = mode === 'smart' && category === undefined && source === undefined && intent === undefined
+    const recoveryPlan = focusTermsAllowed ? exactSearchAnchorPlan(query) ?? lexicalSearchRecoveryPlan(query) : undefined
+
+    interface SearchBatch {
+      body: MemorySpace
+      result: ProviderSearchResult
+      source: MemoryReadSource
+      brief: boolean
+    }
+    const searchRequest = (searchLimit: number, brief: boolean): SearchRequest => ({
       query,
       mode,
-      limit: preparedPolicy.candidateLimit,
+      limit: searchLimit,
       ...(category === undefined ? {} : { category }),
       ...(source === undefined ? {} : { source }),
       ...(intent === undefined ? {} : { intent }),
       ...(request.inspect === true ? { inspect: true } : {}),
-    }
-    let batches = await Promise.all(spaces.map(async body => {
+      ...(brief ? { brief: true, excerptChars: retrieval.briefExcerptChars } : {}),
+    })
+    const searchProvider = async (body: MemorySpace, searchLimit: number, brief: boolean): Promise<SearchBatch> => {
       if (!body.provider.capabilities.search) {
         return {
-          body,
-          result: { results: [], hint: 'search is not supported' } satisfies ProviderSearchResult,
+          body, brief: false,
+          result: { results: [], hint: 'search is not supported' },
           source: readSource(body, 'unsupported', 'unsupported', 0, { hint: 'This provider does not expose search.' }),
         }
       }
       try {
-        const result = await this.providerFor(body).search(body, normalizedRequest, signal)
+        const result = await this.providerFor(body).search(body, searchRequest(searchLimit, brief), signal)
         return {
-          body,
-          result,
+          body, result, brief: result.brief === true,
           source: readSource(body, 'search', result.results.length === 0 ? 'empty' : 'ready', result.results.length, result.hint === undefined ? {} : { hint: result.hint }),
         }
       } catch (error) {
         const hint = error instanceof Error ? error.message : String(error)
         return {
-          body,
-          result: { results: [], hint: `unavailable: ${hint}` } satisfies ProviderSearchResult,
+          body, brief: false,
+          result: { results: [], hint: `unavailable: ${hint}` },
           source: readSource(body, 'search', 'unavailable', 0, { hint }),
         }
       }
-    }))
-    const recoveryPlan = mode === 'smart' && category === undefined && source === undefined && intent === undefined
-      ? exactSearchAnchorPlan(query) ?? lexicalSearchRecoveryPlan(query)
+    }
+
+    // Local sidecar fusion for eligible native spaces.
+    let fusionIndex: LocalFusionIndex | undefined
+    const fusionSynced = new Set<string>()
+    const fusionFailures = new Map<string, string>()
+    if (fusionSpaces.length > 0) {
+      try {
+        fusionIndex = this.localFusion()
+        const report = fusionIndex.syncSpaces(fusionSpaces.map(body => ({ id: body.id, dbPath: body.dbPath })))
+        for (const id of report.synced) fusionSynced.add(id)
+        for (const failure of report.failures) fusionFailures.set(failure.spaceId, failure.reason)
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        for (const body of fusionSpaces) fusionFailures.set(body.id, reason)
+      }
+    }
+    const fusionHits = (body: MemorySpace, searchLimit: number): { results: Insight[]; topScore: number } | undefined => {
+      if (fusionIndex === undefined || !fusionSynced.has(body.id)) return undefined
+      try {
+        const found = fusionIndex.searchSpace(body.id, query, { limit: searchLimit })
+        return { results: found.hits.map(hit => hit.insight), topScore: found.diagnostics.topScore }
+      } catch (error) {
+        fusionSynced.delete(body.id)
+        fusionFailures.set(body.id, error instanceof Error ? error.message : String(error))
+        return undefined
+      }
+    }
+    const fallbackNote = (body: MemorySpace): string | undefined => fusionFailures.has(body.id) && fusionConfig.enabled
+      ? `local fusion unavailable: ${fusionFailures.get(body.id)}; fell back to CLI search`
       : undefined
+
+    let retrievalMode: 'semantic' | 'lexical' = embeddingEnabled ? 'semantic' : 'lexical'
+    let batches: SearchBatch[] = []
+    // Semantic re-rank signal: memoryKey -> combined RRF (CLI order + local fusion order).
+    let semanticOrdering: Map<string, number> | undefined
+
+    if (embeddingEnabled) {
+      batches = await Promise.all(spaces.map(body => searchProvider(body, candidateLimit, briefCandidates && this.isNativeSpace(body))))
+      const semanticActive = batches.some(batch => this.isNativeSpace(batch.body) && batch.result.vectorUsed === true && batch.result.results.length > 0)
+      if (!semanticActive) retrievalMode = 'lexical'
+      // With vectors live, local fusion adds only an ordering signal inside the calibrated candidate pool.
+      if (semanticActive && fusionSpaces.length > 0 && fusionSynced.size > 0) {
+        const ordering = new Map<string, number>()
+        for (const batch of batches) {
+          if (!this.isNativeSpace(batch.body) || !fusionSynced.has(batch.body.id)) continue
+          const found = fusionHits(batch.body, Math.min(50, Math.max(candidateLimit, batch.result.results.length)))
+          if (found === undefined) continue
+          const fusionRank = new Map(found.results.map((entry, index) => [entry.id, index]))
+          for (const [index, entry] of batch.result.results.entries()) {
+            const fusionPosition = fusionRank.get(entry.id)
+            ordering.set(memoryKey(batch.body.id, entry.id),
+              1 / (60 + index + 1) + (fusionPosition === undefined ? 0 : 1 / (60 + fusionPosition + 1)))
+          }
+        }
+        if (ordering.size > 0) semanticOrdering = ordering
+      }
+      if (retrievalMode === 'lexical') {
+        // Vector attempt did not succeed: prefer local fusion where synced, keep CLI fallback elsewhere.
+        batches = await Promise.all(batches.map(async batch => {
+          if (!this.isNativeSpace(batch.body) || !fusionSynced.has(batch.body.id)) return batch
+          const found = fusionHits(batch.body, limit)
+          if (found === undefined) return batch
+          return {
+            body: batch.body,
+            brief: false,
+            result: { results: found.results },
+            source: readSource(batch.body, 'search', found.results.length === 0 ? 'empty' : 'ready', found.results.length),
+          }
+        }))
+      } else if (retrievalMode === 'semantic') {
+        // Keep the CLI results; a fusion failure is only a debug note on the source.
+        batches = batches.map(batch => {
+          const note = fallbackNote(batch.body)
+          return note === undefined ? batch : { ...batch, source: { ...batch.source, hint: [batch.source.hint, note].filter(part => part !== undefined).join('; ') } }
+        })
+      }
+    } else {
+      batches = await Promise.all(spaces.map(async body => {
+        if (this.isNativeSpace(body) && fusionSynced.has(body.id)) {
+          const found = fusionHits(body, limit)
+          if (found !== undefined) {
+            return {
+              body,
+              brief: false,
+              result: { results: found.results },
+              source: readSource(body, 'search', found.results.length === 0 ? 'empty' : 'ready', found.results.length),
+            }
+          }
+        }
+        const batch = await searchProvider(body, candidateLimit, briefCandidates && this.isNativeSpace(body))
+        const note = this.isNativeSpace(body) ? fallbackNote(body) : undefined
+        if (note === undefined) return batch
+        return { ...batch, source: { ...batch.source, hint: [batch.source.hint, note].filter(part => part !== undefined).join('; ') } }
+      }))
+      // Embeddings are off: every valid result is lexical/local-fusion evidence.
+      retrievalMode = 'lexical'
+    }
+    const qualityContext: RecallQualityPolicyContext = { requestedLimit: limit, config: this.config.recallQuality, retrievalMode }
+    const fusionCoveredNative = fusionSpaces.length > 0 && fusionSpaces.every(body => fusionSynced.has(body.id))
+    const runRecovery = recoveryPlan !== undefined && (retrievalMode === 'semantic' || !fusionCoveredNative)
     const evaluate = (selectedBatches: typeof batches) => {
       const candidates: RecallQualityCandidate[] = []
       const hints: string[] = []
@@ -903,30 +1057,39 @@ export class MemorySpacesService {
       }
       // 3.0 single-native federation cut: no cross-Provider federatedScore RRF rescoring.
       const useProviderOrder = candidates.some(candidate => candidate.scoreSemantics?.kind === 'provider-native')
-      candidates.sort((left, right) => useProviderOrder
+      const fallbackOrder = (left: RecallQualityCandidate, right: RecallQualityCandidate): number => useProviderOrder
         ? left.providerRank - right.providerRank || left.bodyOrder - right.bodyOrder
-        : (right.insight.score ?? 0) - (left.insight.score ?? 0))
+        : (right.insight.score ?? 0) - (left.insight.score ?? 0)
+      if (semanticOrdering === undefined) {
+        candidates.sort(fallbackOrder)
+      } else {
+        const ordering = semanticOrdering
+        candidates.sort((left, right) => {
+          const leftRank = ordering.get(memoryKey(left.memoryBodyId, left.insight.id))
+          const rightRank = ordering.get(memoryKey(right.memoryBodyId, right.insight.id))
+          if (leftRank !== undefined && rightRank !== undefined) return rightRank - leftRank
+          if (leftRank !== undefined) return -1
+          if (rightRank !== undefined) return 1
+          return fallbackOrder(left, right)
+        })
+      }
       return { hints, quality: applyRecallQualityPolicy(preparedPolicy, candidates, qualityContext) }
     }
     let evaluation = evaluate(batches)
     const hasRecoveryEvidence = recoveryPlan !== undefined && evaluation.quality.selected.some(candidate => (
       recoveryMatchCount(candidate.candidate.insight.content, recoveryPlan) >= recoveryPlan.requiredMatches
     ))
-    if (recoveryPlan !== undefined && !hasRecoveryEvidence) {
+    if (recoveryPlan !== undefined && runRecovery && !hasRecoveryEvidence) {
       batches = await Promise.all(batches.map(async batch => {
         if (!this.isNativeSpace(batch.body) || batch.source.status === 'unsupported' || batch.source.status === 'unavailable') return batch
         try {
           const provider = this.providerFor(batch.body)
-          const recovered = await provider.search(batch.body, {
-            query: recoveryPlan.query,
-            mode: 'keyword',
-            limit: Math.min(limit, preparedPolicy.candidateLimit),
-            ...(request.inspect === true ? { inspect: true } : {}),
-          }, signal)
+          const recovered = await provider.search(batch.body, searchRequest(Math.min(limit, candidateLimit), briefCandidates), signal)
           const admitted = recovered.results.some(insight => recoveryMatchCount(insight.content, recoveryPlan) >= recoveryPlan.requiredMatches)
-          const results = mergeRecoveryResults(batch.result.results, recovered.results, recoveryPlan, preparedPolicy.candidateLimit)
+          const results = mergeRecoveryResults(batch.result.results, recovered.results, recoveryPlan, candidateLimit)
           return {
             ...batch,
+            brief: batch.brief || recovered.brief === true,
             result: {
               results,
               ...(admitted || batch.result.hint === undefined ? {} : { hint: batch.result.hint }),
@@ -941,9 +1104,28 @@ export class MemorySpacesService {
       evaluation = evaluate(batches)
     }
     const { hints, quality } = evaluation
-    const selected = recoveryPlan === undefined
+    let selected = recoveryPlan === undefined
       ? quality.selected
       : prioritizeRecoveryEvidence(quality.selected, recoveryPlan)
+    // Brief candidate rows were excerpts; hydrate the selected rows' full bodies.
+    const briefBodies = new Set(batches.filter(batch => batch.brief).map(batch => batch.body.id))
+    if (briefBodies.size > 0 && selected.length > 0) {
+      const hydrated = new Map<string, string>()
+      for (const batch of batches) {
+        if (!briefBodies.has(batch.body.id)) continue
+        const ids = selected
+          .filter(entry => entry.candidate.memoryBodyId === batch.body.id)
+          .map(entry => entry.candidate.insight.id)
+        const contents = await this.hydrateContents(batch.body, ids, signal)
+        for (const [id, content] of contents) hydrated.set(memoryKey(batch.body.id, id), content)
+      }
+      selected = selected.map(entry => {
+        const content = hydrated.get(memoryKey(entry.candidate.memoryBodyId, entry.candidate.insight.id))
+        return content === undefined
+          ? entry
+          : { ...entry, candidate: { ...entry.candidate, insight: { ...entry.candidate.insight, content } } }
+      })
+    }
     const qualityStats = new Map<string, RecallQualityStats>()
     for (const { body } of batches) qualityStats.set(body.id, {
       policyId: quality.policyId,
@@ -971,6 +1153,12 @@ export class MemorySpacesService {
     for (const { candidate } of quality.selected) {
       const stats = qualityStats.get(candidate.memoryBodyId)
       if (stats !== undefined) stats.selected += 1
+    }
+    const topConfidence = selected.reduce((highest, entry) => Math.max(highest, entry.decision.normalizedScore ?? entry.candidate.insight.score ?? 0), 0)
+    const hintMin = retrieval.yuanjiHintMinScore
+    if (selected.length === 0 || topConfidence < hintMin) {
+      const keywords = query.replace(/\s+/gu, ' ').trim().slice(0, 40)
+      hints.push(`冷库未找到高置信记录（最高置信度 ${topConfidence.toFixed(2)} < 阈值 ${hintMin}）；如仍无答案，可用 ${YUANJI_SEARCH_TOOL_NAME} 检索历史会话原文（关键词：${keywords}）`)
     }
     return {
       query,
