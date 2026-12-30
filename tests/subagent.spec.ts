@@ -1819,5 +1819,3 @@ function childText(call: unknown[]) {
   }
 }
 
-describe('What delegated children read', () => {
-  })

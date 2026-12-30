@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineMemoryPlugin, defineMemoryViewExtension, installMemory, defineMemoryStrategyConfiguration, validateMemoryViewExtension } from 'dsh-tingfeng/extension-sdk'
 
 export interface Config { sourceKeys?: string[]; writableSourceKeys?: string[] }
-export const name = 'fixture-scoped-extension'
+export const name = 'dsh-tingfeng-strategy-fixture-scoped'
 export const inject = ['mnemonMemory']
 export const memoryPlugin = defineMemoryPlugin({
   packageName: name,

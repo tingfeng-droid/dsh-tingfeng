@@ -73,7 +73,7 @@ export function createGeneralStrategy(config: GeneralStrategyConfig = {}): Memor
       apiVersion: COMPOSABLE_MEMORY_API_VERSION,
       kind: 'strategy',
       typeId: GENERAL_STRATEGY_TYPE_ID,
-      packageName: 'fixture-general-strategy',
+      packageName: 'dsh-tingfeng-strategy-fixture-general',
       deterministic: true,
       supportedSourceRoles: [ANY_MEMORY_SOURCE_ROLE],
       maxSources: MAX_SOURCES,
@@ -158,7 +158,7 @@ import { defineMemoryPlugin, defineMemoryStrategyConfiguration, installMemory } 
 
 
 export type Config = GeneralStrategyConfig
-export const name = 'fixture-general-strategy'
+export const name = 'dsh-tingfeng-strategy-fixture-general'
 export const inject = ['mnemonMemory']
 
 export const memoryPlugin = defineMemoryPlugin({

@@ -136,7 +136,7 @@ describe('/mnemon command', () => {
     const service = { config: { writeEnabled: true, defaultRecallLimit: 10 }, mutate }
     const delegate = vi.fn()
     const result = await createMnemonCommand(runtime(service), coordinator({ delegate } as never)).handler(invocation('forget memory-exact-id'))
-    expect(mutate).toHaveBeenCalledWith('forget', { id: 'memory-exact-id' }, expect.anything())
+    expect(mutate).toHaveBeenCalledWith('forget', { id: 'memory-exact-id', memoryBodyId: 'default' }, expect.any(AbortSignal))
     expect(delegate).not.toHaveBeenCalled()
     expect(result).toEqual({ kind: 'success', text: '已软删除 Mnemon 记忆：memory-exact-id' })
   })

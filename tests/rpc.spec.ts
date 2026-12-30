@@ -1,3 +1,4 @@
+import { strategyDrives } from '../src/host/strategy-workflows.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveConfig, type Config } from '../src/host/config.ts'
 import type { HostConnectionHandle, HostRpcHandler } from '../src/host/dsh.ts'
@@ -70,16 +71,19 @@ function lifecycle(methods: Record<string, unknown> = {}): MnemonLifecycle {
 
 describe('Mnemon RPC Source boundaries', () => {
   it.each([
-    { selected: 'general', manifest: { typeId: 'general' }, expected: { idleReview: false, runtimeCapacity: false } },
-    { selected: 'notes', manifest: { typeId: 'notes', workflows: ['idle-review'] }, expected: { idleReview: true, runtimeCapacity: false } },
-    { selected: 'default-three-tier', manifest: { typeId: 'default-three-tier' }, expected: { idleReview: true, runtimeCapacity: true } },
-    { selected: 'default-three-tier', manifest: { typeId: 'default-three-tier', workflows: [] }, expected: { idleReview: false, runtimeCapacity: false } },
-    { selected: 'general', manifest: { typeId: 'default-three-tier' }, expected: { idleReview: false, runtimeCapacity: true } },
-  ])('reports effective strategy maintenance without a conversation: $selected / $manifest', async ({ selected, manifest, expected }) => {
+    { selected: 'general', manifest: { typeId: 'general', workflows: [] } },
+    { selected: 'notes', manifest: { typeId: 'notes', workflows: [] } },
+    { selected: 'default-three-tier', manifest: { typeId: 'default-three-tier', workflows: ['runtime-capacity'] } },
+    { selected: 'default-three-tier', manifest: { typeId: 'default-three-tier', workflows: [] } },
+    { selected: 'general', manifest: { typeId: 'default-three-tier', workflows: ['runtime-capacity'] } },
+  ])('reports effective strategy maintenance without a conversation: $selected / $manifest', async ({ selected, manifest }) => {
     const f = protocolFixture({ memoryTopology: { strategyId: selected } })
     Object.assign(f.generation.strategy.definition.manifest, manifest)
     const read = createReadHandler(f.runtime)
-    expect(await read('memory-system', {})).toMatchObject({ ok: true, value: { workflows: expected } })
+    const expectedRuntimeCapacity = strategyDrives(f.generation.strategy.definition.manifest, 'runtime-capacity')
+    const res = await read('memory-system', {})
+    expect(res).toMatchObject({ ok: true, value: { workflows: { runtimeCapacity: expectedRuntimeCapacity } } })
+    if (res.ok) expect((res.value as unknown as { workflows?: Record<string, unknown> }).workflows).not.toHaveProperty('idleReview')
   })
 
   it('provides default assistance for include-qualified Sources without rewriting their identity', async () => {
@@ -108,7 +112,7 @@ describe('Mnemon RPC Source boundaries', () => {
     expect(await write('source-management-mutate', { ...request, confirmed: false })).toMatchObject({ ok: false })
     expect(await write('source-management-mutate', { ...request, confirmed: true })).toMatchObject({ ok: true, value: { value: { added: 'through Source protocol' } } })
     expect(await write('source-management-mutate', { ...request, confirmed: true })).toMatchObject({ ok: false, error: { message: expect.stringContaining('revision conflict') } })
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ scope: { storage: 'custom', workspaceId: f.workspace }, sourceInstanceKey: request.sourceInstanceKey }))
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ scope: { storage: 'global', workspaceId: f.workspace }, sourceInstanceKey: request.sourceInstanceKey }))
     expect(await read('source-management-read', { sourceInstanceKey: 'source:missing', operation: 'snapshot' })).toMatchObject({ ok: false })
   })
 

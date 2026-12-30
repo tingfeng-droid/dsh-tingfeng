@@ -292,7 +292,7 @@ describe('View configuration with the real pinned DSH Cordis Loader', () => {
 
   it('keeps other editors and the real snapshot available when an optional module is broken', async () => {
     const f = await fixture()
-    f.modules['dsh-tingfeng-strategy-light-context'] = { memoryStrategyConfiguration: { apiVersion: 'dsh-tingfeng/strategy-configuration/v1', create: () => ({}), fields: null } }
+    f.modules[f.loader.resolve('light').options.name] = { memoryStrategyConfiguration: { apiVersion: 'dsh-tingfeng/strategy-configuration/v1', create: () => ({}), fields: null } }
     const catalog = await f.management.catalog()
     expect(catalog.diagnostics.join(' ')).toContain('light: Invalid plugin configuration descriptor')
     expect(catalog.entries.filter(entry => entry.roles.includes('strategy') || entry.roles.includes('strategy-extension')).map(entry => entry.entryId)).toEqual(['mnemon-strategy-default-three-tier', 'capture', 'scoped'])

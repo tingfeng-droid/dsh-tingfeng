@@ -92,31 +92,31 @@ describe('Mnemon storage-domain inventory', () => {
   })
 })
 
-describe('centralized storage roots', () => {
-  it('uses the configured central root and inventories only the selected workspace subtree', async () => {
+describe('centralized storage roots (3.0 single global library)', () => {
+  it('uses one shared global root for every workspace and never writes a workspaces/ subtree', async () => {
     const { createStorageRoot } = await import('../src/host/storage-root.ts')
+    const { existsSync } = await import('node:fs')
     const root = temporaryDirectory(), one = temporaryDirectory(), two = temporaryDirectory()
     const config = { storageScope: 'workspaces' as const, dataDir: root }
     const first = createStorageRoot(config, one), second = createStorageRoot(config, two)
-    expect(first.effectiveDataDir()).not.toBe(second.effectiveDataDir())
+    expect(first.effectiveDataDir()).toBe(root)
+    expect(first.effectiveDataDir()).toBe(second.effectiveDataDir())
     const catalog = new StorageScopeInspector(first, config).catalog(one)
     expect(catalog.activeRoot).toBe(first.effectiveDataDir())
-    expect(catalog.scopes.filter(scope => scope.active)).toEqual([expect.objectContaining({ kind: 'workspaces', root: first.effectiveDataDir() })])
-    const active = catalog.scopes.find(scope => scope.active)!
-    expect(active.areas.map(area => area.path)).toEqual(['runtime', 'data', 'documents', 'state'].map(area => join(first.effectiveDataDir(), area)))
-    expect(active.areas.every(area => area.status === 'missing')).toBe(true)
+    expect(catalog.scopes.filter(scope => scope.active).map(scope => scope.root)).toEqual([first.effectiveDataDir()])
+    expect(existsSync(join(root, 'workspaces'))).toBe(false)
   })
-  it('honors dataDir, then MNEMON_DATA_DIR, then the default home root', async () => {
+  it('honors dataDir, then MNEMON_DATA_DIR, then the default home root without workspaces suffix', async () => {
     const { createStorageRoot } = await import('../src/host/storage-root.ts')
     const { homedir } = await import('node:os')
     const { vi } = await import('vitest')
     const workspace = temporaryDirectory(), root = temporaryDirectory()
     try {
       vi.stubEnv('MNEMON_DATA_DIR', root)
-      expect(createStorageRoot({ storageScope: 'workspaces' }, workspace).effectiveDataDir()).toMatch(join(root, 'workspaces'))
-      expect(createStorageRoot({ storageScope: 'workspaces', dataDir: '~/central' }, workspace).effectiveDataDir()).toMatch(join(homedir(), 'central', 'workspaces'))
+      expect(createStorageRoot({ storageScope: 'workspaces' }, workspace).effectiveDataDir()).toBe(join(root))
+      expect(createStorageRoot({ storageScope: 'workspaces', dataDir: '~/central' }, workspace).effectiveDataDir()).toBe(join(homedir(), 'central'))
       vi.stubEnv('MNEMON_DATA_DIR', '')
-      expect(createStorageRoot({ storageScope: 'workspaces' }, workspace).effectiveDataDir()).toMatch(join(homedir(), '.mnemon', 'workspaces'))
+      expect(createStorageRoot({ storageScope: 'workspaces' }, workspace).effectiveDataDir()).toBe(join(homedir(), '.mnemon'))
     } finally { vi.unstubAllEnvs() }
   })
 })

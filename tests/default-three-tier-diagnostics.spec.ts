@@ -77,7 +77,7 @@ describe('default three-tier diagnostics for a Source role it does not admit (#5
     expect(turn.view.diagnostics![0]).toMatchObject({ code: 'unsupported-source-role' })
     expect(turn.view.diagnostics![0]!.message).toContain('source:todo')
     expect(turn.view.diagnostics![0]!.message).toContain('"todo"')
-    expect(turn.view.diagnostics![0]!.message).toContain('general Strategy')
+    expect(turn.view.diagnostics![0]!.message).toContain('default-three-tier Strategy')
     expect(turn.view.diagnostics![0]!.message).not.toContain('explicit selection')
     // Explanation only: no projection, Route or ActionOffer is granted, and the
     // three standard Sources offer exactly what they offer without it.
@@ -114,7 +114,7 @@ describe('default three-tier diagnostics for a Source role it does not admit (#5
   it('still rejects a selection that names a custom role, naming the Source and the way out', () => {
     const selection = contribution({ sourceKeys: ['source:todo'] })
     expect(() => DEFAULT_THREE_TIER_VIEW_STRATEGY.compose(request, [CUSTOM_ROLE, ...THREE_TIER], [selection]))
-      .toThrow('unsupported scoped three-tier Source role: todo (source:todo); default-three-tier admits working-context, narrative, durable-evidence only, so remove it from the selection or select the general Strategy')
+      .toThrow('unsupported scoped three-tier Source role: todo (source:todo); default-three-tier admits working-context, narrative, durable-evidence only, so remove it from the selection')
     // Admission rules are untouched: a selection of standard roles still composes,
     // and the installed custom-role Source is still explained.
     const allowed = DEFAULT_THREE_TIER_VIEW_STRATEGY.compose(request, [CUSTOM_ROLE, ...THREE_TIER], [contribution({ sourceKeys: ['source:runtime'] })])

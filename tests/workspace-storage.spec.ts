@@ -19,12 +19,12 @@ afterEach(() => {
 })
 
 describe('built-in centralized workspace layout', () => {
-  it('resolves a bounded stable directory without writing to either workspace or central root', () => {
+  it('keeps a stable workspace id while resolving the single global root without writing to either directory', () => {
     const { root, workspace } = fixture()
     const dataDir = join(root, 'central')
     const id = workspaceStorageId(workspace)
     expect(id).toMatch(/^[0-9a-f]{64}$/u)
-    expect(createStorageRoot({ storageScope: 'workspaces', dataDir }, workspace).effectiveDataDir()).toBe(join(dataDir, 'workspaces', id))
+    expect(createStorageRoot({ storageScope: 'workspaces', dataDir }, workspace).effectiveDataDir()).toBe(resolve(dataDir))
     expect(workspaceStorageId(join(workspace, 'child', '..'))).toBe(id)
     expect(readdirSync(workspace)).toEqual([])
     expect(existsSync(dataDir)).toBe(false)
@@ -39,19 +39,22 @@ describe('built-in centralized workspace layout', () => {
     expect(canonicalWorkspacePath(join(alias, 'missing'))).toBe(join(canonicalWorkspacePath(workspace), 'missing'))
   })
 
-  it('isolates same-named workspaces and preserves old storage when a workspace moves', () => {
+  it('shares one global root across workspaces and after a workspace move when legacy storageScope=workspaces is configured', () => {
     const { root, workspace } = fixture()
     const other = join(root, 'other', 'workspace')
     mkdirSync(other, { recursive: true })
     expect(workspaceStorageId(other)).not.toBe(workspaceStorageId(workspace))
-    const config = { storageScope: 'workspaces' as const, dataDir: join(root, 'central') }
+    const dataDir = join(root, 'central')
+    const config = { storageScope: 'workspaces' as const, dataDir }
     const previous = createStorageRoot(config, workspace).effectiveDataDir()
     mkdirSync(previous, { recursive: true })
     writeFileSync(join(previous, 'sentinel'), 'retained')
     const moved = join(root, 'renamed')
     renameSync(workspace, moved)
-    expect(createStorageRoot(config, moved).effectiveDataDir()).not.toBe(previous)
+    expect(createStorageRoot(config, moved).effectiveDataDir()).toBe(previous)
+    expect(createStorageRoot(config, other).effectiveDataDir()).toBe(previous)
     expect(readFileSync(join(previous, 'sentinel'), 'utf8')).toBe('retained')
+    expect(existsSync(join(dataDir, 'workspaces'))).toBe(false)
   })
 
   it('rejects malformed identities and non-directory ancestors while allowing Unicode names', () => {

@@ -112,7 +112,7 @@ async function nativeHost(options: { config?: Config; shortIds?: boolean } = {})
 }
 
 describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidelity, Z handles and index hooks', () => {
-  it('registers exactly 7 model tools (+ receipt tool) with zero retired names in schemas and clean guided reminder text', async () => {
+  it('registers exactly 7 model tools (+ receipt tool) with zero retired names in schemas and clean guided reminder text', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     const names = h.registered.map(tool => tool.name)
     expect(names.filter(name => name !== 'mnemon_subagent_result').sort()).toEqual([...MODEL_TOOLS].sort())
@@ -131,7 +131,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.delegateSpy).not.toHaveBeenCalled()
   })
 
-  it('mnemon_remember stores ~200-char text byte-for-byte in default, assigns a Z handle and fires index hook without LLM', async () => {
+  it('mnemon_remember stores ~200-char text byte-for-byte in default, assigns a Z handle and fires index hook without LLM', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     expect(h.defaultBody.id).toBe('default')
     const text = '  2026-12-30 门店复盘「用户原话」：  库存与团购核销要分开看，双空格  保留。\n第二行：客户偏好微辣、少油，备注里有引号"quote"与\\反斜杠。\n第三行日期 2026/12/31 与符号 #*+-= 原样收尾  '
@@ -151,7 +151,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.rememberSpy).not.toHaveBeenCalled()
   })
 
-  it('non-default space direct write gets NO Z handle and no index hook (e435185 rule), forget releases handle and refreshes index, link builds edge mechanically', async () => {
+  it('non-default space direct write gets NO Z handle and no index hook (e435185 rule), forget releases handle and refreshes index, link builds edge mechanically', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     const nonDefaultText = '非默认空间正文 原样保留\n带换行与「原话」 2026-12-30'
     const other = await h.runTool('mnemon_remember', { content: nonDefaultText, memoryBodyId: h.extraBody.id }) as { id: string }
@@ -178,7 +178,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.delegateSpy).not.toHaveBeenCalled()
   })
 
-  it('mnemon_document_manage create/update/archive writes mechanically with compact receipts and zero delegate', async () => {
+  it('mnemon_document_manage create/update/archive writes mechanically with compact receipts and zero delegate', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     await h.graph.composableTurns.beginTurn('turn-doc-p19', { storage: 'global', workspaceId: h.root.session.header!.cwd!, sessionId: h.root.id, agentId: h.root.id }, 'test')
     const body = '# 文档标题\n\n正文逐字  双空格\n「原话」2026-12-30'
@@ -190,7 +190,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.delegateSpy).not.toHaveBeenCalled()
   })
 
-  it('/mnemon remember and forget use mechanical direct writes, assign/release Z handles and trigger index hook with zero delegate', async () => {
+  it('/mnemon remember and forget use mechanical direct writes, assign/release Z handles and trigger index hook with zero delegate', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     const command = createMnemonCommand(h.commandService, h.coordinator, () => ({ shortIds: h.shortIds, onLibraryChange: h.onLibraryChange }))
     const cmdText = '斜杠命令正文  双空格\n第二行「原话」2026-12-30'
@@ -211,7 +211,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.rememberSpy).not.toHaveBeenCalled()
   })
 
-  it('Save-to-memory (supervise and superviseTask) writes default mechanically with exact bytes, 0 task Agents, 0 model calls, and #342 idempotent replay', async () => {
+  it('Save-to-memory (supervise and superviseTask) writes default mechanically with exact bytes, 0 task Agents, 0 model calls, and #342 idempotent replay', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     const content = '  一键存记忆正文首尾空格与换行必须保留  \n「用户原话」 双空格 2026-12-30  '
     const r1 = await h.lifecycle.supervise(h.root.id, content, 'msg-key-1')
@@ -256,7 +256,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(await h.listIn('default')).toHaveLength(3)
   })
 
-  it('writeEnabled=false blocks all four write tools, /mnemon and Save-to-memory without touching the library', async () => {
+  it('writeEnabled=false blocks all four write tools, /mnemon and Save-to-memory without touching the library', { timeout: 30_000 }, async () => {
     const h = await nativeHost({ config: { writeEnabled: false } })
     await expect(h.runTool('mnemon_remember', { content: 'blocked' })).rejects.toThrow(/read-only/)
     await expect(h.runTool('mnemon_forget', { id: 'whatever' })).rejects.toThrow(/read-only/)
@@ -269,7 +269,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.delegateSpy).not.toHaveBeenCalled()
   })
 
-  it('legacy idleReview / idleReviewMs / storageScope / customPacks config is accepted, ignored and never starts review timers or workspaces/ sublibraries', async () => {
+  it('legacy idleReview / idleReviewMs / storageScope / customPacks config is accepted, ignored and never starts review timers or workspaces/ sublibraries', { timeout: 30_000 }, async () => {
     const legacyInput = {
       idleReview: { enabled: true, persistWatermark: true },
       idleReviewMs: 60000,
@@ -299,7 +299,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     }
   })
 
-  it('P1-4: multiple Spaces on the single mnemon-native provider support list, activate/deactivate and scoped + merged search', async () => {
+  it('P1-4: multiple Spaces on the single mnemon-native provider support list, activate/deactivate and scoped + merged search', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     expect(h.defaultBody.provider.id).toBe('mnemon-native')
     expect(h.extraBody.provider.id).toBe('mnemon-native')

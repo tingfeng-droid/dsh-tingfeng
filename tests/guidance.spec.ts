@@ -32,9 +32,11 @@ describe('Source-neutral View guidance', () => {
     registerGuidance(ctx, preference)
     expect(inject).toHaveBeenCalledWith(['systemPrompt'], expect.any(Function))
     const render = section.mock.calls[0]![0].text
-    expect(render()).toContain('only for offered ids')
-    expect(render()).toContain('An action offer is not authorization')
-    expect(render()).not.toMatch(/Documents|Memory Spaces|mnemon_recall|mnemon_runtime_memory/)
+    expect(render()).toContain('mnemon_recall')
+    expect(render()).toContain('mnemon_remember')
+    expect(render()).toContain('a write exists only after its receipt')
+    expect(render()).not.toContain('mnemon_' + 'view_route')
+    expect(render()).not.toContain('mnemon_' + 'view_action')
     preference.routingGuidance = false
     expect(render()).toBe('')
   })

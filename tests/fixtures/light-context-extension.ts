@@ -2,7 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineMemoryPlugin, defineMemoryViewExtension, installMemory, defineMemoryStrategyConfiguration, validateMemoryViewExtension } from 'dsh-tingfeng/extension-sdk'
 
 export interface Config { maxProjectionCharacters?: number }
-export const name = 'fixture-light-context-extension'
+export const name = 'dsh-tingfeng-strategy-fixture-light'
 export const inject = ['mnemonMemory']
 export const memoryPlugin = defineMemoryPlugin({
   packageName: name,

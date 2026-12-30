@@ -30,7 +30,7 @@ describe('Mnemon settings bridge', () => {
 
     const ops = [
       { op: 'set', path: ['store'], value: 'settings-store' },
-      { op: 'set', path: ['idleReviewMs'], value: 45000 },
+      { op: 'set', path: ['writeEnabled'], value: true },
       { op: 'set', path: ['tabEnabled'], value: false },
       { op: 'set', path: ['runtimeUserScope'], value: 'global' },
       { op: 'set', path: ['embedding'], value: { enabled: true, endpoint: 'http://127.0.0.1:11434', model: 'qwen3-embedding:0.6b' } },
@@ -39,7 +39,9 @@ describe('Mnemon settings bridge', () => {
     ]
     const written = await handler('mutate', { expectedRevision: 2, ops })
     expect(mutate).toHaveBeenCalledWith('mnemon', ops, 2)
-    expect(written).toEqual(expect.objectContaining({ ok: true, value: expect.objectContaining({ revision: 3, user: { store: 'settings-store', idleReviewMs: 45000, tabEnabled: false, runtimeUserScope: 'global', embedding: { enabled: true, endpoint: 'http://127.0.0.1:11434', model: 'qwen3-embedding:0.6b' }, runtimeMemory: { memoryLimitBytes: 20480, userLimitBytes: 10240, maintenanceMaxTokens: 32768 }, taskAgentModel: { mode: 'fixed', provider: 'deepseek', model: 'deepseek-chat' } } }) }))
+    expect(written).toEqual(expect.objectContaining({ ok: true, value: expect.objectContaining({ revision: 3, user: { store: 'settings-store', writeEnabled: true, tabEnabled: false, runtimeUserScope: 'global', embedding: { enabled: true, endpoint: 'http://127.0.0.1:11434', model: 'qwen3-embedding:0.6b' }, runtimeMemory: { memoryLimitBytes: 20480, userLimitBytes: 10240, maintenanceMaxTokens: 32768 }, taskAgentModel: { mode: 'fixed', provider: 'deepseek', model: 'deepseek-chat' } } }) }))
+    expect(await handler('mutate', { expectedRevision: 3, ops: [{ op: 'set', path: ['idleReviewMs'], value: 45000 }] })).toMatchObject({ ok: false })
+    expect(mutate).toHaveBeenCalledTimes(1)
   })
 
   it.each(['sidebar', 'builtin'] as const)('accepts live displayMode=%s and resetting the preference', async displayMode => {

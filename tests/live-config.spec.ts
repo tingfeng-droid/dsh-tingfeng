@@ -39,12 +39,17 @@ describe('live Host configuration', () => {
   })
 
   it.each([
-    [{ storageScope: 'custom' }, 'a custom dataDir is required'],
     [{ taskAgentModel: { mode: 'fixed', provider: 'example' } }, 'provider and model'],
-    [{ customPackId: 'missing' }, 'unknown custom Pack'],
   ])('rejects cross-field-invalid profile input before returning references: %j', async (input, message) => {
     const result = await LiveConfig['~standard'].validate(input)
     expect(result.issues?.some(issue => issue.message.includes(String(message)))).toBe(true)
+  })
+
+  it('accepts legacy storageScope and customPackId keys without starting workspace sub-stores', async () => {
+    const result = await LiveConfig['~standard'].validate({ storageScope: 'workspaces', customPackId: 'legacy-pack', customPacks: [] })
+    expect(result.issues).toBeUndefined()
+    const { resolveConfig } = await import('../src/host/config.ts')
+    expect(resolveConfig({ storageScope: 'workspaces', customPacks: [] } as never).storageScope).toBe('global')
   })
 
   it('validates a stored profile that still holds the retired toolviews preference', async () => {
