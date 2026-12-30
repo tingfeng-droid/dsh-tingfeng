@@ -9,20 +9,39 @@ const ready = path.join(cache, 'dsh-tingfeng-root-build.ready')
 const lock = path.join(cache, 'dsh-tingfeng-root-build.lock')
 const declaration = path.join(root, 'lib', 'types', 'src', 'index.d.ts')
 const ensure = process.argv.includes('--ensure')
-const start = Date.now() - process.uptime() * 1000
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-function readyFresh() {
-  try { return fs.existsSync(declaration) && fs.statSync(ready).mtimeMs >= start } catch { return false }
+
+function newestInputMtime() {
+  let latest = 0
+  const visit = (target) => {
+    let stat
+    try { stat = fs.statSync(target) } catch { return }
+    if (stat.isDirectory()) {
+      for (const entry of fs.readdirSync(target)) visit(path.join(target, entry))
+    } else if (stat.mtimeMs > latest) latest = stat.mtimeMs
+  }
+  visit(path.join(root, 'src'))
+  for (const name of ['package.json', 'tsconfig.json', 'tsconfig.types.json', 'tsdown.config.ts', 'scripts/link-bundle-declarations.mjs']) {
+    visit(path.join(root, name))
+  }
+  return latest
 }
-function isReady() {
-  try { return fs.existsSync(declaration) && fs.existsSync(ready) } catch { return false }
+
+function isFresh() {
+  try {
+    if (!fs.existsSync(declaration) || !fs.existsSync(ready)) return false
+    return fs.statSync(ready).mtimeMs >= newestInputMtime()
+  } catch { return false }
 }
+
 async function acquire() {
   fs.mkdirSync(cache, { recursive: true })
   for (;;) {
-    try { fs.closeSync(fs.openSync(lock, 'wx')); return }
-    catch (err) {
+    try {
+      fs.closeSync(fs.openSync(lock, 'wx'))
+      return
+    } catch (err) {
       if (err.code !== 'EEXIST') throw err
       try {
         if (Date.now() - fs.statSync(lock).mtimeMs > 10 * 60 * 1000) { fs.unlinkSync(lock); continue }
@@ -34,18 +53,21 @@ async function acquire() {
 function release() { try { fs.unlinkSync(lock) } catch {} }
 function runStep(args) {
   const r = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit', env: process.env })
-  if (r.status !== 0) process.exit(r.status ?? 1)
+  return r.status ?? 1
 }
 
-if (ensure && isReady()) process.exit(0)
+let code = 0
 await acquire()
 try {
-  if (ensure && isReady()) process.exit(0)
-  if (!ensure && readyFresh()) process.exit(0)
-  try { fs.unlinkSync(ready) } catch {}
-  runStep([path.join(root, 'node_modules', 'tsdown', 'dist', 'run.mjs')])
-  runStep([path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.types.json'])
-  runStep([path.join(root, 'scripts', 'link-bundle-declarations.mjs')])
-  fs.mkdirSync(cache, { recursive: true })
-  fs.writeFileSync(ready, new Date().toISOString() + '\n')
+  if (!(ensure && isFresh())) {
+    try { fs.unlinkSync(ready) } catch {}
+    code = runStep([path.join(root, 'node_modules', 'tsdown', 'dist', 'run.mjs')])
+    if (code === 0) code = runStep([path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', 'tsconfig.types.json'])
+    if (code === 0) code = runStep([path.join(root, 'scripts', 'link-bundle-declarations.mjs')])
+    if (code === 0) {
+      fs.mkdirSync(cache, { recursive: true })
+      fs.writeFileSync(ready, new Date().toISOString() + '\n')
+    }
+  }
 } finally { release() }
+if (code !== 0) process.exit(code)
