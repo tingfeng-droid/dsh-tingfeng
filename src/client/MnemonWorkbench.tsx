@@ -127,35 +127,18 @@ function CompositionStatus(props: { tone: StateDotState; label: string; strategy
 }
 
 /** Only low-frequency guidance folds; errors, composition diagnostics and restart reminders stay visible. */
-function OrdinaryNotices(props: { remoteReadOnly: boolean; reviewPaused: LifecycleAgentSnapshot['idleReviewBlocked'] }): JSX.Element | null {
+function OrdinaryNotices(props: { remoteReadOnly: boolean }): JSX.Element | null {
+  if (!props.remoteReadOnly) return null
   const t = useT()
-  const [expanded, setExpanded] = useState(false)
-  const contentsId = useId()
-  const labels = [props.remoteReadOnly ? t('header.noticeRemoteReadOnly') : undefined, props.reviewPaused ? t('header.noticeIdleReview') : undefined].filter((label): label is string => label !== undefined)
-  if (labels.length === 0) return null
-  return <div className={css.noticeGroup} data-expanded={expanded || undefined}>
-    <button type="button" className={css.noticeToggle} aria-expanded={expanded} aria-controls={contentsId} onClick={() => setExpanded(value => !value)}>
-      <span>{t('header.noticeSummary', { count: labels.length, labels: labels.join(' / ') })}</span>
-      <IconChevronLeftOutline14 size={14} />
-    </button>
-    <div id={contentsId} className={css.noticeContents}>
-      {props.remoteReadOnly && <div className={css.alert} role="status">{t('workspace.remoteReadOnly')}</div>}
-      {props.reviewPaused && <div className={css.alert} role="status">{t(props.reviewPaused === 'tool-access' ? 'status.reviewToolAccessPaused' : 'status.reviewTeamPaused')}</div>}
-    </div>
-  </div>
+  return <div className={css.alert} role="status">{t('workspace.remoteReadOnly')}</div>
 }
 
 function BackgroundWorkflowNotice(props: { workflows: MemoryCompositionStatus['workflows'] }): JSX.Element | null {
   const t = useT()
-  if (props.workflows === undefined) return null
-  const missing = [
-    !props.workflows.idleReview ? t('status.workflowIdleReview') : undefined,
-    !props.workflows.runtimeCapacity ? t('status.workflowRuntimeCapacity') : undefined,
-  ].filter((label): label is string => label !== undefined)
-  if (missing.length === 0) return null
+  if (props.workflows === undefined || props.workflows.runtimeCapacity) return null
   return <div className={css.alert} role="status" aria-label={t('status.workflowUnavailable')}>
     <strong>{t('status.workflowUnavailable')}</strong>
-    <span>{t('status.workflowUnsupported', { workflows: missing.join(' / ') })}</span>
+    <span>{t('status.workflowUnsupported', { workflows: t('status.workflowRuntimeCapacity') })}</span>
   </div>
 }
 
@@ -522,26 +505,8 @@ function MnemonWorkspace({ connection, settingsScope, sessionId, workspaceId, wo
       </Callout>}</Reveal>
       <Reveal className={css.notice}>{status?.restartPending !== undefined && <RestartReminder pending={status.restartPending} />}</Reveal>
       {workspaceToast.element}
-      <OrdinaryNotices remoteReadOnly={remoteReadOnly} reviewPaused={focused ? undefined : status?.lifecycle?.current?.idleReviewBlocked} />
+      <OrdinaryNotices remoteReadOnly={remoteReadOnly} />
       {!focused && <BackgroundWorkflowNotice workflows={status?.memorySystem?.workflows} />}
-      {!focused && status?.lifecycle?.current?.idleReviewWatermark !== undefined && <div className={css.alert} role={status.lifecycle.current.idleReviewWatermark.state === 'error' ? 'alert' : 'status'}>
-        <span>{t('status.reviewWatermarkUsage', { attempts: status.lifecycle.current.idleReviewAttempts ?? 0, max: status.lifecycle.current.idleReviewWatermark.maxPerSession, restored: status.lifecycle.current.idleReviewWatermark.restoredAttempts })}</span>
-        {status.lifecycle.current.idleReviewWatermark.state === 'error' ? <>
-          <strong>{t('status.reviewWatermarkPaused')}</strong>
-          <span>{t('status.reviewWatermarkRecovery')}</span>
-        </> : status.lifecycle.current.nextReviewAt !== undefined && <span>{t('status.reviewWatermarkNext', { time: new Date(status.lifecycle.current.nextReviewAt).toLocaleString(locale) })}</span>}
-      </div>}
-      {!focused && status?.lifecycle?.current?.lastError !== undefined && <div className={css.alert} role="alert" aria-label={t('status.reviewFailed')}>
-        <strong>{t('status.reviewFailed')}</strong>
-        <span>{status.lifecycle.current.lastError}</span>
-        <span>{t('status.reviewFailedDetail')}</span>
-        {status.lifecycle.current.lastReviewFailure?.status === 'partial' && <>
-          <strong>{t('status.reviewPartial')}</strong>
-          <span>{t('status.reviewRun', { id: status.lifecycle.current.lastReviewFailure.runId ?? '' })}</span>
-          <ul>{status.lifecycle.current.lastReviewFailure.receipts.map((receipt, index) => <li key={index}>{[receipt.tool, receipt.action, receipt.documentId, receipt.target, receipt.revision].filter(Boolean).join(' · ')}</li>)}</ul>
-        </>}
-        {/CONTEXT_WINDOW_EXCEEDED|exceed(?:s|ed)? (?:the )?(?:available )?context (?:size|window)/iu.test(status.lifecycle.current.lastError) && <span>{t('status.reviewContextWindow')}</span>}
-      </div>}
       <div className={css.workspace}>
         {!focused && <WorkspaceNavigation page={page} onSelect={openTab} sourcePages={sourceNavigationEntries} disabledTypes={disabledTypes} memoryOff={memoryOff} />}
         <section key={viewContextKey} className={appearanceClass(css.canvas, sidebarCss.canvas)} ref={canvasRef} data-testid="mnemon-canvas" data-lock-page-header={(activeSourcePage?.navigation?.stickyHeader !== false) ? '' : undefined}>

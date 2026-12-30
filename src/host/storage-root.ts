@@ -17,7 +17,7 @@ function expandDirectory(value: string): string {
 function storageDirectory(config: Pick<ResolvedConfig, 'storageScope' | 'dataDir'>, workspaceRoot?: string): string {
   const globalRoot = process.env.MNEMON_DATA_DIR?.trim() || '~/.mnemon'
   switch (config.storageScope) {
-    case 'global': return expandDirectory(globalRoot)
+    case 'global': return expandDirectory(config.dataDir ?? globalRoot)
     case 'custom': return expandDirectory(config.dataDir!)
     case 'workspace': return resolve(workspaceRoot ?? process.cwd(), '.mnemon')
     case 'workspaces': return join(expandDirectory(config.dataDir ?? globalRoot), 'workspaces', workspaceStorageId(resolve(workspaceRoot ?? process.cwd())))

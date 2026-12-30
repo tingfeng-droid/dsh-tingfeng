@@ -1,5 +1,4 @@
 import z from '@deepseek-ai/schemastery'
-import { DEFAULT_IDLE_REVIEW } from './protocol.ts'
 import { isAbsolute } from 'node:path'
 import { normalizeDisplayMode } from './display-mode.ts'
 import { schema as MemoryViewConfig, preferences as validateMemoryViewPreferences } from './view-preferences.ts'
@@ -8,7 +7,6 @@ import { MEMORY_PLACEMENT_CAPABILITIES, MEMORY_SPACE_ID_PATTERN } from 'dsh-ting
 
 export { resolveEmbedding, resolvePersistenceStrategy, resolveRecallQuality } from 'dsh-tingfeng-source-memory-spaces'
 import {
-  DEFAULT_IDLE_REVIEW_MS,
   DEFAULT_EMBEDDING_ENDPOINT,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROTOCOL,
@@ -48,7 +46,6 @@ import type {
 } from "./protocol.ts"
 
 export {
-  DEFAULT_IDLE_REVIEW_MS,
   DEFAULT_EMBEDDING_ENDPOINT,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROTOCOL,
@@ -94,10 +91,10 @@ const MemoryPersistenceStrategySchema = z.object({
 }) as unknown as z<MemoryPersistenceStrategy>
 
 const TaskAgentModelSchema: z<TaskAgentModelConfig> = z.object({
-  mode: z.union(['inherit', 'fixed'] as const),
-  provider: z.string(),
-  model: z.string(),
-  followConversation: z.boolean(),
+  mode: z.union(['inherit', 'fixed'] as const).default('inherit'),
+  provider: z.string().default(''),
+  model: z.string().default(''),
+  followConversation: z.boolean().default(false),
 })
 
 const MnemonEmbeddingSchema = z.object({
@@ -124,26 +121,6 @@ const RuntimeMemorySchema: z<RuntimeMemoryConfig> = z.object({
   maintenanceMaxTokens: z.number().step(1).min(1).max(MAX_RUNTIME_MAINTENANCE_MAX_TOKENS).default(DEFAULT_RUNTIME_MAINTENANCE_MAX_TOKENS),
 })
 
-const IdleReviewSchema = z.object({
-  enabled: z.boolean().default(DEFAULT_IDLE_REVIEW.enabled),
-  runtimeMemory: z.boolean().default(DEFAULT_IDLE_REVIEW.runtimeMemory),
-  persistWatermark: z.boolean().default(DEFAULT_IDLE_REVIEW.persistWatermark),
-  provider: z.union(['spawn', 'fork'] as const).default(DEFAULT_IDLE_REVIEW.provider),
-  fallback: z.union(['spawn', 'skip'] as const).default(DEFAULT_IDLE_REVIEW.fallback),
-  agentTeams: z.union(['pause', 'scoped'] as const).default(DEFAULT_IDLE_REVIEW.agentTeams),
-  minIntervalMs: z.number().step(1).min(5_000).max(86_400_000).default(DEFAULT_IDLE_REVIEW.minIntervalMs),
-  maxPerSession: z.number().step(1).min(0).max(200).default(DEFAULT_IDLE_REVIEW.maxPerSession),
-  maxContextChars: z.number().step(1).min(1_000).max(1_000_000).default(DEFAULT_IDLE_REVIEW.maxContextChars),
-  maxTokens: z.number().step(1).min(128).max(131_072).default(DEFAULT_IDLE_REVIEW.maxTokens),
-})
-
-/**
- * Handles that address one cold-library entry, e.g. `Z001`.
- *
- * Off by default. The prefix and width are configuration so a machine can pick
- * a shape its own notes already use; the table itself is machine-local state
- * and never leaves the storage root.
- */
 const ShortIdsSchema: z<ShortIdConfig> = z.object({
   enabled: z.boolean().default(false),
   prefix: z.string().default('Z'),
@@ -173,19 +150,19 @@ const IndexSyncSchema: z<IndexSyncConfig> = z.object({
 
 const MemoryParticipationModeSchema = z.union(['off', 'manual', 'automatic'] as const)
 const MemoryLayerConfigSchema = z.object({
-  enabled: z.boolean(),
+  enabled: z.boolean().default(true),
   participation: z.object({
-    recall: MemoryParticipationModeSchema,
-    write: MemoryParticipationModeSchema,
-    projection: MemoryParticipationModeSchema,
-    maintenance: MemoryParticipationModeSchema,
-  }),
-  adapterIds: z.array(z.string()),
+    recall: MemoryParticipationModeSchema.default('automatic'),
+    write: MemoryParticipationModeSchema.default('automatic'),
+    projection: MemoryParticipationModeSchema.default('automatic'),
+    maintenance: MemoryParticipationModeSchema.default('automatic'),
+  }).default({ recall: 'automatic', write: 'automatic', projection: 'automatic', maintenance: 'automatic' }),
+  adapterIds: z.array(z.string()).default([]),
 })
 const MemoryTopologySchema: z<MemoryTopologyConfig> = z.object({
-  id: z.string(),
-  strategyId: z.string(),
-  layers: z.dict(MemoryLayerConfigSchema),
+  id: z.string().default('default-three-tier'),
+  strategyId: z.string().default('default-three-tier'),
+  layers: z.dict(MemoryLayerConfigSchema).default({}),
 })
 
 export const Config: z<Config> = z.object({
@@ -196,15 +173,9 @@ export const Config: z<Config> = z.object({
   // resolve to the custom scope instead of being silently reset to global.
   storageScope: z.union(['global', 'workspace', 'custom', 'workspaces'] as const),
   runtimeUserScope: z.union(['storage', 'global'] as const).default('storage'),
-  cliPath: z.string(),
-  dataDir: z.string(),
-  customPackId: z.string(),
-  customPacks: z.array(z.object({
-    id: z.string(),
-    name: z.string(),
-    dataDir: z.string(),
-  })).default([]),
-  store: z.string(),
+  cliPath: z.string().default(''),
+  dataDir: z.string().default(''),
+  store: z.string().default(''),
   // Memory Spaces' own configuration takes 1–600,000 ms for the same value. One range for both is
   // on the roadmap (docs/plans/review-gaps-2026-10.md, item 4); until then each keeps its own,
   // so that stored values validate as they did.
@@ -222,8 +193,8 @@ export const Config: z<Config> = z.object({
     apiKey: '',
     protocol: DEFAULT_EMBEDDING_PROTOCOL,
   }),
-  memoryTopology: MemoryTopologySchema,
-  memoryView: MemoryViewConfig,
+  memoryTopology: MemoryTopologySchema.default({ id: 'default-three-tier', strategyId: 'default-three-tier', layers: {} }),
+  memoryView: MemoryViewConfig.default({ strategyTypeId: 'default-three-tier', entries: {} }),
   legacySettingsImported: z.boolean(),
   recallQuality: RecallQualitySchema.default({
     policy: DEFAULT_RECALL_QUALITY_POLICY,
@@ -243,9 +214,13 @@ export const Config: z<Config> = z.object({
   lifecycleEnabled: z.boolean().default(true),
   recallMode: z.union(['guided', 'off'] as const).default('guided'),
   writebackMode: z.union(['guided', 'off'] as const).default('guided'),
-  idleReviewMs: z.number().step(1).min(5_000).max(600_000).default(DEFAULT_IDLE_REVIEW_MS),
-  idleReview: IdleReviewSchema.default(DEFAULT_IDLE_REVIEW),
-  // Conversation surfaces default on and remain independently switchable live.
+  // Deprecated: accepted for validation of old profiles, never resolved or started.
+  idleReviewMs: z.number().step(1).min(5_000).max(600_000),
+  idleReview: z.dict(z.any()),
+  cliFallback: z.object({
+    enabled: z.boolean().default(true),
+    commandPath: z.string().default(''),
+  }).default({ enabled: true, commandPath: '' }),  // Conversation surfaces default on and remain independently switchable live.
   // `toolviews` switches nothing. Its declaration only keeps the form DSH
   // generates from this schema, and the default it fills in, as they were:
   // stored values would validate without it, since undeclared keys pass
@@ -256,14 +231,14 @@ export const Config: z<Config> = z.object({
     saveAction: z.boolean().default(true),
   }).default({ toolviews: false, turnBar: true, saveAction: true }),
   // Declared so DSH applies a change live, as it does every other key here.
-  persistenceStrategy: MemoryPersistenceStrategySchema,
-  taskAgentModel: TaskAgentModelSchema,
+  persistenceStrategy: MemoryPersistenceStrategySchema.default({ mode: 'manual', providerId: 'mnemon-native', prompt: '', rules: { allowedProviderIds: ['mnemon-native'], dataBoundary: 'allow-remote', requiredCapabilities: [], preference: 'balanced' }, providerConnections: {} }),
+  taskAgentModel: TaskAgentModelSchema.default({ mode: 'inherit', provider: '', model: '', followConversation: false }),
   // Off by default: a handle table is one machine's addition to its own
   // workflow, and a machine that never asked for it must not grow one.
-  shortIds: ShortIdsSchema,
+  shortIds: ShortIdsSchema.default({ enabled: false, prefix: 'Z', digits: 3 }),
   // Also off by default, and it writes a file: a profile has to name the target
   // before anything is touched.
-  indexSync: IndexSyncSchema,
+  indexSync: IndexSyncSchema.default({ enabled: false, targetPath: '', beginMarker: '<!-- AUTO-GENERATED:BEGIN 这一段由 dsh-tingfeng 生成，手改会被覆盖 -->', endMarker: '<!-- AUTO-GENERATED:END -->', debounceMs: 60_000 }),
   // A gate on writing memory, rules and the index: off until a profile opts in,
   // because the package ships publicly and this is one machine's workflow.
   skillGate: z.object({
@@ -288,40 +263,6 @@ export function resolveInteractionConfig(config: InteractionConfig = {}): Resolv
 function optionalText(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
   return trimmed === undefined || trimmed === '' ? undefined : trimmed
-}
-
-const CUSTOM_PACK_ID = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/
-
-function validateCustomDataDir(value: string): string {
-  const dataDir = optionalText(value)
-  if (dataDir === undefined) throw new Error('dsh-tingfeng: custom Pack dataDir is required')
-  if (dataDir.includes('\0')) throw new Error('dsh-tingfeng: dataDir must not contain a null byte')
-  if (!isAbsolute(dataDir) && dataDir !== '~' && !dataDir.startsWith('~/')) {
-    throw new Error('dsh-tingfeng: custom Pack dataDir must be absolute or start with ~/')
-  }
-  return dataDir
-}
-
-function resolveCustomPacks(value: CustomPackConfig[] | undefined, legacyDataDir: string | undefined): CustomPackConfig[] {
-  const packs: CustomPackConfig[] = []
-  const ids = new Set<string>()
-  for (const candidate of value ?? []) {
-    const id = optionalText(candidate.id)
-    const name = optionalText(candidate.name)
-    if (id === undefined || !CUSTOM_PACK_ID.test(id)) throw new Error('dsh-tingfeng: custom Pack id must match [a-zA-Z0-9][a-zA-Z0-9_-]*')
-    if (ids.has(id)) throw new Error(`dsh-tingfeng: duplicate custom Pack id: ${id}`)
-    if (name === undefined || name.length > 100) throw new Error('dsh-tingfeng: custom Pack name must contain 1..100 characters')
-    ids.add(id)
-    packs.push({ id, name, dataDir: validateCustomDataDir(candidate.dataDir) })
-  }
-  if (packs.length > 32) throw new Error('dsh-tingfeng: at most 32 custom Packs may be configured')
-  if (legacyDataDir !== undefined && !packs.some(pack => pack.dataDir === legacyDataDir)) {
-    let id = 'legacy'
-    let suffix = 2
-    while (ids.has(id)) id = `legacy-${suffix++}`
-    packs.push({ id, name: 'Custom Pack', dataDir: validateCustomDataDir(legacyDataDir) })
-  }
-  return packs
 }
 
 /**
@@ -447,29 +388,27 @@ function resolveMemoryTopology(value: MemoryTopologyConfig | undefined): SharedR
   }
 }
 
+let legacyStorageWarned = false
+function warnLegacyStorageOnce(): void {
+  if (legacyStorageWarned) return
+  legacyStorageWarned = true
+  console.warn('[dsh-tingfeng] Deprecated storageScope/customPacks settings are ignored in 3.0; using the single global memory library.')
+}
+
 export function resolveConfig(config: Config = {}): ResolvedConfig {
   if (config.memoryView !== undefined) validateMemoryViewPreferences(config.memoryView)
   const cliPath = optionalText(config.cliPath)
-  const legacyDataDir = optionalText(config.dataDir)
-  const legacyPacks = resolveCustomPacks(config.customPacks, legacyDataDir)
-  const requestedPackId = optionalText(config.customPackId)
-  if (requestedPackId !== undefined && !CUSTOM_PACK_ID.test(requestedPackId)) throw new Error('dsh-tingfeng: customPackId is invalid')
+  const dataDir = optionalText(config.dataDir)
   const store = optionalText(config.store)
-  const storageScope = config.storageScope ?? (legacyDataDir === undefined && legacyPacks.length === 0 ? 'global' : 'custom')
-  if (!['global', 'workspace', 'custom', 'workspaces'].includes(storageScope)) throw new Error('dsh-tingfeng: unsupported storageScope')
+  if (config.storageScope !== undefined && config.storageScope !== 'global' || config.customPacks !== undefined && config.customPacks.length > 0) warnLegacyStorageOnce()
   const runtimeUserScope = config.runtimeUserScope ?? 'storage'
   if (runtimeUserScope !== 'storage' && runtimeUserScope !== 'global') throw new Error(`dsh-tingfeng: unsupported Runtime USER.md scope: ${String(runtimeUserScope)}`)
-  const selectedPack = requestedPackId === undefined
-    ? legacyPacks.find(pack => pack.dataDir === legacyDataDir) ?? (legacyPacks.length === 1 ? legacyPacks[0] : undefined)
-    : legacyPacks.find(pack => pack.id === requestedPackId)
-  if (requestedPackId !== undefined && selectedPack === undefined) throw new Error(`dsh-tingfeng: unknown custom Pack: ${requestedPackId}`)
-  const dataDir = selectedPack?.dataDir ?? legacyDataDir
-  if (storageScope === 'custom' && dataDir === undefined) throw new Error('dsh-tingfeng: a custom dataDir is required when storageScope is custom')
+
   if (store !== undefined && !MEMORY_SPACE_ID_PATTERN.test(store)) {
     throw new Error('dsh-tingfeng: store must match [a-zA-Z0-9][a-zA-Z0-9_-]*')
   }
   return {
-    storageScope,
+    storageScope: 'global',
     runtimeUserScope,
     ...(cliPath === undefined ? {} : { cliPath }),
     ...(dataDir === undefined ? {} : { dataDir }),
@@ -489,8 +428,7 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
     lifecycleEnabled: config.lifecycleEnabled ?? true,
     recallMode: config.recallMode ?? 'guided',
     writebackMode: config.writebackMode ?? 'guided',
-    idleReviewMs: config.idleReviewMs ?? DEFAULT_IDLE_REVIEW_MS,
-    idleReview: IdleReviewSchema(config.idleReview ?? {}),
+    cliFallback: { enabled: config.cliFallback?.enabled ?? true, commandPath: config.cliFallback?.commandPath?.trim() ?? '' },
     conversationInteraction: {
       turnBar: config.conversationInteraction?.turnBar ?? true,
       saveAction: config.conversationInteraction?.saveAction ?? true,

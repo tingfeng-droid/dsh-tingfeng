@@ -1,18 +1,17 @@
 import type { MemoryRuntime } from '../core/runtime.ts'
 import { memoryTool } from './memory-tools.ts'
 import type { ShortIdStore } from './short-ids.ts'
-import { mutationResultCommitted } from './receipts.ts'
 import type { HostContextShape, ToolDefinition, ToolExecution } from './dsh.ts'
-import type { DocumentMutation } from 'dsh-tingfeng-source-documents/contracts'
 import type { RuntimeMemoryImportance, RuntimeMemoryTarget } from 'dsh-tingfeng-source-runtime/contracts'
 import { CATEGORIES, EDGE_TYPES, SOURCES, type Category, type EdgeType, type Source } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import { findMnemonCommand } from 'dsh-tingfeng-source-memory-spaces/native-cli'
 import { assertParticipation } from './access.ts'
-import type { MemoryCapability, MemoryJsonValue, MemoryMutationReceipt } from '../core/contracts/index.ts'
+import type { MemoryCapability, MemoryJsonValue } from '../core/contracts/index.ts'
 import { isHandleQuery, lookupHandle } from './handle-lookup.ts'
-import { unofferedViewId } from './view-presentation.ts'
+import { completeDirectForget, runViewSourceAction, withShortIds } from './direct-memory.ts'
+export { withShortIds } from './direct-memory.ts'
 import { agentScope, type MnemonAgentRuntimeSource, type MnemonRuntimeGraph } from './runtime.ts'
-import { isSubagent, MnemonSubagentCoordinator } from './subagent.ts'
+import { MnemonSubagentCoordinator } from './subagent.ts'
 import { memoryReadPresentation, memoryWritePresentation, namedToolPresentation } from './activity-presentation.ts'
 
 const text = (value: unknown): Array<{ type: 'text'; text: string }> => [{
@@ -61,13 +60,6 @@ export function documentReceipt(value: unknown): unknown {
   }
 }
 
-/** A generic Action's receipt for a Document write, compacted as the named Document tools return it (#390). */
-function documentActionReceipt(receipt: MemoryMutationReceipt): MemoryMutationReceipt {
-  const details = receipt.details
-  if (typeof details !== 'object' || details === null || Array.isArray(details)) return receipt
-  return { ...receipt, details: ('result' in details ? { ...details, result: documentReceipt(details.result) } : documentReceipt(details)) as MemoryJsonValue }
-}
-
 /**
  * Named product tools are views over the same Source Route/Action protocol. Each family registers its tools in the
  * historical registry order, which puts Memory Spaces' reads before the Documents tools and its writes after
@@ -77,11 +69,10 @@ export function registerTools(ctx: HostContextShape, runtimeSource: MnemonAgentR
   const definitions: ToolDefinition[] = []
   const catalog = { tools: { register: (tool: ToolDefinition) => { definitions.push(tool) } } } as unknown as HostContextShape
   const helpers = toolHelpers(runtimeSource)
-  registerViewTools(catalog, helpers, coordinator)
   registerMemorySpaceReadTools(catalog, helpers, coordinator, shortIds, dataDir)
   registerDocumentTools(catalog, helpers, coordinator)
   registerRuntimeTools(catalog, helpers, coordinator)
-  registerMemorySpaceWriteTools(catalog, helpers, coordinator, shortIds, onLibraryChange)
+  registerMemorySpaceWriteTools(catalog, helpers, shortIds, onLibraryChange)
   const registered = new Map<string, () => unknown>()
   let active = true
   let ready = initialReady === undefined
@@ -148,80 +139,13 @@ function toolHelpers(runtimeSource: MnemonAgentRuntimeSource) {
     if (turn === undefined) throw new Error('Composable Memory View is not pinned to the current turn')
     return { manager, turn }
   }
-  const sourceAction = async (exec: ToolExecution, typeId: string, actionId: string, input: unknown) => {
-    const receipt = await sourceFor(exec, typeId).action(actionId, input, offer => runtimeSource.config.writeEnabled && offer.authority === undefined, exec.signal)
-    const details = receipt.details
-    const result = typeof details === 'object' && details !== null && !Array.isArray(details) && 'result' in details ? details.result : details
-    // Keep familiar product fields, but never erase accepted/candidate/unknown completion for the model.
-    return { ...(typeof result === 'object' && result !== null && !Array.isArray(result) ? result : { result }),
-      memoryReceipt: { status: receipt.status, completion: receipt.completion, ...(receipt.committedAt === undefined ? {} : { committedAt: receipt.committedAt }) },
-    }
-  }
+  const sourceAction = async (exec: ToolExecution, typeId: string, actionId: string, input: unknown) =>
+    runViewSourceAction(sourceFor(exec, typeId), actionId, input, runtimeSource.config.writeEnabled, exec.signal)
   return { runtimeFor, sourceFor, requireSource, config, composableTurn, sourceAction }
 }
 
 type ToolHelpers = ReturnType<typeof toolHelpers>
 
-/** The two generic View tools, which run whichever Route or Action of the turn's View a call names. */
-function registerViewTools(ctx: HostContextShape, { runtimeFor, config, composableTurn }: ToolHelpers, coordinator: MnemonSubagentCoordinator): void {
-  ctx.tools.register(definition({
-    name: 'mnemon_view_route',
-    description: 'Execute one exact Route offered in the current MNEMON VIEW ROUTES envelope. Use only ids present in that envelope; the Host binds the request to its hidden ReadGrant, enforces call/result/character budgets, and returns Evidence.',
-    parameters: {
-      type: 'object',
-      properties: {
-        routeId: { type: 'string', description: 'Exact View Route id.' },
-        input: { type: 'object', additionalProperties: true, description: 'Route-specific JSON input described by the offered Route.' },
-      },
-      required: ['routeId', 'input'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: memoryReadPresentation(undefined, 'view-route', 'routeId') },
-    execute: async (args: { routeId: string; input: MemoryJsonValue }, exec: ToolExecution) => {
-      const { manager, turn } = composableTurn(exec)
-      // An id the View does not offer names only what the envelope shows (#390).
-      const refusal = unofferedViewId(runtimeFor(exec), turn, 'route', args.routeId)
-      if (refusal !== undefined) throw new Error(refusal)
-      const evidence = await manager.executeRoute(turn.turnId, args.routeId, args.input, exec.signal)
-      return evidence.output ?? evidence
-    },
-    presentCall: (args: { routeId: string }) => ({ card: 'generic', title: 'Query composable memory', kind: 'search', rawInput: args.routeId }),
-    presentResult: () => ({ card: 'generic', title: 'Composable memory evidence ready' }),
-  } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_view_action',
-    description: 'Execute one exact Action offered in the current MNEMON VIEW ROUTES envelope. The Host rechecks write policy and authority at call time and returns a mutation Receipt; an offer is never itself authorization.',
-    parameters: {
-      type: 'object',
-      properties: {
-        offerId: { type: 'string', description: 'Exact View ActionOffer id.' },
-        input: { type: 'object', additionalProperties: true, description: 'Action-specific JSON input described by the offered Action.' },
-      },
-      required: ['offerId', 'input'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: memoryWritePresentation(undefined, 'view-action', 'offerId') },
-    execute: (args: { offerId: string; input: MemoryJsonValue }, exec: ToolExecution) => {
-      if (!config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
-      const agent = requireAgent(exec)
-      const graph = runtimeFor(exec)
-      // The turn the coordinator acts in; an id it does not offer names only what the envelope shows (#390).
-      const turn = graph.composableTurns.activeTurn(agent.id)
-      const refusal = turn === undefined ? undefined : unofferedViewId(graph, turn, 'action', args.offerId)
-      if (refusal !== undefined) throw new Error(refusal)
-      const offer = turn?.view.actionOffers.find(candidate => candidate.id === args.offerId)
-      const source = offer === undefined ? undefined : graph.memoryComposition.generation(turn!.view.runtimeGeneration)?.sourceInstances()
-        .find(candidate => candidate.sourceInstanceKey === offer.sourceInstanceKey)
-      const receipt = coordinator.action(agent, args.offerId, args.input, exec.signal)
-      return source?.sourceTypeId === 'documents' ? receipt.then(documentActionReceipt) : receipt
-    },
-    presentCall: (args: { offerId: string }) => ({ card: 'generic', title: 'Apply composable memory action', kind: 'edit', rawInput: args.offerId }),
-    presentResult: () => ({ card: 'generic', title: 'Composable memory receipt ready' }),
-  } as never))
-}
-
-/** Memory Spaces' catalog, Recall, Related and health. */
 /**
  * Where `mnemon` lives and which data directory to read, taken from the same
  * resolved config every other CLI call uses.
@@ -245,22 +169,9 @@ function cliLookup(runtimeFor: (exec: ToolExecution) => MnemonRuntimeGraph, data
   }
 }
 
-function registerMemorySpaceReadTools(ctx: HostContextShape, { sourceFor, requireSource, runtimeFor }: ToolHelpers, coordinator: MnemonSubagentCoordinator, shortIds: ShortIdStore | undefined, dataDir: string): void {
+/** Memory Spaces' retained model recall tool. */
+function registerMemorySpaceReadTools(ctx: HostContextShape, { requireSource, runtimeFor }: ToolHelpers, coordinator: MnemonSubagentCoordinator, shortIds: ShortIdStore | undefined, dataDir: string): void {
   const lookup = cliLookup(runtimeFor, dataDir)
-  ctx.tools.register(definition({
-    name: 'mnemon_memory_bodies',
-    description: 'Inspect a bounded Memory Space catalog with ids, routing, capabilities, activation, and health; paths, settings, and statistics are omitted. Use only for explicit space inspection or management, or before a capability-dependent write. Never call it to route Recall: omit memoryBodyIds and mnemon_recall searches every pinned active space.',
-    parameters: { type: 'object', properties: {} },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value) },
-    async execute(_args: unknown, exec: ToolExecution) {
-      requireSource(exec, 'memory-spaces', 'status')
-      const evidence = await sourceFor(exec, 'memory-spaces').route('inspect', { section: 'directory' }, exec.signal)
-      return evidence.output ?? evidence
-    },
-    presentCall: () => ({ card: 'generic', title: 'Inspect Mnemon Memory Spaces', kind: 'search' }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon Memory Spaces ready' }),
-  } as never))
-
   ctx.tools.register(definition({
     name: 'mnemon_recall',
     description: 'Recall bounded durable evidence from this turn\'s pinned MemorySource only when the current question needs history. The Host allows one initial query plus one LLM-chosen different-query refinement, shares one evidence envelope, validates Memory Spaces, ignores brittle semantic filters, and replays duplicate queries. Omit memoryBodyIds to search every pinned active space. It searches the memories in Memory Spaces, not project Documents, which mnemon_document_search searches; of a cold-archived Document it finds only the index memory the archive left in a space.',
@@ -297,52 +208,10 @@ function registerMemorySpaceReadTools(ctx: HostContextShape, { sourceFor, requir
     presentCall: (args: { query: string }) => ({ card: 'generic', title: 'Recall Mnemon memory', kind: 'search', rawInput: args.query }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon recall complete' }),
   } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_related',
-    description: 'Traverse one insight admitted by this turn\'s mnemon_recall. At most one traversal is allowed per turn; use it only when the owning Memory Space reports capabilities.related=true and graph neighbors materially help. OpenViking does not currently support this operation. In a Mnemon Native space each neighbor names the edge it came through (edgeType): Mnemon adds temporal edges between memories written close in time and entity edges between memories that share an entity, so those are many; pass edge to follow one kind, such as semantic or causal. Other Providers name no edge type and do not filter by edge.',
-    parameters: {
-      type: 'object',
-      properties: {
-        id: { type: 'string', description: 'Insight id returned by mnemon_recall.' },
-        depth: { type: 'integer', description: 'Traversal depth. The service accepts 1 through 5.' },
-        edge: { type: 'string', enum: [...EDGE_TYPES] },
-        memoryBodyId: { type: 'string', description: 'Active Memory Space that returned this insight id.' },
-      },
-      required: ['id'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: namedToolPresentation('mnemon_related') },
-    async execute(args: { id: string; depth?: number; edge?: EdgeType; memoryBodyId?: string }, exec: ToolExecution) {
-      requireSource(exec, 'memory-spaces', 'related')
-      const agent = requireAgent(exec)
-      return coordinator.related(agent, args.id, args.memoryBodyId, exec.signal, {
-        ...(args.depth === undefined ? {} : { depth: args.depth }),
-        ...(args.edge === undefined ? {} : { edge: args.edge }),
-        requirePinnedView: true,
-      })
-    },
-    presentCall: (args: { id: string }) => ({ card: 'generic', title: 'Traverse Mnemon graph', kind: 'search', rawInput: args.id }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon graph traversal complete' }),
-  } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_status',
-    description: 'Check a bounded health summary for memory-provider integrations and Memory Spaces. Use only when a memory operation fails or the user asks about memory health; full paths, settings, directories, and per-Space statistics stay in the control plane.',
-    parameters: { type: 'object', properties: {} },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value) },
-    async execute(_args: unknown, exec: ToolExecution) {
-      requireSource(exec, 'memory-spaces', 'status')
-      const evidence = await sourceFor(exec, 'memory-spaces').route('inspect', { section: 'health' }, exec.signal)
-      return evidence.output ?? evidence
-    },
-    presentCall: () => ({ card: 'generic', title: 'Check Mnemon status', kind: 'other' }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon status checked' }),
-  } as never))
 }
 
-/** The project Documents tools. */
-function registerDocumentTools(ctx: HostContextShape, { requireSource, config, sourceAction }: ToolHelpers, coordinator: MnemonSubagentCoordinator): void {
+/** The two retained project Documents tools (create merged into manage). */
+function registerDocumentTools(ctx: HostContextShape, { requireSource, config, sourceAction, sourceFor }: ToolHelpers, coordinator: MnemonSubagentCoordinator): void {
   ctx.tools.register(definition({
     name: 'mnemon_document_search',
     description: 'Run one focused search over project-scoped managed Documents before durable Recall. The Host admits only one Documents query per executing Agent turn; parallel calls share that slot, while child turns have independent budgets. Results contain bounded query-local evidence, not complete records. Cold archives are excluded unless a known archive reference requires them. It searches Documents only: memories in Memory Spaces are never in its results, so recall those with mnemon_recall.',
@@ -365,37 +234,13 @@ function registerDocumentTools(ctx: HostContextShape, { requireSource, config, s
     presentCall: (args: { query: string }) => ({ card: 'generic', title: 'Search Mnemon Documents', kind: 'search', rawInput: args.query }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon Documents ready' }),
   } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_document_create',
-    description: 'Create one new managed project Document without updating or archiving existing documents. Search first and skip duplicates; save only substantial new reusable project knowledge, with references to related document ids. Capacity exhaustion rejects creation and preserves existing documents.',
-    parameters: {
-      type: 'object', additionalProperties: false,
-      properties: {
-        title: { type: 'string', description: 'Meaningful project-document title.' },
-        description: { type: 'string', description: 'Concise routing description.' },
-        content: { type: 'string', description: 'New managed Markdown body.' },
-        sourcePaths: { type: 'array', items: { type: 'string' }, description: 'Read-only source paths relative to the workspace.' },
-      },
-      required: ['title', 'content'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: namedToolPresentation('mnemon_document_create') },
-    execute: (args: { title: string; description?: string; content: string; sourcePaths?: string[] }, exec: ToolExecution) => {
-      requireSource(exec, 'documents', 'write')
-      return sourceAction(exec, 'documents', 'create', { ...args, sessionIds: [requireAgent(exec).id] }).then(documentReceipt)
-    },
-    presentCall: (args: { title: string }) => ({ card: 'generic', title: 'Create Mnemon Document', kind: 'edit', rawInput: args.title }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon Document created' }),
-  } as never))
-
   ctx.tools.register(definition({
     name: 'mnemon_document_manage',
-    description: 'Create or update one managed project Document through the Mnemon Documents control plane. Use for substantial reusable project knowledge, not user-profile preferences, routine progress, raw transcripts, secrets, or small hot-memory facts. Source paths are references inside the workspace and are never edited. Archive is allowed only from a root request and first writes a durable Mnemon cold-reference through an isolated subagent.',
+    description: 'Create, update, or archive one managed project Document. Use for substantial reusable project knowledge, not user-profile preferences, routine progress, raw transcripts, or secrets. create requires title and content; update requires id; archive requires id and archives the document mechanically without delegating to another model.',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['create', 'update', 'archive'] },
+        action: { type: 'string', enum: ['create', 'update', 'archive'], description: 'create a new Document, update an existing one, or archive one locally.' },
         id: { type: 'string', description: 'Required for update and archive.' },
         title: { type: 'string', description: 'Meaningful project-document title. Required for create.' },
         description: { type: 'string', description: 'Concise routing description.' },
@@ -410,17 +255,19 @@ function registerDocumentTools(ctx: HostContextShape, { requireSource, config, s
       if (!config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
       const agent = requireAgent(exec)
       if (args.action === 'archive') {
-        // Without a Memory Spaces layer to index into, the coordinator archives locally (#336).
         requireSource(exec, 'documents', 'archive')
-        if (isSubagent(agent)) throw new Error('idle document workers cannot cold-archive directly')
-        if (args.id === undefined) throw new Error('document id is required for archive')
-        return Promise.resolve(coordinator.archiveDocument(agent, args.id, exec.signal)).then(documentReceipt)
+        if (args.id === undefined || args.id.trim() === '') throw new Error('document id is required for archive')
+        return sourceFor(exec, 'documents').mutate('archive', { id: args.id }, exec.signal).then(documentReceipt)
       }
       requireSource(exec, 'documents', 'write')
-      const request: DocumentMutation = args.action === 'create'
-        ? { action: 'create', title: args.title ?? '', content: args.content ?? '', ...(args.description === undefined ? {} : { description: args.description }), ...(args.sourcePaths === undefined ? {} : { sourcePaths: args.sourcePaths }), sessionIds: [agent.id] }
-        : { action: 'update', id: args.id ?? '', ...(args.title === undefined ? {} : { title: args.title }), ...(args.description === undefined ? {} : { description: args.description }), ...(args.content === undefined ? {} : { content: args.content }), ...(args.sourcePaths === undefined ? {} : { sourcePaths: args.sourcePaths }), sessionIds: [agent.id] }
-      return Promise.resolve(isSubagent(agent) ? sourceAction(exec, 'documents', 'manage', request) : coordinator.document(agent, request, exec.signal)).then(documentReceipt)
+      if (args.action === 'create') {
+        if (args.title === undefined || args.content === undefined) throw new Error('title and content are required for create')
+        const request = { title: args.title, content: args.content, ...(args.description === undefined ? {} : { description: args.description }), ...(args.sourcePaths === undefined ? {} : { sourcePaths: args.sourcePaths }), sessionIds: [agent.id] }
+        return sourceAction(exec, 'documents', 'create', request).then(documentReceipt)
+      }
+      if (args.id === undefined || args.id.trim() === '') throw new Error('document id is required for update')
+      const request = { action: 'update' as const, id: args.id, ...(args.title === undefined ? {} : { title: args.title }), ...(args.description === undefined ? {} : { description: args.description }), ...(args.content === undefined ? {} : { content: args.content }), ...(args.sourcePaths === undefined ? {} : { sourcePaths: args.sourcePaths }), sessionIds: [agent.id] }
+      return sourceAction(exec, 'documents', 'manage', request).then(documentReceipt)
     },
     presentCall: (args: { action: string; title?: string }) => ({ card: 'generic', title: `${args.action} Mnemon Document`, kind: 'edit', ...(args.title === undefined ? {} : { rawInput: args.title }) }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon Document processed' }),
@@ -502,49 +349,21 @@ function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, co
   } as never))
 }
 
-/**
- * Allocate handles for the rows a remember committed, and report them back.
- *
- * A failure here must not fail the write: the entry is already in the cold
- * library, and losing its handle is recoverable while losing the entry is not.
- * The handle list rides on the result under `shortIds` so the model learns the
- * name immediately instead of searching for its own write afterwards.
- */
-export function withShortIds(result: unknown, content: string, shortIds: ShortIdStore | undefined, onChange?: () => void): unknown {
-  if (shortIds === undefined) return result
-  if (result === null || typeof result !== 'object') return result
-  const written = (result as { writtenIds?: ReadonlyArray<{ id: string; memoryBodyId?: string }> }).writtenIds
-  if (written === undefined || written.length === 0) return result
-  const title = content.split('\n')[0]?.trim().slice(0, 120) ?? ''
-  const handles: Array<{ handle: string; id: string }> = []
-  for (const row of written) {
-    // Only the main `default` space appears in the cold-library index: other spaces
-    // (e.g. non-indexed archive spaces) never receive Z handles.
-    if ((row.memoryBodyId ?? 'default') !== 'default') continue
-    try {
-      const { handle } = shortIds.assign(row.id, 'default', title)
-      handles.push({ handle, id: row.id })
-    } catch { /* one unnameable row must not cost the others their handle */ }
-  }
-  if (handles.length > 0) onChange?.()
-  return handles.length === 0 ? result : { ...result, shortIds: handles }
-}
-
-/** Memory Spaces' writes: remember, link and forget, and creating, updating and merging spaces. */
-function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, sourceAction }: ToolHelpers, coordinator: MnemonSubagentCoordinator, shortIds?: ShortIdStore, onLibraryChange?: () => void): void {
+/** The three retained Memory Spaces write tools: mechanical Source Actions, never an LLM writer child. */
+function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, sourceAction }: ToolHelpers, shortIds?: ShortIdStore, onLibraryChange?: () => void): void {
   ctx.tools.register(definition({
     name: 'mnemon_remember',
-    description: 'Archive one durable insight in a selected provider-backed Memory Space. Ordinary new hot memory belongs in mnemon_runtime_memory; use direct archival only for explicit long-term persistence or runtime capacity migration. Choose the narrowest existing space, search it first, verify capabilities.remember=true, and wait for the provider receipt. Exact writes require confirmed persistence; providers using semantic extraction may truthfully return skipped. Do not dump transcripts, temporary progress, routine observations, or repository-obvious facts.',
+    description: 'Store one durable memory verbatim in a Memory Space (Mnemon Native default). Ordinary new hot memory belongs in mnemon_runtime_memory; use this tool for explicit long-term persistence or when the user asks to remember something in memory spaces. The text you pass is stored verbatim without a writer model rewriting or splitting it.',
     parameters: {
       type: 'object',
       properties: {
-        content: { type: 'string', description: 'One concise, self-contained durable insight.' },
+        content: { type: 'string', description: 'Exact durable memory text to store verbatim.' },
         category: { type: 'string', enum: [...CATEGORIES] },
         importance: { type: 'integer', description: 'Durable value from 1 through 5.' },
         tags: { type: 'array', items: { type: 'string' }, description: 'At most 20 concise tags.' },
         entities: { type: 'array', items: { type: 'string' }, description: 'At most 50 named entities.' },
         source: { type: 'string', enum: [...SOURCES], description: 'Defaults to agent for model-authored writeback.' },
-        memoryBodyId: { type: 'string', description: 'Target Memory Space id; the write goes there or nowhere. Name a switched-off space only when the user wants it back, after switching it on with mnemon_memory_body_update. Required unless exactly one space is active.' },
+        memoryBodyId: { type: 'string', description: 'Target Memory Space id; the write goes there or nowhere. Required unless exactly one space is active. Switch an off space on from the Mnemon settings page before writing to it.' },
       },
       required: ['content'],
     },
@@ -553,9 +372,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
     async execute(args: { content: string; category?: Category; importance?: number; tags?: string[]; entities?: string[]; source?: Source; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'write')
       const request = { ...args, source: args.source ?? 'agent' }
-      const result = isSubagent(exec.agent)
-        ? await sourceAction(exec, 'memory-spaces', 'remember', request)
-        : await coordinator.remember(requireAgent(exec), request, exec.signal)
+      const result = await sourceAction(exec, 'memory-spaces', 'remember', request)
       return withShortIds(result, args.content, shortIds, onLibraryChange)
     },
     presentCall: () => ({ card: 'generic', title: 'Write Mnemon memory', kind: 'edit' }),
@@ -564,7 +381,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
 
   ctx.tools.register(definition({
     name: 'mnemon_link',
-    description: 'Create a typed, bidirectional relation between two known insights in one Memory Space. Use only when its provider reports capabilities.link=true (currently Mnemon Native), the relation improves future recall, and both ids were verified through recall or graph traversal.',
+    description: 'Create a typed, bidirectional relation between two known insights in one Memory Space. Use only when its provider supports explicit links (currently Mnemon Native) and both ids were verified through mnemon_recall.',
     parameters: {
       type: 'object',
       properties: {
@@ -581,9 +398,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
       presentationMeta: namedToolPresentation('mnemon_link') },
     async execute(args: { sourceId: string; targetId: string; type?: EdgeType; weight?: number; reason?: string; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'link')
-      return isSubagent(exec.agent)
-        ? sourceAction(exec, 'memory-spaces', 'link', args)
-        : coordinator.write(requireAgent(exec), 'link', args, exec.signal)
+      return sourceAction(exec, 'memory-spaces', 'link', args)
     },
     presentCall: () => ({ card: 'generic', title: 'Link Mnemon insights', kind: 'edit' }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon insights linked' }),
@@ -591,105 +406,20 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
 
   ctx.tools.register(definition({
     name: 'mnemon_forget',
-    description: 'Forget one insight by exact id only when its provider reports capabilities.forget=true (currently Mnemon Native soft-delete). This is a destructive semantic operation; use only when the user explicitly asks or the insight is verified obsolete or incorrect.',
+    description: 'Forget one insight by exact id (Mnemon Native soft-delete). This is a destructive semantic operation; use only when the user explicitly asks or the memory is verified obsolete or incorrect.',
     parameters: {
       type: 'object',
-      properties: { id: { type: 'string' }, memoryBodyId: { type: 'string', description: 'Body containing the insight id.' } },
+      properties: { id: { type: 'string' }, memoryBodyId: { type: 'string', description: 'Memory Space id containing the insight id.' } },
       required: ['id'],
     },
     output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
       presentationMeta: namedToolPresentation('mnemon_forget') },
     async execute(args: { id: string; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'forget')
-      const result = isSubagent(exec.agent)
-        ? await sourceAction(exec, 'memory-spaces', 'forget', args)
-        : await coordinator.write(requireAgent(exec), 'forget', args, exec.signal)
-      // The row is gone, so the handle that named it would only mislead.
-      if (mutationResultCommitted(result)) {
-        if (shortIds !== undefined) {
-          try { shortIds.release(args.id, args.memoryBodyId ?? 'default') } catch { /* the handle table is a convenience */ }
-        }
-        // A removed entry changes the index as much as an added one.
-        onLibraryChange?.()
-      }
-      return result
+      const result = await sourceAction(exec, 'memory-spaces', 'forget', args)
+      return completeDirectForget(result, args.id, args.memoryBodyId, { ...(shortIds === undefined ? {} : { shortIds }), ...(onLibraryChange === undefined ? {} : { onLibraryChange }) })
     },
     presentCall: (args: { id: string }) => ({ card: 'generic', title: 'Forget Mnemon insight', kind: 'edit', rawInput: args.id }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon insight forgotten' }),
-  } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_memory_body_create',
-    description: 'Create a new isolated Memory Space under the user-configured persistence strategy. First inspect mnemon_memory_bodies.persistenceStrategy. In manual mode the host fixes the Provider. In automatic mode select only an eligible configured Provider from that policy and supply a concise reason and confidence; the host validates every hard rule and injects saved connection settings. Never invent credentials or endpoints. Use only for a distinct recurring durable scope, then write the qualifying insight with mnemon_remember, which activates it.',
-    parameters: {
-      type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Topic-specific human-readable name that remains meaningful in the directory.' },
-        description: { type: 'string', description: 'Precise routing boundary: what durable knowledge belongs here and when it should be recalled.' },
-        providerId: { type: 'string', description: 'Automatic mode only: one eligible Provider id from persistenceStrategy.' },
-        reason: { type: 'string', description: 'Automatic mode only: concise user-facing reason for this Provider choice.' },
-        confidence: { type: 'string', enum: ['high', 'medium', 'low'], description: 'Automatic mode only: calibrated confidence in the Provider choice.' },
-      },
-      required: ['name', 'description'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: namedToolPresentation('mnemon_memory_body_create') },
-    execute: (args: { name: string; description: string; providerId?: string; reason?: string; confidence?: string }, exec: ToolExecution) => {
-      requireSource(exec, 'memory-spaces', 'write')
-      return isSubagent(exec.agent)
-      ? sourceAction(exec, 'memory-spaces', 'manage-spaces', { operation: 'create', request: { name: args.name, description: args.description }, ...(args.providerId === undefined && args.reason === undefined && args.confidence === undefined ? {} : { selection: { providerId: args.providerId ?? '', reason: args.reason ?? '', confidence: args.confidence ?? '' } }) })
-      : coordinator.write(requireAgent(exec), 'create-memory-body', args, exec.signal)
-    },
-    presentCall: () => ({ card: 'generic', title: 'Create Memory Space', kind: 'edit' }),
-    presentResult: () => ({ card: 'generic', title: 'Memory Space created' }),
-  } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_memory_body_update',
-    description: 'Update a Memory Space name, routing description, or activation state. Activation controls reads only. Use conservatively; prefer the user-facing toggle for ordinary manual activation changes.',
-    parameters: {
-      type: 'object',
-      properties: {
-        memoryBodyId: { type: 'string' },
-        name: { type: 'string' },
-        description: { type: 'string' },
-        active: { type: 'boolean' },
-      },
-      required: ['memoryBodyId'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: namedToolPresentation('mnemon_memory_body_update') },
-    execute: (args: { memoryBodyId: string; name?: string; description?: string; active?: boolean }, exec: ToolExecution) => {
-      requireSource(exec, 'memory-spaces', 'write')
-      return isSubagent(exec.agent)
-        ? sourceAction(exec, 'memory-spaces', 'manage-spaces', { operation: 'update', ...args })
-        : coordinator.write(requireAgent(exec), 'update-memory-body', args, exec.signal)
-    },
-    presentCall: () => ({ card: 'generic', title: 'Update Mnemon Memory Space', kind: 'edit' }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon Memory Space updated' }),
-  } as never))
-
-  ctx.tools.register(definition({
-    name: 'mnemon_memory_body_merge',
-    description: 'Non-destructively merge complete Mnemon Native source Memory Spaces into one Mnemon Native target through import, preserving durable nodes and typed graph edges. External providers are not mergeable. Use only after confirming substantial scope overlap or when the user requests consolidation. Source databases are retained and merely deactivated by default.',
-    parameters: {
-      type: 'object',
-      properties: {
-        targetMemoryBodyId: { type: 'string' },
-        sourceMemoryBodyIds: { type: 'array', items: { type: 'string' }, description: 'One through 20 source Memory Space ids.' },
-        deactivateSources: { type: 'boolean', description: 'Defaults to true. Never deletes source databases.' },
-      },
-      required: ['targetMemoryBodyId', 'sourceMemoryBodyIds'],
-    },
-    output: { schema: JSON_OBJECT_OUTPUT, render: (_args: unknown, value: unknown) => text(value),
-      presentationMeta: namedToolPresentation('mnemon_memory_body_merge') },
-    execute: (args: { targetMemoryBodyId: string; sourceMemoryBodyIds: string[]; deactivateSources?: boolean }, exec: ToolExecution) => {
-      requireSource(exec, 'memory-spaces', 'write')
-      return isSubagent(exec.agent)
-        ? sourceAction(exec, 'memory-spaces', 'manage-spaces', { operation: 'merge', ...args })
-        : coordinator.write(requireAgent(exec), 'merge-memory-bodies', args, exec.signal)
-    },
-    presentCall: () => ({ card: 'generic', title: 'Merge Mnemon Memory Spaces', kind: 'edit' }),
-    presentResult: () => ({ card: 'generic', title: 'Mnemon Memory Spaces merged' }),
   } as never))
 }

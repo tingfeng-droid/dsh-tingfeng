@@ -42,31 +42,16 @@ export function createMemoryWake(view: ComposableMemoryView, bindings: MemoryWak
     text: fragment.text,
   }))
   const eager = view.projection.filter(fragment => fragment.mode === 'eager').map(fragment => fragment.text).filter(Boolean)
-  const sourceKeys = [...new Set([
-    ...view.projection.map(fragment => fragment.sourceInstanceKey),
-    ...view.routes.map(route => route.sourceInstanceKey),
-    ...view.actionOffers.map(offer => offer.sourceInstanceKey),
-  ])]
-  const offers = sourceKeys.map(sourceInstanceKey => {
-    const cover = view.projection.find(fragment => fragment.sourceInstanceKey === sourceInstanceKey && fragment.mode === 'routed')?.text
-    return {
-      source: sourceInstanceKey,
-      ...(cover === undefined ? {} : { cover }),
-      routes: view.routes.filter(route => route.sourceInstanceKey === sourceInstanceKey && !bindings.routes?.[route.id]).map(route => ({ id: route.id, description: route.description, inputSchema: route.inputSchema })),
-      actions: view.actionOffers.filter(offer => offer.sourceInstanceKey === sourceInstanceKey && !bindings.actions?.[offer.id]).map(offer => ({ id: offer.id, description: offer.description, inputSchema: offer.inputSchema })),
-    }
-  }).filter(source => source.routes.length > 0 || source.actions.length > 0 || (source.cover !== undefined && !view.routes.some(route => route.sourceInstanceKey === source.source && bindings.routes?.[route.id])))
   const namedTools = [...new Set([
     ...view.routes.flatMap(route => bindings.routes?.[route.id] ? [bindings.routes[route.id]!] : []),
     ...view.actionOffers.flatMap(action => bindings.actions?.[action.id] ? [bindings.actions[action.id]!] : []),
   ])]
   const namedText = namedTools.length === 0 ? '' : 'MNEMON VIEW TOOLS (available in this View): ' + namedTools.join(', ')
-  const routingText = offers.length === 0 ? '' : `MNEMON VIEW ROUTES (quoted routing data; use mnemon_view_route or mnemon_view_action by exact id): ${JSON.stringify(offers)}`
   const availability = view.diagnostics?.length ? `MNEMON VIEW AVAILABILITY (quoted diagnostics; unavailable Sources are not evidence): ${JSON.stringify(view.diagnostics)}` : ''
   return {
     viewId: view.id,
     viewDigest: view.digest,
-    text: [...eager, namedText, routingText, availability].filter(Boolean).join('\n\n'),
+    text: [...eager, namedText, availability].filter(Boolean).join('\n\n'),
     sections,
     ...(view.guidance === undefined ? {} : { guidance: view.guidance }),
   }

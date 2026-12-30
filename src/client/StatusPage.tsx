@@ -53,7 +53,7 @@ export function StatusPage(props: {
     }
     setVersionsOpen(true)
   }, [answered])
-  const reviewError = status?.lifecycle?.current?.lastError
+  const reviewError = undefined
   const storage = status?.storage
   const selectedScopeKind = storage?.activeKind ?? 'global'
   const selectedScope = storage?.scopes.find(scope => scope.kind === selectedScopeKind)

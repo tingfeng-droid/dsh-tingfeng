@@ -4,7 +4,7 @@
  */
 import type { HostSubagentResult, HostSubagentRun } from "./dsh.ts"
 import { mutationResultCommitted } from './receipts.ts'
-import type { IdleReviewFailure, MemoryToolName } from './protocol.ts'
+import type { MemoryToolName } from './protocol.ts'
 import { WRITE_ACTIONS } from './subagent-prompts.ts'
 
 /** Whether a call or a receipt names one of these memory tools, each a row of the tool table. */
@@ -18,9 +18,6 @@ const WRITE_TOOL_FALLBACK_ACTION: Readonly<Record<string, string>> = {
   mnemon_remember: 'stored',
   mnemon_link: 'linked',
   mnemon_forget: 'forgotten',
-  mnemon_memory_body_create: 'created',
-  mnemon_memory_body_update: 'updated',
-  mnemon_memory_body_merge: 'merged',
 } satisfies Partial<Record<MemoryToolName, string>>
 
 export interface CapturedSubagentResult {
@@ -31,20 +28,6 @@ export interface CapturedSubagentResult {
 export interface CapturedToolReceipt extends CapturedSubagentResult {
   name: string
   arguments: unknown
-}
-
-export function reviewReceipt(receipt: CapturedToolReceipt): IdleReviewFailure['receipts'][number] | undefined {
-  if (!mutationResultCommitted(receipt.value)) return undefined
-  const value = object(receipt.value)
-  const args = optionalObject(receipt.arguments)
-  const document = optionalObject(value.document)
-  return {
-    tool: receipt.name,
-    action: typeof value.action === 'string' ? value.action : 'committed',
-    ...(typeof document?.id === 'string' ? { documentId: document.id } : {}),
-    ...(typeof args?.target === 'string' ? { target: args.target } : {}),
-    ...(typeof value.revision === 'string' ? { revision: value.revision } : {}),
-  }
 }
 
 export interface ToolReceiptRecovery {
@@ -124,7 +107,6 @@ function receiptMemorySpaceIds(receipt: CapturedToolReceipt): string[] {
     addStrings(ids, record?.memoryBodyIds)
     addStrings(ids, record?.sourceMemoryBodyIds)
   }
-  if (isTool(receipt.name, 'mnemon_memory_body_create', 'mnemon_memory_body_update')) addString(ids, value?.id)
   return [...ids]
 }
 

@@ -7,7 +7,7 @@ export interface LegacySourcePreferences {
 }
 
 export const schema: z<MemoryViewPreferences> = z.object({
-  strategyTypeId: z.string(),
+  strategyTypeId: z.string().default('default-three-tier'),
   entries: z.dict(z.object({ enabled: z.boolean(), config: z.dict(z.any()).default({}) })).default({}),
 })
 export const legacySchema: z<LegacySourcePreferences> = z.object({

@@ -7,8 +7,10 @@ import { describeEntry, parseLibrary, SUMMARY_PROMPT, updateIndex, type IndexEnt
 import { Context } from '@deepseek-ai/cordis'
 import { Config as PlainConfig, InteractionConfig, resolveConfig, resolveInteractionConfig, type Config as MnemonConfig } from './config.ts'
 import { registerCommands } from './commands.ts'
+import type { DirectWriteHooks } from './direct-memory.ts'
 import type { HostContextShape, HostWorkspaceRegistry } from './dsh.ts'
-import { registerGuidance } from './guidance.ts'
+import { registerGuidance, setCliFallbackHintProvider } from './guidance.ts'
+import { ensureCliFallbackScript } from './cli-fallback.ts'
 import { createRuntimeGraph, LiveMnemonRuntime } from './runtime.ts'
 import { MnemonLifecycle, taskRoute } from './lifecycle.ts'
 import { registerRpc } from './rpc.ts'
@@ -226,7 +228,8 @@ export function apply(rawContext: unknown, rawConfig: MnemonConfig | LiveHostCon
     return { provider, model }
   }, () => runtime.config.runtimeMemory.maintenanceMaxTokens,
   (scope, signal, operation) => lifecycle.runRuntimeMaintenanceTask(scope, signal, operation))
-  const lifecycle = new MnemonLifecycle(ctx, coordinator, runtime.config, runtime)
+  let writeHooks: DirectWriteHooks = {}
+  const lifecycle = new MnemonLifecycle(ctx, coordinator, runtime.config, runtime, () => writeHooks)
   ctx.effect(() => {
     const stop = lifecycle.start()
     return async () => {
@@ -271,9 +274,41 @@ export function apply(rawContext: unknown, rawConfig: MnemonConfig | LiveHostCon
         console.warn('dsh-tingfeng: the first cold-library index build failed', error)
       })
     }
-    return registerTools(ctx, runtime, coordinator, extensions, loader?.await?.(), shortIds, index === undefined ? undefined : () => { index.notify() }, dataDir)
+    const onLibraryChange = index === undefined ? undefined : () => { index.notify() }
+    writeHooks = { ...(shortIds === undefined ? {} : { shortIds }), ...(onLibraryChange === undefined ? {} : { onLibraryChange }) }
+    const disposeTools = registerTools(ctx, runtime, coordinator, extensions, loader?.await?.(), shortIds, onLibraryChange, dataDir)
+    return () => {
+      writeHooks = {}
+      disposeTools()
+    }
   }, 'dsh-tingfeng: Source tool lifecycle')
-  registerCommands(ctx.commands, runtime, coordinator)
+  registerCommands(ctx.commands, runtime, coordinator, () => writeHooks)
+  ctx.effect(() => {
+    let wrapper: string | undefined
+    const refresh = () => {
+      try {
+        const cfg = runtime.config
+        const next = ensureCliFallbackScript({
+          ...(cfg.cliPath === undefined ? {} : { cliPath: cfg.cliPath }),
+          dataDir: createStorageRoot(cfg).effectiveDataDir(),
+          cliFallback: cfg.cliFallback,
+        })
+        wrapper = next
+      } catch (error) {
+        wrapper = undefined
+        console.warn('dsh-tingfeng: could not write cliFallback wrapper script', error)
+      }
+    }
+    refresh()
+    setCliFallbackHintProvider(() => wrapper)
+    const unsubscribe = ctx.on('settings/document-updated', ((namespace: string) => {
+      if (namespace === 'mnemon') refresh()
+    }) as never)
+    return () => {
+      unsubscribe()
+      setCliFallbackHintProvider(undefined)
+    }
+  }, 'dsh-tingfeng: cliFallback wrapper script')
   // Native DSH approval before any model-facing memory write tool runs; the
   // switch is read from the live runtime config, so it is opt-in and default off.
   ctx.effect(() => registerMemoryWriteApproval(ctx, runtime), 'dsh-tingfeng: memory write approval')

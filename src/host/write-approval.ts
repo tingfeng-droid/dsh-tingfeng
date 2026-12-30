@@ -25,7 +25,7 @@ function approvalPromptsDisabled(ctx: HostContextShape, execution: ToolExecution
 
 /**
  * Ask through DSH's native approval pipeline before any model-facing memory
- * write tool runs (native calls, `mnemon_view_action`, and PTC nested calls).
+ * write tool runs (native memory tool calls and PTC nested calls).
  * The decision is taken after `next()`, so any earlier policy denial or ask
  * survives and the Host's own monotonic guards still run. The switch is read
  * from the live runtime config, so toggling it applies without a reload.

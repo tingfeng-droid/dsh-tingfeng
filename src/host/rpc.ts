@@ -121,8 +121,6 @@ async function compositionStatus(runtime: ScopedRuntime): Promise<MemoryComposit
   return {
     serving: composition.servingGenerationId !== undefined,
     ...(strategy === undefined ? {} : { strategyTypeId: strategy.typeId, workflows: {
-      // Like lifecycle review, a fallback must not opt the selected Strategy into automatic review.
-      idleReview: strategy.typeId === mainStrategyTypeId(runtime.graph.config) && strategyDrives(strategy, 'idle-review'),
       runtimeCapacity: strategyDrives(strategy, 'runtime-capacity'),
     } }),
     evaluation: composition.evaluation, sources: (await catalog(runtime)).sources, configuration: runtime.graph.config.memoryTopology,

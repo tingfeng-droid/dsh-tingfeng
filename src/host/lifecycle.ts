@@ -20,9 +20,7 @@ import { liveRootAgents, workspaceDirectoryPath } from "./dsh.ts"
 import type { Insight, RememberRequest, SearchRequest } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type { RuntimeMemoryMutation } from 'dsh-tingfeng-source-runtime/contracts'
 import type { DocumentMutation } from 'dsh-tingfeng-source-documents/contracts'
-import { IdleReviewError, MnemonSubagentCoordinator } from './subagent.ts'
-import { scoreReviewActivity } from './review-activity.ts'
-import { idleReviewBlockReason } from './review-tools.ts'
+import { MnemonSubagentCoordinator } from './subagent.ts'
 import { TurnActivityProjection, type TurnMemoryActivity, type TurnMemoryActivitySnapshot } from './activity.ts'
 import { applyMemoryViewGuidance } from './guidance.ts'
 import { modelMemoryWake } from './view-presentation.ts'
@@ -30,14 +28,15 @@ import { strategyDrives, viewStrategy } from './strategy-workflows.ts'
 import { mainStrategyTypeId } from './main-strategy.ts'
 import { AgentMemoryTurn, openAgentTurn, type DelegatedMemoryView } from './agent-memory-turn.ts'
 import { runtimeSnapshotChangeKey } from './snapshot-key.ts'
-import type { AssistantMessageText, LifecycleAgentSnapshot, LifecycleCounters, LifecyclePhase, LifecycleSnapshot, ReviewActivityScore, SupervisedWritebackResult, TaskAgentModelCatalog } from "./protocol.ts"
+import type { AssistantMessageText, LifecycleAgentSnapshot, LifecycleCounters, LifecyclePhase, LifecycleSnapshot, SupervisedWritebackResult, TaskAgentModelCatalog } from "./protocol.ts"
 import type { PreparedMemoryPlacement } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import type { MemoryWake } from "../core/contracts/index.ts"
 import { agentScope, type MnemonAgentRuntimeSource } from './runtime.ts'
+import { runMechanicalMemoryMutation, toSupervisedWritebackResult, withShortIds, type DirectWriteHooks, type DirectWriteHooksResolver } from './direct-memory.ts'
+import type { SourceSession } from './source-session.ts'
 import { createPluginMessage, MNEMON_PLUGIN_SOURCE } from './plugin-message.ts'
 import { retireSupersededSnapshots } from './memory-snapshot.ts'
 import { SkillGate } from './skill-gate.ts'
-import { IdleReviewWatermarkStore } from './idle-review-watermark.ts'
 import { MEMORY_TOOLS } from './memory-tools.ts'
 import { WORKSPACE_MEMORY_EXCLUDED } from './workspace-exclusion.ts'
 
@@ -84,11 +83,6 @@ interface PreStepPayload extends AgentEventPayload {
   messages: HostUserMessage[]
   turn: number
   step: number
-  signal: AbortSignal
-}
-
-interface TurnStoppingPayload extends AgentEventPayload {
-  turn: number
   signal: AbortSignal
 }
 
@@ -148,52 +142,6 @@ function memoryToolCalls(events: readonly HostSessionEvent[], turn?: number): nu
     && event.data.name.startsWith('mnemon_')).length
 }
 
-const REVIEW_SUBSTANTIVE_USER_CHARACTERS = 320
-const REVIEW_SUBSTANTIVE_ASSISTANT_CHARACTERS = 600
-const EXPLICIT_MEMORY_CANDIDATE = [
-  /(?:记住|记下来|保存到记忆|写入记忆|长期记录)/u,
-  /\b(?:please\s+)?remember\b/iu,
-  /\b(?:save|store|write|record|persist)\b.{0,32}\b(?:memory|memories)\b/iu,
-]
-const NO_MEMORY_MAINTENANCE = [
-  /(?:不要|不必|无需|请勿|禁止|别)(?:再|主动|自动|在后台|替我)?(?:记住|记忆)/u,
-  /(?:不要|不必|无需|请勿|禁止|别)(?:再|主动|自动|在后台|替我)?(?:保存|写(?:入)?|记录|更新|维护|持久化).{0,16}(?:记忆|memory)/iu,
-  /\b(?:do not|don't|dont|never|no need to)\s+(?:proactively\s+|automatically\s+)?remember\b/iu,
-  /\b(?:do not|don't|dont|never|no need to)\s+(?:proactively\s+|automatically\s+)?(?:save|store|write|record|persist|update|maintain)\b.{0,32}\b(?:memory|memories)\b/iu,
-  /\bno\s+(?:memory|memories)\s+(?:write|writes|writing|maintenance|update|updates)\b/iu,
-]
-
-function userMessageText(message: HostUserMessage): string {
-  if (message.source.kind !== 'user') return ''
-  return message.content
-    .filter(block => block.type === 'text' && 'text' in block && typeof block.text === 'string')
-    .map(block => block.text)
-    .join('\n')
-    .trim()
-}
-
-function matchesAny(value: string, patterns: readonly RegExp[]): boolean {
-  return patterns.some(pattern => pattern.test(value))
-}
-
-
-function assistantEventTextLength(event: HostSessionEvent): number {
-  if (event.type !== 'assistant/message') return 0
-  const message = event.data.message as { content?: Array<{ type?: unknown; text?: unknown }> } | undefined
-  if (!Array.isArray(message?.content)) return 0
-  return message.content
-    .filter(block => block.type === 'text' && typeof block.text === 'string')
-    .map(block => String(block.text).trim().length)
-    .reduce((total, length) => total + length, 0)
-}
-
-function completedToolActivity(events: readonly HostSessionEvent[], turn: number): { count: number; names: Set<string> } {
-  const count = events.filter(event => event.type === 'tool/result' && eventTurn(event) === turn).length
-  const names = new Set(events
-    .filter(event => event.type === 'tool/call' && eventTurn(event) === turn && typeof event.data.name === 'string')
-    .map(event => String(event.data.name)))
-  return { count, names }
-}
 
 /** Join the text content of an `assistant/message` event whose message id matches. */
 function assistantMessageText(events: readonly HostSessionEvent[], messageId: string): AssistantMessageText | null {
@@ -218,8 +166,8 @@ function guidedReminder(config: ResolvedConfig, guidance?: import('../core/contr
   const chosen = read && write ? guidance?.reminders?.both : read ? guidance?.reminders?.read : write ? guidance?.reminders?.write : undefined
   if (chosen !== undefined) return chosen
   const instructions = [
-    ...(config.recallMode === 'guided' ? ['Use mnemon_view_route only when relevant evidence is missing.'] : []),
-    ...(config.writeEnabled && config.writebackMode === 'guided' ? ['Use mnemon_view_action only for an intended memory change; require a write receipt.'] : []),
+    ...(config.recallMode === 'guided' ? ['Use mnemon_recall when relevant evidence is missing.'] : []),
+    ...(config.writeEnabled && config.writebackMode === 'guided' ? ['Use mnemon_remember or mnemon_runtime_memory for an intended memory change; require a write receipt.'] : []),
   ]
   if (instructions.length === 0) return undefined
   return '[MNEMON] ' + instructions.join(' ') + ' Use only ids offered by the current View and follow each Source\'s semantics. Otherwise use none.'
@@ -232,14 +180,6 @@ class MnemonAgentLifecycle {
   /** Refuses the first write of each turn so the curator skill is read first. */
   private skillGate = new SkillGate({ enabled: false })
   private readonly memoryActivity = new TurnActivityProjection()
-  private readonly turnActivity = new Map<number, {
-    messageIds: Set<string>
-    userTextLength: number
-    toolCallCount: number
-    toolNames: Set<string>
-    explicitCandidate: boolean
-    noMaintenance: boolean
-  }>()
   /**
    * Change key for the last injected runtime memory snapshot: the snapshot text
    * with its age annotations removed. `.context()` used to get supersede-on-change
@@ -266,31 +206,10 @@ class MnemonAgentLifecycle {
    * the key once, which re-emits the current snapshot on the next step.
    */
   private deliveredAtCompactionSeq: number | null = null
-  private idleReviewTimer: ReturnType<typeof setTimeout> | undefined
-  private reviewController: AbortController | undefined
-  private reviewRunning = false
-  private reviewAccessBlocked = false
-  private lastReviewAt: string | undefined
-  private lastReviewAction: string | undefined
-  private lastReviewScore: number | undefined
-  private lastReviewDocumentIds: string[] | undefined
   private disposed = false
-  private reviewEpoch = 0
-  private observedReviewPolicy: string | undefined
-  private watermarkEnabled = false
   /** Only this Agent's observed usage, attributed to the graph that composed each checkpoint. */
-  private readonly reviewUsage = new Map<string, { attempts: number; lastReviewAttemptAt: number | null }>()
-  private watermarkKey: string | undefined
-  private watermarkStore: IdleReviewWatermarkStore | undefined
-  private watermarkError: string | undefined
-  private restoredAttempts = 0
-  private idleReviewAttempts = 0
-  private lastReviewAttemptAt: number | undefined
-  private lastReviewFailure: LifecycleAgentSnapshot['lastReviewFailure']
   private lastPhase: LifecyclePhase = 'idle'
   private lastAt: string | undefined
-  private lastError: string | undefined
-  private composedTurn: { turn: number; typeId: string; idleReview: boolean; directory?: string } | undefined
 
   constructor(
     readonly agent: HostAgent,
@@ -305,8 +224,6 @@ class MnemonAgentLifecycle {
   }
 
   start(): () => void {
-    this.restoreWatermark()
-    this.observedReviewPolicy = this.reviewPolicy()
     // Built here rather than as a field: the switch lives in the resolved config,
     // which is not available to a field initializer.
     const gate = this.config.skillGate
@@ -323,7 +240,6 @@ class MnemonAgentLifecycle {
       // context behind it, and `recordTurnMessages` sees the complete batch
       // rather than a partial one.
       this.agent.ctx.on('agent/pre-step', ((payload: PreStepPayload, next: () => Promise<HostPreStepDecision>) => this.preStep(payload, next)) as never, { prepend: true }),
-      this.agent.ctx.on('agent/turn-stopping', ((payload: TurnStoppingPayload) => this.finishTurn(payload)) as never),
     ]
     // The gate is a tool guard rather than a pre-step message on purpose: a
     // reminder in context can be read and skipped, while a refused call stops the
@@ -335,13 +251,12 @@ class MnemonAgentLifecycle {
     return () => {
       this.disposed = true
       this.releaseView()
-      this.cancelIdleReview(true)
       for (const dispose of disposers.reverse()) dispose()
     }
   }
 
+
   snapshot(): LifecycleAgentSnapshot {
-    this.restoreWatermark()
     return {
       sessionId: this.agent.id,
       status: this.agent.status,
@@ -349,26 +264,8 @@ class MnemonAgentLifecycle {
       primePending: this.primePending,
       guidedTurns: this.guidedTurns.size,
       memoryToolCalls: memoryToolCalls(this.agent.session.snapshotEvents()),
-      idleReviewPending: this.idleReviewTimer !== undefined,
-      reviewRunning: this.reviewRunning,
-      reviewActivity: this.reviewActivity(),
-      idleReviewAttempts: this.idleReviewAttempts,
-      ...(this.config.idleReview.persistWatermark ? { idleReviewWatermark: {
-        state: this.watermarkError === undefined ? 'ready' as const : 'error' as const,
-        restoredAttempts: this.restoredAttempts, maxPerSession: this.config.idleReview.maxPerSession,
-        ...(this.watermarkError === undefined ? {} : { error: this.watermarkError }),
-      } } : {}),
-      ...(idleReviewBlockReason(this.agent, this.config.idleReview.agentTeams) !== undefined
-        ? { idleReviewBlocked: 'agent-team' as const } : this.reviewAccessBlocked ? { idleReviewBlocked: 'tool-access' as const } : {}),
-      ...(this.lastReviewAttemptAt === undefined ? {} : { nextReviewAt: new Date(Math.min(8_640_000_000_000_000, this.lastReviewAttemptAt + this.config.idleReview.minIntervalMs)).toISOString() }),
-      ...(this.lastReviewFailure === undefined ? {} : { lastReviewFailure: this.lastReviewFailure }),
       lastPhase: this.lastPhase,
-      ...(this.lastReviewAt === undefined ? {} : { lastReviewAt: this.lastReviewAt }),
-      ...(this.lastReviewAction === undefined ? {} : { lastReviewAction: this.lastReviewAction }),
-      ...(this.lastReviewScore === undefined ? {} : { lastReviewScore: this.lastReviewScore }),
-      ...(this.lastReviewDocumentIds === undefined ? {} : { lastReviewDocumentIds: [...this.lastReviewDocumentIds] }),
       ...(this.lastAt === undefined ? {} : { lastAt: this.lastAt }),
-      ...(this.lastError === undefined ? {} : { lastError: this.lastError }),
     }
   }
 
@@ -490,7 +387,6 @@ class MnemonAgentLifecycle {
   private async preStep(payload: PreStepPayload, next: () => Promise<HostPreStepDecision>): Promise<HostPreStepDecision> {
     // Re-arm the skill gate at every turn boundary: the guard sees calls, not turns.
     this.skillGate.beginTurn(payload.turn)
-    if (payload.step === 1) this.cancelIdleReview(true)
     const decision = await next()
     if (decision.kind === 'reject' || payload.signal.aborted) {
       this.releaseView(payload.turn)
@@ -501,7 +397,6 @@ class MnemonAgentLifecycle {
     // Agent step still needs its own durable turn's View before tools or Wake.
     if (!this.disposed && openAgentTurn(this.agent) === payload.turn) await this.memoryTurn?.begin(payload.turn, payload.signal)
     if (!this.config.lifecycleEnabled || this.memoryTurn?.excluded) return decision
-    this.recordTurnMessages(payload.turn, decision.messages)
     if (payload.step !== 1) return decision
 
     // A visible own snapshot normally means "already delivered this turn, do
@@ -553,7 +448,6 @@ class MnemonAgentLifecycle {
     const turn = openAgentTurn(this.agent)
     if (turn === undefined) return next()
     // Cancel idle work before prompt assembly; the execution owner drains it.
-    this.cancelIdleReview(true)
     if (context.signal?.aborted === true || openAgentTurn(this.agent) !== turn) return next()
     await this.memoryTurn?.begin(turn, context.signal)
     const assembled = await next()
@@ -564,51 +458,6 @@ class MnemonAgentLifecycle {
     this.memoryTurn?.end(turn)
   }
 
-  private async finishTurn(payload: TurnStoppingPayload): Promise<void> {
-    this.cancelIdleReview(true)
-    this.recordComposedTurn(payload.turn)
-    if (payload.signal.aborted || !this.restoreWatermark() || !this.idleReviewAllowed()) return
-    const activity = this.ensureTurnActivity(payload.turn)
-    const tools = completedToolActivity(this.agent.session.snapshotEvents(), payload.turn)
-    activity.toolCallCount = tools.count
-    activity.toolNames = tools.names
-    if (!this.reviewActivity().eligible || !this.reviewAdmitted(payload.turn)) return
-    // DSH awaits turn-stopping before writing turn/end. The parent's PTC
-    // availability check must finish here, including cancellation/log drains;
-    // the later idle timer is never allowed to execute parent tools.
-    const controller = new AbortController()
-    const signal = AbortSignal.any([payload.signal, controller.signal])
-    const epoch = this.reviewEpoch
-    const policy = this.reviewPolicy()
-    this.reviewController = controller
-    this.reviewRunning = true
-    let admitted = false
-    try {
-      const available = await this.coordinator.checkReviewAccess(this.agent, signal)
-      if (signal.aborted || epoch !== this.reviewEpoch || policy !== this.reviewPolicy() || !this.idleReviewAllowed()) return
-      this.reviewAccessBlocked = !available
-      admitted = available
-    } catch (error) {
-      if (!signal.aborted) this.fail(error)
-    } finally {
-      if (this.reviewController === controller) {
-        this.reviewRunning = false
-        this.reviewController = undefined
-      }
-    }
-    // Automatic idle review is removed, not merely disabled.
-    //
-    // It used to schedule a timer here that woke on its own, opened a subagent
-    // conversation and wrote durable memory with no human in the loop. The
-    // operator's objection was that nobody then answers for what it wrote or
-    // checks it, so the timer and its wake-up path are gone rather than gated:
-    // nothing this plugin runs may start writing memory on a clock.
-    //
-    // `checkReviewAccess` above still runs, because it also records whether the
-    // review tools are reachable for the status the UI shows; it performs no
-    // write and starts no Agent.
-    void admitted
-  }
 
   private sessionEvent(session: HostAgent['session'], event: HostSessionEvent): void {
     if (session !== this.agent.session) return
@@ -701,200 +550,23 @@ class MnemonAgentLifecycle {
     }
   }
 
-  /** Resolve only the graph actually serving this parent, never a selected View or startup cwd. */
-  private restoreWatermark(): boolean {
-    if (this.memoryTurn?.excluded) { this.watermarkEnabled = false; return false }
-    if (!this.config.idleReview.persistWatermark) { this.watermarkEnabled = false; return true }
-    try {
-      const directory = this.runtimeDirectory?.()
-      if (directory === undefined || directory.trim() === '') throw new Error('runtime storage unavailable')
-      const key = JSON.stringify([resolve(directory), this.agent.id])
-      if (this.watermarkKey === key && this.watermarkEnabled) return this.watermarkError === undefined
-      const sameRoot = this.watermarkKey === key
-      this.watermarkEnabled = true
-      this.watermarkKey = key
-      this.watermarkStore = new IdleReviewWatermarkStore(directory, this.agent.id)
-      this.watermarkError = undefined
-      this.restoredAttempts = 0
-      const floor = this.reviewUsage.get(resolve(directory))
-      if (!sameRoot) {
-        this.idleReviewAttempts = floor?.attempts ?? 0
-        this.lastReviewAttemptAt = floor?.lastReviewAttemptAt ?? undefined
-      }
-      const state = this.watermarkStore.restore(floor)
-      this.restoredAttempts = state.attempts
-      this.idleReviewAttempts = state.attempts
-      this.lastReviewAttemptAt = state.lastReviewAttemptAt ?? undefined
-      this.reviewUsage.set(resolve(directory), state)
-      return true
-    } catch (error) { this.pauseWatermark(error); return false }
-  }
+  
 
-  configurationChanged(): void {
-    const policy = this.reviewPolicy()
-    if (policy !== this.observedReviewPolicy) {
-      this.cancelIdleReview(true)
-      this.reviewAccessBlocked = false
-    }
-    this.observedReviewPolicy = policy
-    this.restoreWatermark()
-  }
 
-  private pauseWatermark(error: unknown): void {
-    // Never display a raw filesystem error: it can contain a private root/id.
-    const message = error instanceof Error && error.message.startsWith('Idle review watermark unavailable')
-      ? error.message
-      : "Idle review watermark unavailable. Automatic review is paused. Stop Hosts using this storage root, repair this session's state or lock under state/idle-review, then reopen the session."
-    this.watermarkError = message
-  }
+  
+  
+  
+  
 
-  /** Policy/root changes invalidate an already queued checkpoint instead of catching up. */
-  private reviewPolicy(): string | undefined {
-    try { return JSON.stringify([this.config.idleReview.persistWatermark ? this.runtimeDirectory?.() : undefined, this.config.lifecycleEnabled, this.config.writeEnabled,
-      this.config.storageScope, this.config.dataDir, this.config.writebackMode, this.config.idleReviewMs, this.config.idleReview, this.config.taskAgentModel, mainStrategyTypeId(this.config)]) } catch (error) {
-      if (this.config.idleReview.persistWatermark) this.pauseWatermark(error)
-      return undefined
-    }
-  }
 
-  /** Which Strategy composed the turn, while its View is still pinned, and whether it declares idle review. */
-  private recordComposedTurn(turn: number): void {
-    if (this.memoryTurn === undefined) return
-    const pinned = this.memoryTurn.current
-    if (pinned?.turn === turn) {
-      const strategy = viewStrategy(pinned.graph.memoryComposition.generation(pinned.context.view.runtimeGeneration), pinned.context.view)
-      this.composedTurn = { turn, typeId: strategy.typeId, idleReview: strategyDrives(strategy, 'idle-review'), directory: pinned.graph.directory }
-    } else if (this.composedTurn?.turn !== turn) this.composedTurn = undefined
-  }
 
-  /**
-   * Idle review belongs to a Strategy that declares it, as the Layered
-   * strategy does, not to every third-party View Strategy: the configured
-   * one, and only after a turn it actually composed. A turn served by a
-   * fallback Strategy, or run without memory, has nothing for it to maintain,
-   * and a Strategy selected since has its own say. Explicit management
-   * remains available.
-   */
-  private strategyDrivesIdleReview(): boolean {
-    const typeId = mainStrategyTypeId(this.config)
-    if (this.memoryTurn === undefined) return strategyDrives({ typeId }, 'idle-review')
-    return this.composedTurn?.typeId === typeId && this.composedTurn.idleReview
-  }
-
-  /**
-   * Whether automatic idle review may run at all.
-   *
-   * `idleReview.enabled` is the whole switch, and it defaults off: a background
-   * process that wakes on a timer, opens its own conversation and writes durable
-   * memory without a human in the loop is something the operator refused. The
-   * other conditions are the pre-existing narrower gates (guided writeback, a
-   * writable store, the per-session cap, Agent Teams, the pinned Strategy, and a
-   * reachable review tool). Restoring the capability is a configuration change,
-   * never a code change.
-   */
-  private idleReviewAllowed(reserved = false): boolean {
-    return !this.disposed && !this.memoryTurn?.excluded && (!this.config.idleReview.persistWatermark || this.watermarkError === undefined)
-      && this.config.lifecycleEnabled && this.config.writeEnabled && this.config.writebackMode === 'guided'
-      && this.config.idleReview.enabled && (reserved || this.idleReviewAttempts < this.config.idleReview.maxPerSession)
-      && idleReviewBlockReason(this.agent, this.config.idleReview.agentTeams) === undefined
-      && this.strategyDrivesIdleReview()
-      && this.coordinator.canReview(this.agent)
-  }
-
-  private cancelIdleReview(abortRunning: boolean): void {
-    this.reviewEpoch += 1
-    if (this.idleReviewTimer !== undefined) clearTimeout(this.idleReviewTimer)
-    this.idleReviewTimer = undefined
-    if (abortRunning) this.reviewController?.abort()
-  }
-
-  private ensureTurnActivity(turn: number) {
-    let activity = this.turnActivity.get(turn)
-    if (activity === undefined) {
-      activity = {
-        messageIds: new Set(),
-        userTextLength: 0,
-        toolCallCount: 0,
-        toolNames: new Set(),
-        explicitCandidate: false,
-        noMaintenance: false,
-      }
-      this.turnActivity.set(turn, activity)
-    }
-    return activity
-  }
-
-  private recordTurnMessages(turn: number, messages: readonly HostUserMessage[]): void {
-    const activity = this.ensureTurnActivity(turn)
-    for (const message of messages) {
-      if (message.source.kind !== 'user' || activity.messageIds.has(message.id)) continue
-      activity.messageIds.add(message.id)
-      const text = userMessageText(message)
-      activity.userTextLength += text.length
-      activity.explicitCandidate ||= matchesAny(text, EXPLICIT_MEMORY_CANDIDATE)
-      activity.noMaintenance ||= matchesAny(text, NO_MEMORY_MAINTENANCE)
-    }
-  }
-
-  /** Cheap Host signals decide whether an eligible checkpoint is worth an LLM call. */
-  private reviewAdmitted(currentTurn: number): boolean {
-    if (this.turnActivity.get(currentTurn)?.noMaintenance === true) return false
-    const turns = new Set([...this.turnActivity.entries()]
-      .filter(([, activity]) => !activity.noMaintenance)
-      .map(([turn]) => turn))
-    let totalUserTextLength = 0
-    let explicitCandidate = false
-    let completedNonMemoryTool = false
-    for (const activity of this.turnActivity.values()) {
-      if (activity.noMaintenance) continue
-      totalUserTextLength += activity.userTextLength
-      explicitCandidate ||= activity.explicitCandidate
-      completedNonMemoryTool ||= activity.toolCallCount > 0 && [...activity.toolNames].some(name => !name.startsWith('mnemon_'))
-    }
-    const assistantTextLength = this.agent.session.snapshotEvents()
-      .filter(event => {
-        const turn = eventTurn(event)
-        return turn !== undefined && turns.has(turn)
-      })
-      .map(assistantEventTextLength)
-      .reduce((total, length) => total + length, 0)
-    return explicitCandidate
-      || totalUserTextLength >= REVIEW_SUBSTANTIVE_USER_CHARACTERS
-      || assistantTextLength >= REVIEW_SUBSTANTIVE_ASSISTANT_CHARACTERS
-      || completedNonMemoryTool
-  }
-
-  private reviewActivity(): ReviewActivityScore {
-    const toolNames = new Set<string>()
-    let totalUserTextLength = 0
-    let toolCallCount = 0
-    for (const activity of this.turnActivity.values()) {
-      totalUserTextLength += activity.userTextLength
-      toolCallCount += activity.toolCallCount
-      for (const name of activity.toolNames) toolNames.add(name)
-    }
-    return scoreReviewActivity({
-      totalUserTextLength,
-      turnCount: this.turnActivity.size,
-      toolCallCount,
-      uniqueToolCount: toolNames.size,
-    })
-  }
+  
 
   private mark(phase: LifecyclePhase): void {
     this.lastPhase = phase
     this.lastAt = new Date().toISOString()
   }
 
-  private fail(error: unknown): void {
-    this.counters.failures += 1
-    this.lastPhase = 'error'
-    this.lastAt = new Date().toISOString()
-    this.lastError = (error instanceof Error ? error.message : String(error))
-      .replace(/\bsk-[A-Za-z0-9_-]{8,}\b/gu, '[redacted]')
-      .replace(/\s+/gu, ' ').trim().slice(0, 500)
-    console.warn(`[dsh-tingfeng] idle review failed: ${this.lastError}`)
-  }
 
 }
 
@@ -939,6 +611,7 @@ export class MnemonLifecycle {
     private readonly coordinator: MnemonSubagentCoordinator,
     private readonly config: ResolvedConfig,
     private readonly runtimeSource?: AgentRuntimeSource,
+    private readonly writeHooks?: DirectWriteHooksResolver,
   ) {}
 
   /** Task Agent runner shared by background model tasks; set before `start`. */
@@ -952,7 +625,6 @@ export class MnemonLifecycle {
   start(): () => void {
     // DSH creates a new Agent for startup, resume, clear and compaction alike.
     const stopChanged = this.runtimeSource?.onChanged?.(() => {
-      for (const { lifecycle } of this.owners.values()) lifecycle.configurationChanged()
       for (const policy of this.workspacePolicies.values()) policy.update()
       for (const memory of this.memoryTurns.values()) if (memory.excluded) memory.end()
     })
@@ -1009,7 +681,6 @@ export class MnemonLifecycle {
       enabled: this.config.lifecycleEnabled,
       recallMode: this.config.recallMode,
       writebackMode: this.config.writebackMode,
-      idleReviewMs: this.config.idleReviewMs,
       activeAgents: this.owners.size,
       sessionAvailable: agent !== undefined,
       taskAgentAvailable: this.taskAgentModelOptions(requestedId ?? '', workspaceRoot) !== undefined,
@@ -1144,11 +815,7 @@ export class MnemonLifecycle {
     return this.runTaskAgent(sessionId, root, signal, agent => this.coordinator.answer(agent, query, evidence, signal))
   }
 
-  /** A write the user sent from the page: a space they picked that is switched off comes back on (#387). */
-  remember(sessionId: string, request: RememberRequest, signal = new AbortController().signal) {
-    return this.coordinator.remember(this.liveAgent(sessionId), request, signal, { activateTarget: true })
-  }
-
+  
   runtime(sessionId: string, request: RuntimeMemoryMutation, signal = new AbortController().signal) {
     return this.coordinator.runtime(this.liveAgent(sessionId), request, signal)
   }
@@ -1181,30 +848,9 @@ export class MnemonLifecycle {
     return this.coordinator.documentSearch(this.liveAgent(sessionId), query, includeArchived, limit)
   }
 
-  mutateDocument(sessionId: string, request: DocumentMutation, signal = new AbortController().signal) {
-    return this.coordinator.document(this.liveAgent(sessionId), request, signal)
-  }
 
-  /**
-   * The same Document write under a fresh task Agent, for a conversation whose
-   * Agent is not loaded: it archives the least recently used Document to make
-   * room, as the conversation's Agent would.
-   */
-  mutateDocumentTask(sessionId: string, request: DocumentMutation, workspaceRoot?: string, signal = new AbortController().signal) {
-    const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
-    if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to write a Mnemon Document')
-    return this.runTaskAgent(sessionId, root, signal, agent => this.coordinator.document(agent, request, signal))
-  }
+  
 
-  archiveDocument(sessionId: string, id: string, workspaceRoot?: string, signal = new AbortController().signal) {
-    const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
-    if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to archive a Mnemon Document')
-    return this.runTaskAgent(sessionId, root, signal, agent => this.coordinator.archiveDocument(agent, id, signal))
-  }
-
-  mutate(sessionId: string, operation: string, request: unknown, signal = new AbortController().signal) {
-    return this.coordinator.write(this.liveAgent(sessionId), operation, request, signal)
-  }
 
   placeProvider(sessionId: string, body: { name: string; description: string }, prepared: PreparedMemoryPlacement, signal = new AbortController().signal) {
     return this.coordinator.placeProvider(this.liveAgent(sessionId), body, prepared, signal)
@@ -1269,11 +915,8 @@ export class MnemonLifecycle {
         const owner = this.owners.get(agent)?.lifecycle
         if (owner === undefined) this.counters.supervisedRequests += 1
         else owner.markSupervised()
-        const result = await this.coordinator.write(agent, 'supervised-writeback', {
-          content: normalizedContent,
-          source: normalizedKey === undefined || normalizedKey === '' ? 'explicit Mnemon tab submission' : 'explicit assistant memory action',
-        }, signal)
-        return { ...result, sessionId: responseSessionId || agent.id }
+        const direct = await this.mechanicalRemember(agent, { content: normalizedContent, source: 'user', memoryBodyId: 'default' }, signal)
+        return toSupervisedWritebackResult(direct, responseSessionId || agent.id)
       })
     }
 
@@ -1296,6 +939,47 @@ export class MnemonLifecycle {
       if (this.supervisedWritebacks.get(replayKey)?.result === result) this.supervisedWritebacks.delete(replayKey)
     })
     return result
+  }
+
+  private sourceForAgent(agent: HostAgent, typeId: 'memory-spaces' | 'documents'): SourceSession {
+    if (this.runtimeSource === undefined) throw new Error('Mnemon runtime source is unavailable')
+    const graph = this.runtimeSource.forAgent(agent)
+    return graph.source(typeId, agentScope(agent, graph.config))
+  }
+
+  private async mechanicalRemember(agent: HostAgent, request: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
+    const raw = await runMechanicalMemoryMutation(this.sourceForAgent(agent, 'memory-spaces'), 'remember', request, this.config.writeEnabled, signal)
+    const hooks: DirectWriteHooks = this.writeHooks?.() ?? {}
+    return withShortIds(raw, String(request.content ?? ''), hooks.shortIds, hooks.onLibraryChange) as Record<string, unknown>
+  }
+
+  async remember(sessionId: string, request: RememberRequest, signal = new AbortController().signal) {
+    const agent = this.liveAgent(sessionId)
+    return this.mechanicalRemember(agent, { ...request, source: request.source ?? 'user', memoryBodyId: request.memoryBodyId ?? 'default' }, signal)
+  }
+
+  async mutateDocument(sessionId: string, request: DocumentMutation, signal = new AbortController().signal) {
+    return this.mutateDocumentTask(sessionId, request, undefined, signal)
+  }
+
+  async mutateDocumentTask(sessionId: string, request: DocumentMutation, workspaceRoot?: string, signal = new AbortController().signal) {
+    if (!this.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
+    const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
+    if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to write a Mnemon Document')
+    return this.runTaskAgent(sessionId, root, signal, async agent => {
+      const result = await this.sourceForAgent(agent, 'documents').mutate('mutate', request, signal)
+      return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
+    })
+  }
+
+  async archiveDocument(sessionId: string, id: string, workspaceRoot?: string, signal = new AbortController().signal) {
+    if (!this.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
+    const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
+    if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to archive a Mnemon Document')
+    return this.runTaskAgent(sessionId, root, signal, async agent => {
+      const result = await this.sourceForAgent(agent, 'documents').mutate('archive', { id }, signal)
+      return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
+    })
   }
 
   private liveAgent(sessionId: string): HostAgent {

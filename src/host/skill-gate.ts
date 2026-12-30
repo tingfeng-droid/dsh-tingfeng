@@ -11,7 +11,6 @@ const GATED_TOOLS: ReadonlySet<string> = new Set([
   'mnemon_runtime_memory',
   'mnemon_remember',
   'mnemon_forget',
-  'mnemon_document_create',
   'mnemon_document_manage',
 ])
 

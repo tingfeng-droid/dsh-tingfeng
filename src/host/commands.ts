@@ -1,7 +1,7 @@
 import type { CommandDefinition, CommandInvocation, CommandResult, CommandService } from "./dsh.ts"
 import type { Insight, MemorySpacesStatus } from 'dsh-tingfeng-source-memory-spaces/contracts'
 import { agentScope, type MnemonAgentRuntimeSource } from './runtime.ts'
-import { mutationResultCommitted } from './receipts.ts'
+import { completeDirectForget, runMechanicalMemoryMutation, withShortIds, type DirectWriteHooksResolver } from './direct-memory.ts'
 import type { MnemonSubagentCoordinator } from './subagent.ts'
 import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
 
@@ -39,7 +39,7 @@ function splitInput(rawInput: string): { verb: string; argument: string } {
     : { verb: input.slice(0, separator).toLowerCase(), argument: input.slice(separator).trim() }
 }
 
-async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator, invocation: CommandInvocation): Promise<CommandResult> {
+async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator, invocation: CommandInvocation, writeHooks?: DirectWriteHooksResolver): Promise<CommandResult> {
   const graph = serviceOrSource.forAgent(invocation.agent)
   const source = graph.source('memory-spaces', agentScope(invocation.agent, graph.config))
   const { verb, argument } = splitInput(invocation.rawInput)
@@ -86,16 +86,20 @@ async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: M
     case 'remember': {
       if (!graph.config.writeEnabled) return { kind: 'error', text: 'Mnemon 当前为只读模式，不能写入记忆。' }
       if (argument === '') return error('remember 需要一条自包含的记忆内容。')
-      const result = await coordinator.remember(invocation.agent, { content: argument, source: 'user' }, invocation.signal)
-      const written = mutationResultCommitted({ action: result.action }) || result.action === 'partial'
-      const vectorless = !written || (result.unembedded ?? []).length === 0 ? '' : '\n' + (graph.config.embedding.enabled ? UNEMBEDDED_LINE : UNEMBEDDED_NO_SERVICE_LINE)
-      return { kind: 'success', text: `Mnemon 记忆 Agent 已处理：${result.action}${result.memoryBodyIds.length === 0 ? '' : ` · 记忆空间 ${result.memoryBodyIds.join(', ')}`}${result.summary === '' ? '' : `\n${result.summary}`}${vectorless}` }
+      const raw = await runMechanicalMemoryMutation(source, 'remember', { content: argument, source: 'user', memoryBodyId: 'default' }, graph.config.writeEnabled, invocation.signal)
+      const hooks = writeHooks?.() ?? {}
+      const result = withShortIds(raw, argument, hooks.shortIds, hooks.onLibraryChange) as Record<string, unknown>
+      const embedded = result['embedded'] !== false
+      const vectorless = embedded ? '' : '\n' + (graph.config.embedding.enabled ? UNEMBEDDED_LINE : UNEMBEDDED_NO_SERVICE_LINE)
+      return { kind: 'success', text: `已记入默认记忆空间 default${typeof result['id'] === 'string' ? `（ID ${result['id']}）` : ''}${vectorless}` }
     }
     case 'forget': {
       if (!graph.config.writeEnabled) return { kind: 'error', text: 'Mnemon 当前为只读模式，不能删除记忆。' }
       if (argument === '' || /\s/u.test(argument)) return error('forget 需要一条记忆的精确 ID。')
-      const result = await coordinator.write(invocation.agent, 'forget', { id: argument }, invocation.signal)
-      if (result.action !== 'forgotten') return { kind: 'error', text: `Mnemon 未确认删除记忆：${argument}（${result.action}）${result.summary === '' ? '' : `\n${result.summary}`}` }
+      const raw = await runMechanicalMemoryMutation(source, 'forget', { id: argument }, graph.config.writeEnabled, invocation.signal)
+      const hooks = writeHooks?.() ?? {}
+      const result = completeDirectForget(raw, argument, undefined, hooks) as Record<string, unknown>
+      if (!result['ok']) return { kind: 'error', text: `Mnemon 未确认删除记忆：${argument}` }
       return { kind: 'success', text: `已软删除 Mnemon 记忆：${argument}` }
     }
     default:
@@ -103,18 +107,18 @@ async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: M
   }
 }
 
-export function createMnemonCommand(service: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator): CommandDefinition {
+export function createMnemonCommand(service: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator, writeHooks?: DirectWriteHooksResolver): CommandDefinition {
   return {
     name: 'mnemon',
     description: '查看、召回或管理 Mnemon 外置记忆',
     input: { hint: '[status|recall <查询>|related <ID>|remember <内容>|forget <ID>]' },
-    handler: invocation => execute(service, coordinator, invocation).catch((reason: unknown) => ({
+    handler: invocation => execute(service, coordinator, invocation, writeHooks).catch((reason: unknown) => ({
       kind: 'error',
       text: reason instanceof Error ? reason.message : String(reason),
     })),
   }
 }
 
-export function registerCommands(commands: CommandService, service: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator): void {
-  commands.register(createMnemonCommand(service, coordinator))
+export function registerCommands(commands: CommandService, service: MnemonAgentRuntimeSource, coordinator: MnemonSubagentCoordinator, writeHooks?: DirectWriteHooksResolver): void {
+  commands.register(createMnemonCommand(service, coordinator, writeHooks))
 }

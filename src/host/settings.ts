@@ -71,12 +71,13 @@ export async function migrateLegacyDisplayMode(settings: HostSettingsService): P
 }
 
 const MUTABLE_FIELDS = [
-  'storageScope', 'runtimeUserScope', 'excludedWorkspaces', 'cliPath', 'dataDir', 'customPackId', 'customPacks', 'store', 'timeoutMs', 'defaultRecallLimit',
+  'runtimeUserScope', 'excludedWorkspaces', 'cliPath', 'dataDir', 'store', 'timeoutMs', 'defaultRecallLimit',
   'runtimeMemory',
   'embedding',
   'recallQuality',
-  'routingGuidance', 'lifecycleEnabled', 'recallMode', 'writebackMode', 'idleReviewMs', 'idleReview',
-  'displayMode', 'tabEnabled', 'writeEnabled', 'persistenceStrategy', 'taskAgentModel', 'confirmMemoryWrites',
+  'routingGuidance', 'lifecycleEnabled', 'recallMode', 'writebackMode',
+  'displayMode', 'tabEnabled', 'writeEnabled', 'persistenceStrategy', 'taskAgentModel', 'confirmMemoryWrites', 'cliFallback',
+  'shortIds', 'indexSync', 'skillGate',
 ]
 // remoteAccess is intentionally absent: changing the remote management grant
 // requires a local configuration edit and a Host restart.

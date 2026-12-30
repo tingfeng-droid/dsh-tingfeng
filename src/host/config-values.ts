@@ -1,7 +1,6 @@
 import { resolveRecallQuality } from 'dsh-tingfeng-source-memory-spaces'
 import { RUNTIME_MEMORY_LIMIT_MAX_BYTES, RUNTIME_MEMORY_LIMITS } from 'dsh-tingfeng-source-runtime/contracts'
 
-export const DEFAULT_IDLE_REVIEW_MS = 30_000
 // The Runtime Source's own defaults and ceiling for its two files, which these settings configure.
 export const DEFAULT_RUNTIME_MEMORY_LIMIT_BYTES = RUNTIME_MEMORY_LIMITS.memory
 export const DEFAULT_RUNTIME_USER_LIMIT_BYTES = RUNTIME_MEMORY_LIMITS.user

@@ -19,7 +19,7 @@ export interface MemoryCompositionStatus {
   /** The main Strategy composing the serving composition, which a fallback can make differ from the selected one. */
   strategyTypeId?: string
   /** Strategy support only; session policy and review settings can still prevent a run. */
-  workflows?: { idleReview: boolean; runtimeCapacity: boolean }
+  workflows?: { runtimeCapacity: boolean }
   evaluation: import('../core/contracts/index.ts').MemoryCompositionEvaluationReport
   sources: MemorySourceManagementInstance[]
   configuration: ResolvedMemoryTopologyConfig
@@ -225,46 +225,6 @@ export { STARTER_COMPONENT_ROWS } from './starter-components.ts'
 export { normalizeDisplayMode } from './display-mode.ts'
 export type MnemonDisplayMode = 'sidebar' | 'builtin'
 
-export const DEFAULT_IDLE_REVIEW = {
-  /**
-   * Off by default: a product decision, not a conservative default.
-   *
-   * Idle review woke up on a timer, opened a conversation of its own, and wrote
-   * durable memory with no human in the loop. The operator's objection is that
-   * nobody then answers for what it wrote or checks it, so the capability ships
-   * off and stays opt-in. Setting this to true restores exactly the previous
-   * behaviour; nothing about memory reads, writes, search or the in-turn
-   * auto-capture guidance depends on it.
-   */
-  enabled: false,
-  runtimeMemory: true,
-  persistWatermark: false,
-  provider: 'spawn',
-  fallback: 'spawn',
-  agentTeams: 'pause',
-  minIntervalMs: 300_000,
-  maxPerSession: 20,
-  maxContextChars: 24_000,
-  maxTokens: 4_096,
-} satisfies ResolvedIdleReviewConfig
-
-export interface ResolvedIdleReviewConfig {
-  enabled: boolean
-  /** Whether review may change USER.md and MEMORY.md; it can create Documents either way. */
-  runtimeMemory: boolean
-  /** Preserve attempt quota and cooling time for the same persisted parent session. */
-  persistWatermark: boolean
-  provider: 'spawn' | 'fork'
-  /** Applies only before a child starts; a failed run is never replayed. */
-  fallback: 'spawn' | 'skip'
-  /** Explicit opt-in for compatible Team policies; tool isolation is mandatory. */
-  agentTeams: 'pause' | 'scoped'
-  minIntervalMs: number
-  maxPerSession: number
-  maxContextChars: number
-  maxTokens: number
-}
-
 export interface Config {
   storageScope?: StorageScopeKind
   /** Whether USER.md follows the selected storage root or stays in the global root. */
@@ -296,7 +256,10 @@ export interface Config {
   recallMode?: 'guided' | 'off'
   writebackMode?: 'guided' | 'off'
   idleReviewMs?: number
-  idleReview?: Partial<ResolvedIdleReviewConfig>
+  /** @deprecated Removed in 3.0; accepted from old profiles and ignored. */
+  idleReview?: Record<string, unknown>
+  /** Terminal fallback wrapper script for advanced Mnemon CLI administration. */
+  cliFallback?: { enabled?: boolean; commandPath?: string }
   conversationInteraction?: {
     /** @deprecated Switches nothing. Stored profiles may still hold it; the resolved config leaves it out. */
     toolviews?: boolean
@@ -463,8 +426,7 @@ export interface ResolvedConfig {
   lifecycleEnabled: boolean
   recallMode: 'guided' | 'off'
   writebackMode: 'guided' | 'off'
-  idleReviewMs: number
-  idleReview: ResolvedIdleReviewConfig
+  cliFallback: { enabled: boolean; commandPath: string }
   conversationInteraction: {
     turnBar: boolean
     saveAction: boolean
@@ -581,23 +543,6 @@ export interface StorageScopeCatalog {
   generatedAt: string
 }
 
-export interface ReviewActivity {
-  totalUserTextLength: number
-  turnCount: number
-  toolCallCount: number
-  uniqueToolCount: number
-}
-
-export interface ReviewActivityScore extends ReviewActivity {
-  textLengthScore: number
-  turnScore: number
-  toolCallScore: number
-  toolDiversityScore: number
-  score: number
-  threshold: number
-  eligible: boolean
-}
-
 export interface SubagentCounters {
   recalls: number
   writes: number
@@ -617,7 +562,7 @@ export interface SubagentCounters {
 
 /** What a delegated memory write did, as the write task Agent's receipts show it. */
 export interface DelegatedWriteResult {
-  delegated: true
+  delegated: boolean
   runId: string
   provider: string
   summary: string
@@ -644,6 +589,8 @@ export interface DelegatedWriteResult {
    */
   writtenIds?: ReadonlyArray<{ readonly id: string; readonly memoryBodyId?: string }>
   hint?: string
+  memoryReceipt?: { status: string; completion: string; committedAt?: string }
+  shortIds?: string[]
 }
 
 /** The `supervise` RPC result: a delegated write for the conversation that asked for it. */
@@ -669,7 +616,7 @@ export type CoordinatedRuntimeMemoryResult = RuntimeMemoryMutationResult & {
   memoryReceipt?: Pick<MemoryMutationReceipt, 'status' | 'completion' | 'committedAt'>
 }
 
-export type LifecyclePhase = 'idle' | 'prime' | 'recall' | 'writeback' | 'review' | 'supervised' | 'error'
+export type LifecyclePhase = 'idle' | 'prime' | 'recall' | 'writeback' | 'supervised'
 
 export interface LifecycleCounters {
   primes: number
@@ -690,36 +637,14 @@ export interface LifecycleAgentSnapshot {
   primePending: boolean
   guidedTurns: number
   memoryToolCalls: number
-  idleReviewPending: boolean
-  reviewRunning: boolean
-  reviewActivity: ReviewActivityScore
   lastPhase: LifecyclePhase
-  lastReviewAt?: string
-  lastReviewAction?: string
-  lastReviewScore?: number
-  lastReviewDocumentIds?: string[]
-  idleReviewAttempts?: number
-  idleReviewBlocked?: 'agent-team' | 'tool-access'
-  idleReviewWatermark?: { state: 'ready' | 'error'; restoredAttempts: number; maxPerSession: number; error?: string }
-  nextReviewAt?: string
-  lastReviewFailure?: IdleReviewFailure
   lastAt?: string
-  lastError?: string
-}
-
-/** Reconciliation metadata only; raw tool arguments and memory content stay private. */
-export interface IdleReviewFailure {
-  status: 'failed' | 'partial'
-  runId?: string
-  provider: string
-  receipts: Array<{ tool: string; action: string; documentId?: string; target?: string; revision?: string }>
 }
 
 export interface LifecycleSnapshot {
   enabled: boolean
   recallMode: 'guided' | 'off'
   writebackMode: 'guided' | 'off'
-  idleReviewMs: number
   activeAgents: number
   sessionAvailable: boolean
   /** A session-independent task Agent can be created for WebUI maintenance. */
