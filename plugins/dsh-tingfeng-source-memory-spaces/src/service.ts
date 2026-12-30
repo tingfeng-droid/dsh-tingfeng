@@ -979,7 +979,18 @@ export class MemorySpacesService {
         const cloud = this.cloudEmbedding()
         if (cloud !== undefined) {
           const reranked = await cloud.rerank(query, results, entry => entry.content)
-          if (reranked !== undefined) results = reranked
+          if (reranked !== undefined) {
+            // Cloud order is authoritative: keep the original score distribution (and confidence
+            // thresholds) while assigning non-increasing scores in the reranked order so downstream
+            // evaluate() cannot restore the old local-fusion order.
+            const orderedScores = results
+              .map(entry => entry.score)
+              .filter((score): score is number => typeof score === 'number' && Number.isFinite(score))
+              .sort((left, right) => right - left)
+            results = orderedScores.length === 0
+              ? reranked
+              : reranked.map((entry, index) => ({ ...entry, score: orderedScores[Math.min(index, orderedScores.length - 1)]! }))
+          }
         }
         return { results, topScore: found.diagnostics.topScore }
       } catch (error) {

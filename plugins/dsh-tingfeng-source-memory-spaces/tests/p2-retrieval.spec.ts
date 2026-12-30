@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -57,6 +57,63 @@ function nativeService(
 }
 
 describe('P2-B disabled embeddings never probe an embedding endpoint', () => {
+  it('default-disabled service search makes zero HTTP requests and creates no vector sidecar files', async () => {
+    let requests = 0
+    const server = createServer((_request, response) => {
+      requests += 1
+      response.writeHead(500)
+      response.end('unexpected embedding request')
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    const port = typeof address === 'object' && address !== null ? address.port : 0
+    try {
+      const dataDir = tempDir()
+      mkdirSync(join(dataDir, 'data', 'work'), { recursive: true })
+      bodiesRegistry(dataDir, ['work'])
+      writeSpace(join(dataDir, 'data', 'work', 'mnemon.db'), {
+        insights: [
+          { id: 'm1', content: '门店复盘纠偏流程第一版，复盘执行标准。' },
+          { id: 'm2', content: '门店复盘归档制度记录。' },
+        ],
+      })
+      const { service } = nativeService(dataDir, async (_command, args) => ({
+        stdout: args.includes('--version') ? 'mnemon version 0.2.13' : JSON.stringify({ results: [] }), stderr: '', exitCode: 0,
+      }), {
+        embedding: { enabled: false, model: '', endpoint: `http://127.0.0.1:${port}`, protocol: 'auto' },
+      })
+      const listFiles = (root: string): string[] => {
+        const files: string[] = []
+        const walk = (directory: string, prefix: string): void => {
+          for (const entry of readdirSync(directory, { withFileTypes: true })) {
+            const relative = prefix === '' ? entry.name : `${prefix}/${entry.name}`
+            if (entry.isDirectory()) walk(join(directory, entry.name), relative)
+            else files.push(relative)
+          }
+        }
+        walk(root, '')
+        return files.sort()
+      }
+      const before = listFiles(dataDir)
+      try {
+        const result = await service.search({ query: '门店 复盘', mode: 'smart', limit: 2, memoryBodyIds: ['work'] })
+        expect(result.results.length).toBeGreaterThan(0)
+        const after = listFiles(dataDir)
+        // The sole permitted sidecar is P2's lexical local-fusion FTS index and its SQLite companions.
+        const lexicalSidecar = (file: string): boolean =>
+          /^tingfeng-lexical-index\.sqlite(?:-(?:wal|shm|journal))?$/u.test(file.slice(file.lastIndexOf('/') + 1))
+        const added = after.filter(file => !before.includes(file))
+        expect(added.every(lexicalSidecar)).toBe(true)
+        expect(after.filter(file => !lexicalSidecar(file) && /(?:embed|vector|\.vec|faiss|hnsw)/iu.test(file))).toEqual([])
+        expect(requests).toBe(0)
+      } finally {
+        await service.dispose()
+      }
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  }, 30_000)
+
   it.skipIf(bundledLauncher === undefined)('makes zero HTTP requests with a real bundled CLI recall/search path', async () => {
     let requests = 0
     const server = createServer((_request, response) => {
@@ -427,7 +484,7 @@ describe('P2-E large-store exact deduplication stays targeted', () => {
           return
         }
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { input?: string[] }
-        const vectors = (body.input ?? []).map(text => text === '门店 复盘' || text.includes('云端首选') ? [1, 0] : [0, 1])
+        const vectors = (body.input ?? []).map(text => text === '门店 复盘' || text.includes('纠偏') ? [1, 0] : [0, 1])
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify({ data: vectors.map(embedding => ({ embedding })) }))
       })
@@ -453,7 +510,9 @@ describe('P2-E large-store exact deduplication stays targeted', () => {
       try {
         const first = await service.search({ query: '门店 复盘', mode: 'smart', limit: 2, memoryBodyIds: ['work'] })
         expect(requests).toBeGreaterThan(0)
-        expect(first.results[0]?.id).toBe('m2')
+        // The cloud model prefers m1 even though its original local-fusion score is lower than m2's.
+        expect(first.results[0]?.id).toBe('m1')
+        expect(first.results[1]?.id).toBe('m2')
         fail = true
         const second = await service.search({ query: '门店 复盘', mode: 'smart', limit: 2, memoryBodyIds: ['work'] })
         expect(second.results.map(row => row.id)).toContain('m1')

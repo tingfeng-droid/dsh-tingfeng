@@ -23,7 +23,16 @@ export function redactSensitiveText(text: string, apiKey = ''): string {
 
 function endpointFor(endpoint: string, suffix: string): string {
   const base = endpoint.replace(/\/+$/u, '')
-  return base.endsWith(suffix) ? base : `${base}${suffix}`
+  if (base.endsWith(suffix)) return base
+  if (suffix.startsWith('/api/') && base.endsWith('/api')) return `${base}${suffix.slice(4)}`
+  return `${base}${suffix}`
+}
+
+type WireProtocol = 'ollama' | 'openai'
+
+interface EmbeddingTarget {
+  protocol: WireProtocol
+  url: string
 }
 
 function parseVectors(payload: unknown, protocol: MnemonEmbeddingProtocol, count: number): number[][] | undefined {
@@ -69,6 +78,7 @@ export class CloudEmbeddingClient {
   private readonly now: () => number
   private circuitOpenUntil = -1
   private failureReason: string | undefined
+  private selectedTarget: EmbeddingTarget | undefined
 
   constructor(options: CloudEmbeddingOptions) {
     this.config = options.config
@@ -82,61 +92,93 @@ export class CloudEmbeddingClient {
   }
 
   /** Safe diagnostics: never includes API keys or sensitive request text. */
-  diagnostics(): { configured: boolean; circuitOpen: boolean; failure?: string } {
+  diagnostics(): { configured: boolean; circuitOpen: boolean; failure?: string; protocol?: WireProtocol } {
     return {
       configured: this.configured(),
       circuitOpen: this.now() < this.circuitOpenUntil,
       ...(this.failureReason === undefined ? {} : { failure: this.failureReason }),
+      ...(this.selectedTarget === undefined ? {} : { protocol: this.selectedTarget.protocol }),
     }
   }
 
   private openCircuit(reason: string): void {
     this.failureReason = reason
     this.circuitOpenUntil = this.now() + this.config.circuitCooldownMs
+    this.selectedTarget = undefined
+  }
+
+  private targets(): EmbeddingTarget[] {
+    const endpoint = this.config.endpoint
+    let candidates: EmbeddingTarget[]
+    if (this.config.protocol === 'ollama') {
+      candidates = [{ protocol: 'ollama', url: endpointFor(endpoint, '/api/embed') }]
+    } else if (this.config.protocol === 'openai') {
+      candidates = [{ protocol: 'openai', url: endpointFor(endpoint, '/embeddings') }]
+    } else {
+      candidates = [
+        { protocol: 'ollama', url: endpointFor(endpoint, '/api/embed') },
+        { protocol: 'openai', url: endpointFor(endpoint, '/v1/embeddings') },
+        { protocol: 'openai', url: endpointFor(endpoint, '/embeddings') },
+      ]
+    }
+    const seen = new Set<string>()
+    const unique = candidates.filter(target => !seen.has(target.url) && seen.add(target.url))
+    if (this.selectedTarget === undefined) return unique
+    const cached = this.selectedTarget
+    return [cached, ...unique.filter(target => target.url !== cached.url)]
   }
 
   private async request(texts: readonly string[]): Promise<number[][] | undefined> {
     if (!this.configured()) return undefined
     if (this.now() < this.circuitOpenUntil) return undefined
-    const protocol = this.config.protocol
-    const ollama = protocol === 'ollama'
-    const url = ollama ? endpointFor(this.config.endpoint, '/api/embed') : endpointFor(this.config.endpoint, '/embeddings')
-    const headers: Record<string, string> = { 'content-type': 'application/json' }
-    if (!ollama && this.config.apiKey !== '') headers.authorization = `Bearer ${this.config.apiKey}`
-    if (ollama && this.config.apiKey !== '') headers.authorization = `Bearer ${this.config.apiKey}`
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), this.config.timeoutMs)
-    try {
-      const response = await this.fetchImpl(url, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(ollama ? { model: this.config.model, input: texts } : { model: this.config.model, input: texts }),
-        signal: controller.signal,
-      })
-      if (!response.ok) {
-        this.openCircuit(`http-${response.status}`)
+    const candidates = this.targets()
+    let lastStatus: number | undefined
+    for (let index = 0; index < candidates.length; index += 1) {
+      const target = candidates[index]!
+      const headers: Record<string, string> = { 'content-type': 'application/json' }
+      if (this.config.apiKey !== '') headers.authorization = `Bearer ${this.config.apiKey}`
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), this.config.timeoutMs)
+      try {
+        const response = await this.fetchImpl(target.url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ model: this.config.model, input: texts }),
+          signal: controller.signal,
+        })
+        if (!response.ok) {
+          const probeMiss = this.config.protocol === 'auto' && (response.status === 404 || response.status === 405)
+          if (probeMiss && index + 1 < candidates.length) {
+            lastStatus = response.status
+            continue
+          }
+          this.openCircuit(`http-${response.status}`)
+          return undefined
+        }
+        const payload = await response.json() as unknown
+        const vectors = parseVectors(payload, target.protocol, texts.length)
+        if (vectors === undefined) {
+          this.openCircuit('invalid-response')
+          return undefined
+        }
+        const dimension = vectors[0]!.length
+        if (vectors.some(vector => vector.length !== dimension)) {
+          this.openCircuit('dimension-mismatch')
+          return undefined
+        }
+        this.selectedTarget = target
+        this.failureReason = undefined
+        return vectors
+      } catch (error) {
+        const name = error instanceof Error ? error.name : ''
+        this.openCircuit(name === 'AbortError' ? 'timeout' : 'network-error')
         return undefined
+      } finally {
+        clearTimeout(timer)
       }
-      const payload = await response.json() as unknown
-      const vectors = parseVectors(payload, protocol, texts.length)
-      if (vectors === undefined) {
-        this.openCircuit('invalid-response')
-        return undefined
-      }
-      const dimension = vectors[0]!.length
-      if (vectors.some(vector => vector.length !== dimension)) {
-        this.openCircuit('dimension-mismatch')
-        return undefined
-      }
-      this.failureReason = undefined
-      return vectors
-    } catch (error) {
-      const name = error instanceof Error ? error.name : ''
-      this.openCircuit(name === 'AbortError' ? 'timeout' : 'network-error')
-      return undefined
-    } finally {
-      clearTimeout(timer)
     }
+    this.openCircuit(`http-${lastStatus ?? 404}`)
+    return undefined
   }
 
   /** Return items reordered by cloud cosine similarity, or undefined on skip/failure. */

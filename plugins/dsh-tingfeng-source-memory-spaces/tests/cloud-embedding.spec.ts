@@ -16,14 +16,14 @@ function config(overrides: Partial<ResolvedMnemonEmbeddingConfig> = {}): Resolve
   }
 }
 
-async function server(handler: (requests: Array<{ headers: Record<string, unknown>; body: string }>, request: IncomingMessage, response: ServerResponse) => void) {
-  const requests: Array<{ headers: Record<string, unknown>; body: string }> = []
+async function server(handler: (requests: Array<{ url: string; headers: Record<string, unknown>; body: string }>, request: IncomingMessage, response: ServerResponse) => void) {
+  const requests: Array<{ url: string; headers: Record<string, unknown>; body: string }> = []
   const http = createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on('data', chunk => chunks.push(chunk as Buffer))
     request.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8')
-      requests.push({ headers: request.headers, body })
+      requests.push({ url: request.url ?? '', headers: request.headers, body })
       handler(requests, request as IncomingMessage, response as ServerResponse)
     })
   })
@@ -68,6 +68,73 @@ describe('P3-3 optional cloud embeddings', () => {
       expect(handle.requests[0]!.headers.authorization).toBe('Bearer sk-live-supersecret-123456')
       expect(handle.requests[0]!.body).toContain('embed-test')
       expect(JSON.stringify(client.diagnostics())).not.toContain('sk-live-supersecret-123456')
+    } finally {
+      await handle.close()
+    }
+  })
+
+  it('uses /api/embed with the documented model/input payload for an explicit ollama protocol', async () => {
+    const handle = await server((_requests, request, response) => {
+      if (request.url !== '/api/embed') {
+        response.writeHead(404)
+        response.end('not found')
+        return
+      }
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ embeddings: [[1, 0], [0, 1], [1, 0]] }))
+    })
+    try {
+      const client = new CloudEmbeddingClient({ config: config({ endpoint: handle.endpoint, protocol: 'ollama' }) })
+      expect(await client.rerank('query', ['irrelevant', 'relevant'], item => item)).toEqual(['relevant', 'irrelevant'])
+      expect(handle.requests).toHaveLength(1)
+      expect(handle.requests[0]!.url).toBe('/api/embed')
+      expect(JSON.parse(handle.requests[0]!.body)).toEqual({ model: 'embed-test', input: ['query', 'irrelevant', 'relevant'] })
+      expect(client.diagnostics()).toMatchObject({ configured: true, circuitOpen: false, protocol: 'ollama' })
+    } finally {
+      await handle.close()
+    }
+  })
+
+  it('auto-detects and remembers /api/embed for an Ollama-only endpoint', async () => {
+    const handle = await server((_requests, request, response) => {
+      if (request.url !== '/api/embed') {
+        response.writeHead(404)
+        response.end('not found')
+        return
+      }
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ embeddings: [[1, 0], [0, 1], [1, 0]] }))
+    })
+    try {
+      const client = new CloudEmbeddingClient({ config: config({ endpoint: handle.endpoint, protocol: 'auto' }) })
+      expect(await client.rerank('query', ['irrelevant', 'relevant'], item => item)).toEqual(['relevant', 'irrelevant'])
+      expect(await client.rerank('query', ['irrelevant', 'relevant'], item => item)).toEqual(['relevant', 'irrelevant'])
+      expect(handle.requests.map(entry => entry.url)).toEqual(['/api/embed', '/api/embed'])
+      expect(JSON.parse(handle.requests[0]!.body)).toEqual({ model: 'embed-test', input: ['query', 'irrelevant', 'relevant'] })
+      expect(client.diagnostics()).toMatchObject({ configured: true, circuitOpen: false, protocol: 'ollama' })
+    } finally {
+      await handle.close()
+    }
+  })
+
+  it('auto-detects and remembers /v1/embeddings for an OpenAI-compatible endpoint', async () => {
+    const handle = await server((_requests, request, response) => {
+      if (request.url !== '/v1/embeddings') {
+        response.writeHead(404)
+        response.end('not found')
+        return
+      }
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ data: [{ embedding: [1, 0] }, { embedding: [0, 1] }, { embedding: [1, 0] }] }))
+    })
+    try {
+      const client = new CloudEmbeddingClient({ config: config({ endpoint: handle.endpoint, protocol: 'auto' }) })
+      expect(await client.rerank('query', ['irrelevant', 'relevant'], item => item)).toEqual(['relevant', 'irrelevant'])
+      expect(handle.requests.map(entry => entry.url)).toEqual(['/api/embed', '/v1/embeddings'])
+      expect(JSON.parse(handle.requests[1]!.body)).toEqual({ model: 'embed-test', input: ['query', 'irrelevant', 'relevant'] })
+      expect(await client.rerank('query', ['irrelevant', 'relevant'], item => item)).toEqual(['relevant', 'irrelevant'])
+      expect(handle.requests.map(entry => entry.url)).toEqual(['/api/embed', '/v1/embeddings', '/v1/embeddings'])
+      expect(client.diagnostics()).toMatchObject({ configured: true, circuitOpen: false, protocol: 'openai' })
     } finally {
       await handle.close()
     }
