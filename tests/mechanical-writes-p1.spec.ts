@@ -151,6 +151,24 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     expect(h.rememberSpy).not.toHaveBeenCalled()
   })
 
+  it('auto-creates missing `default` Memory Space on first remember in a fresh store, but never auto-creates other named spaces', { timeout: 30_000 }, async () => {
+    const dir = tempDir('mnemon-p19-fresh-')
+    const f = await compositionFixture({ cliPath: '', dataDir: join(dir, 'root'), writeEnabled: true }, { fixtureProvider: false })
+    cleanups.push(f.dispose)
+    const spaces = f.graph.source('memory-spaces')
+    const before = await spaces.read<{ items: Array<{ id: string }> }>('body-directory', null)
+    expect(before.items).toHaveLength(0)
+    const text = '新装机首条记忆 逐字落库 2026-12-31'
+    const result = await runMechanicalMemoryMutation(spaces, 'remember', { content: text }, true)
+    expect(result.memoryReceipt).toMatchObject({ status: 'succeeded', completion: 'committed' })
+    const after = await spaces.read<{ items: Array<{ id: string; active?: boolean }> }>('body-directory', null)
+    expect(after.items.map(item => item.id)).toEqual(['default'])
+    await expect(runMechanicalMemoryMutation(spaces, 'remember', { content: 'x', memoryBodyId: 'typo-space-that-should-not-exist' }, true))
+      .rejects.toThrow('Memory Space typo-space-that-should-not-exist does not exist')
+    const finalDir = await spaces.read<{ items: Array<{ id: string }> }>('body-directory', null)
+    expect(finalDir.items.map(item => item.id)).toEqual(['default'])
+  })
+
   it('non-default space direct write gets NO Z handle and no index hook (e435185 rule), forget releases handle and refreshes index, link builds edge mechanically', { timeout: 30_000 }, async () => {
     const h = await nativeHost()
     const nonDefaultText = '非默认空间正文 原样保留\n带换行与「原话」 2026-12-30'

@@ -126,7 +126,19 @@ export async function runMechanicalMemoryMutation(
   if (operation === 'remember') {
     const bodyId = typeof input.memoryBodyId === 'string' && input.memoryBodyId.trim() !== '' ? input.memoryBodyId.trim() : 'default'
     const directory = await source.read<{ items?: Array<{ id: string; active?: boolean }> }>('body-directory', null, signal)
-    const body = (directory.items ?? []).find(item => item.id === bodyId)
+    let body = (directory.items ?? []).find(item => item.id === bodyId)
+    if (body === undefined && bodyId === 'default') {
+      // A fresh installation has no Memory Space yet, and model tools cannot create
+      // one in 3.0. Creating the first native space yields id 'default'; other
+      // (non-default) targets are still never auto-created.
+      await source.mutate('body-create', {
+        name: 'Default',
+        description: 'Main default memory space',
+        active: true,
+      }, signal)
+      const refreshed = await source.read<{ items?: Array<{ id: string; active?: boolean }> }>('body-directory', null, signal)
+      body = (refreshed.items ?? []).find(item => item.id === bodyId)
+    }
     if (body === undefined) throw new Error(`Memory Space ${bodyId} does not exist; automatic space creation is not performed`)
     if (body.active !== true) throw new Error(`Memory Space ${bodyId} is switched off; switch it on in the Mnemon settings page before writing`)
   }
