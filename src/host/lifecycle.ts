@@ -160,7 +160,7 @@ function assistantMessageText(events: readonly HostSessionEvent[], messageId: st
   return null
 }
 
-function guidedReminder(config: ResolvedConfig, guidance?: import('../core/contracts/view.ts').MemoryViewGuidance): string | undefined {
+export function guidedReminder(config: ResolvedConfig, guidance?: import('../core/contracts/view.ts').MemoryViewGuidance): string | undefined {
   const read = config.recallMode === 'guided'
   const write = config.writeEnabled && config.writebackMode === 'guided'
   const chosen = read && write ? guidance?.reminders?.both : read ? guidance?.reminders?.read : write ? guidance?.reminders?.write : undefined

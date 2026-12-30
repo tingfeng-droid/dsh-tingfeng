@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, win32 } from 'node:path'
 import { findMnemonCommand, resolveMnemonInvocation } from 'dsh-tingfeng-source-memory-spaces/native-cli'
@@ -55,7 +55,7 @@ export function ensureCliFallbackScript(
   if (!config.cliFallback.enabled) return undefined
   const platform = options.platform ?? process.platform
   const command = findMnemonCommand({ ...(config.cliPath === undefined ? {} : { cliPath: config.cliPath }) }, { ...options, platform })
-  if (command === undefined) return undefined
+  if (command === undefined || !existsSync(command)) return undefined
   const targetPath = resolveCliFallbackScriptPath(config.cliFallback, config.dataDir, options.home)
   const isCmd = platform === 'win32' || win32.extname(targetPath).toLowerCase() === '.cmd'
   const invocation = resolveMnemonInvocation(command, [])

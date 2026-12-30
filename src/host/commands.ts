@@ -97,9 +97,9 @@ async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: M
     case 'forget': {
       if (!graph.config.writeEnabled) return { kind: 'error', text: 'Mnemon 当前为只读模式，不能删除记忆。' }
       if (argument === '' || /\s/u.test(argument)) return error('forget 需要一条记忆的精确 ID。')
-      const raw = await runMechanicalMemoryMutation(source, 'forget', { id: argument }, graph.config.writeEnabled, invocation.signal)
+      const raw = await runMechanicalMemoryMutation(source, 'forget', { id: argument, memoryBodyId: 'default' }, graph.config.writeEnabled, invocation.signal)
       const hooks = writeHooks?.() ?? {}
-      const result = completeDirectForget(raw, argument, undefined, hooks) as Record<string, unknown>
+      const result = completeDirectForget(raw, argument, 'default', hooks) as Record<string, unknown>
       if (!mutationResultCommitted(result)) return { kind: 'error', text: `Mnemon 未确认删除记忆：${argument}` }
       return { kind: 'success', text: `已软删除 Mnemon 记忆：${argument}` }
     }

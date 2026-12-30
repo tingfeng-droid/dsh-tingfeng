@@ -157,6 +157,13 @@ function switchedOffSpaces(service: MemorySpacesService): string {
   return `. Switched-off spaces (${names}${off.length > 5 ? ` and ${off.length - 5} more` : ''}) are outside this View; one the user switches on is read from the next turn`
 }
 
+function verbatimContent(value: unknown): string {
+  if (typeof value !== 'string') throw new Error('content must be a string')
+  if (value.trim() === '') throw new Error('content is required')
+  if (value.length > 100_000) throw new Error('content is too long (max 100000 characters)')
+  return value
+}
+
 function managementResult(service: MemorySpacesService, value: unknown): MemorySourceManagementResult {
   return { revision: service.memoryRevision(), value: value as MemoryJsonValue }
 }
@@ -247,7 +254,7 @@ async function manageMemorySpaces(service: MemorySpacesService, request: MemoryS
       return managementResult(service, service.memorySpaces.providerServices().items.find(item => item.providerId === providerId)!)
     }
     case 'remember': return managementResult(service, await service.remember({
-      content: text(input.content, 'content', 100_000)!,
+      content: verbatimContent(input.content),
       ...(text(input.category, 'category', 30, false) === undefined ? {} : { category: text(input.category, 'category', 30, false)! as Category }),
       ...(typeof input.importance !== 'number' ? {} : { importance: input.importance }),
       ...(stringArray(input.tags, 'tags', 100) === undefined ? {} : { tags: stringArray(input.tags, 'tags', 100)! }),

@@ -96,7 +96,9 @@ export function completeDirectForget(result: unknown, id: string, memoryBodyId: 
 }
 
 const FAILED_STATES = new Set(['canceled', 'cancelled', 'error', 'failed'])
-const COMMITTED_STATES = new Set(['added', 'committed', 'created', 'deleted', 'forgotten', 'merged', 'replaced', 'stored', 'updated'])
+const COMMITTED_STATES = new Set([
+  'added', 'committed', 'completed', 'created', 'deleted', 'forgotten', 'imported', 'invalidated', 'linked', 'merged', 'removed', 'replaced', 'stored', 'succeeded', 'success', 'updated',
+])
 
 function completionOf(result: Record<string, unknown>): 'committed' | 'failed' | 'partial' {
   const states = [result.action, result.status, result.state]
@@ -128,7 +130,8 @@ export async function runMechanicalMemoryMutation(
     if (body === undefined) throw new Error(`Memory Space ${bodyId} does not exist; automatic space creation is not performed`)
     if (body.active !== true) throw new Error(`Memory Space ${bodyId} is switched off; switch it on in the Mnemon settings page before writing`)
   }
-  const value = await source.mutate<Record<string, unknown>>(operation, input, signal)
+  const payload = operation === 'remember' ? { ...input, memoryBodyId: (typeof input.memoryBodyId === 'string' && input.memoryBodyId.trim() !== '' ? input.memoryBodyId.trim() : 'default') } : input
+  const value = await source.mutate<Record<string, unknown>>(operation, payload, signal)
   const record = typeof value === 'object' && value !== null && !Array.isArray(value) ? value : { result: value }
   const completion = completionOf(record)
   return {

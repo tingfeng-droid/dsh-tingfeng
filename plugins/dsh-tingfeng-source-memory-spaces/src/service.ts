@@ -1684,7 +1684,9 @@ export class MemorySpacesService {
     // Runtime entries are capped at 8 KiB. Keep the service boundary large
     // enough for the Host to archive any valid hot-memory entry byte-for-byte;
     // the UI remains at its existing 8,000-character limit.
-    const content = required(request.content, 'content', 8 * 1024)
+    if (request.content.trim() === '') throw new Error('content is required')
+    if (request.content.length > 8 * 1024) throw new Error(`content is too long (max ${8 * 1024} characters)`)
+    const content = request.content
     // Keep omission distinct from an explicit level so Provider defaults apply.
     const importance = request.importance === undefined ? undefined : integer(request.importance, 3, 1, 5)
     const category = allowed(request.category, CATEGORIES, 'category') ?? 'general'
