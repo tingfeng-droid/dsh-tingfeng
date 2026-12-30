@@ -13,7 +13,7 @@ const rootManifest = readJson(join(root, 'package.json'))
 const pluginDirs = ['dsh-tingfeng-provider-mnemon-native', 'dsh-tingfeng-source-documents', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-source-runtime', 'dsh-tingfeng-source-skills', 'dsh-tingfeng-strategy-default-three-tier']
 
 describe('3.0.0 package metadata and runtime gates', () => {
-  it('pins all 7 official packages to 3.0.0 in manifests and lockfiles', () => {
+  it('pins all 7 official packages to 3.0.0 in manifests and the pnpm lockfile', () => {
     expect(rootManifest.version).toBe('3.0.0')
     const allNames = new Set(['dsh-tingfeng', ...pluginDirs])
     for (const dir of pluginDirs) {
@@ -32,14 +32,6 @@ describe('3.0.0 package metadata and runtime gates', () => {
     for (const dir of pluginDirs) {
       expect(rootManifest.dependencies?.[dir] ?? rootManifest.devDependencies?.[dir]).toBe('3.0.0')
     }
-    const packageLock = readJson(join(root, 'package-lock.json'))
-    expect(packageLock.version).toBe('3.0.0')
-    expect(packageLock.packages[''].version).toBe('3.0.0')
-    for (const dir of pluginDirs) {
-      expect(packageLock.packages[`plugins/${dir}`].version).toBe('3.0.0')
-      expect(packageLock.packages[`node_modules/${dir}`]).toMatchObject({ resolved: `plugins/${dir}`, link: true })
-    }
-    expect(Object.keys(packageLock.packages).filter(key => key.startsWith('node_modules/dsh-tingfeng-'))).toHaveLength(6)
     const pnpmLock = readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8')
     expect(pnpmLock).not.toMatch(/dsh-tingfeng(?:-[\w-]+)?@2\.1\./u)
   })
