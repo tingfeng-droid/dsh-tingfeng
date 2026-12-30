@@ -11,7 +11,7 @@
 | 下一轮必须直接知道什么？ | Runtime Memory | 极小、直接进入 prompt |
 | 哪份设计或流程需要快速完整阅读？ | active Documents | 保留 Markdown 结构，不必做深召回 |
 | 哪些历史事实和关系应跨会话存在？ | Memory Spaces | 独立数据库、图关系、按需召回 |
-| 长文已不常用但仍需追溯怎么办？ | archived Documents | Mnemon 留索引，冷层保留原文 |
+| 长文已不常用但仍需追溯怎么办？ | archived Documents | 宿主把受管理的原文件移入本地归档，仍可在**已归档**中阅读 |
 
 推荐查询梯度：
 
@@ -28,7 +28,7 @@ search active Documents
 recall active Memory Spaces
              |
              v
-follow an exact cold reference when full text is required
+open an archived Document in Project Documents when full text is required
 ```
 
 ## 跨 Agent 共享边界
@@ -192,7 +192,7 @@ Documents 的物理共享范围由 `storageScope` 决定：
 | active 总量 | 最大 10 MiB，包含生成后的 frontmatter |
 | archived 总量 | 不计 active 上限 |
 
-创建或更新前会计算真实投影大小。空间不足时按 `lastAccessedAt`、再按 `updatedAt` 选择最久未访问的 active 文档；先写入/验证 Mnemon 冷引用，再在 revision 未变化时迁移原文。
+创建或更新前会计算真实投影大小。空间不足时，写入会被拒绝，需先归档现有 active 档案。归档是宿主的机械动作：它把受管理的原文件移入本地归档目录并标记档案已归档，不调用模型。
 
 默认搜索只覆盖 active。搜索会更新命中文档的 `lastAccessedAt`，因此它对正文只读，但会写索引元数据。
 

@@ -18,7 +18,7 @@ The short rule: **keep every-turn context in runtime memory, complete narratives
 | Turn evidence into an answer | **Memory Spaces → Recall → Ask Agent** | A clean task Agent receives only the bounded evidence | No |
 | Save a memory | **Save to memory** under a reply or on Memory Spaces | Host mechanical direct write, no model call; an unspecified space goes to `default`, content is kept verbatim, and the receipt names the destination | Yes, after you confirm |
 | Title and describe several spaces | **Memory Spaces → Overview → Tidy names and descriptions** | One isolated task per space | Local catalog metadata only |
-| Move a document out of hot capacity | **Project Documents → Archive** | A task Agent indexes a cold reference before the Host moves the original; without a Memory Space, the Host archives it locally without one | Yes |
+| Move a document out of hot capacity | **Project Documents → Archive** | Host mechanical direct action: moves the managed original into the archive and marks the record archived; no model call | Yes |
 | See what memory a turn used | **Turn memory** under the reply | The documents and memories each tool read or wrote, each opening where it lives | No |
 | Change how memory is composed | **Plugins → dsh-tingfeng → Memory composition** | Switches apply to future turns | Configuration only |
 | Switch, use, edit and restore DSH skills | **Memory System → Skills** | The Host reads and writes the `SKILL.md` folders under a hash fence, keeping every version | Yes, each write leaves a version |
@@ -47,14 +47,12 @@ Memory Spaces are backed by the bundled **Mnemon Native** Provider (local CLI an
 
 ## Who does the work
 
-**The Host, deterministically.** Status, direct search, content and entity browsing, activation, ordinary runtime edits and document reading or editing need no model. They pass through the Host's schema, path, permission, lock, revision, capacity, timeout and cancellation checks.
+**The Host, deterministically.** Status, direct search, content and entity browsing, activation, ordinary runtime edits, document reading, editing or archiving, and Save to memory need no model. Save to memory keeps the text verbatim and writes an unspecified destination to `default`; the receipt names the destination. They pass through the Host's schema, path, permission, lock, revision, capacity, timeout and cancellation checks.
 
 **Independent task Agents.** These never reuse the main conversation's history or context window:
 
-- **Save to memory** is a mechanical direct write with no model call; an unspecified space goes to `default`, content is kept verbatim, and the receipt names the destination;
 - **Ask Agent** answers from bounded recalled evidence;
 - **Tidy names and descriptions** runs one title and description task per selected space;
-- **Document archive** indexes a cold reference before the Host moves the original, or archives locally without one when no Memory Space can take it;
 - **Provider for new spaces**, with smart selection, calls a model only when rules leave several candidates;
 - **Manual memory reconciliation and space metadata maintenance** are user-triggered buttons on the web page, retained as explicitly approved manual entries.
 

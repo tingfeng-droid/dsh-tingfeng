@@ -11,7 +11,7 @@ The default Starter combines three independent Sources for different access patt
 | What must be known directly on the next turn? | Runtime Memory | Tiny and injected directly into the prompt |
 | Which design or procedure needs to be read quickly and in full? | active Documents | Preserves Markdown structure without deep recall |
 | Which historical facts and relationships should persist across sessions? | Memory Spaces | Independent databases, graph relationships, and on-demand recall |
-| What happens when a long document is rarely used but must remain traceable? | archived Documents | Mnemon retains an index while the cold layer retains the original text |
+| What happens when a long document is rarely used but must remain traceable? | archived Documents | The Host moves the managed original into the local archive and keeps it readable under **Archived** |
 
 Recommended query gradient:
 
@@ -28,7 +28,7 @@ search active Documents
 recall active Memory Spaces
              |
              v
-follow an exact cold reference when full text is required
+open an archived Document in Project Documents when full text is required
 ```
 
 ## Cross-agent sharing boundary
@@ -188,7 +188,7 @@ Therefore, “Project Documents” describes the content type and does not guara
 | Total active content | 10 MiB maximum, including generated frontmatter |
 | Total archived content | Does not count toward the active limit |
 
-The actual rendered size is calculated before creation or update. If capacity is insufficient, the least recently accessed active Document is selected by `lastAccessedAt` and then `updatedAt`; a Mnemon cold reference is written and verified first, and the original text is moved only if its revision remains unchanged.
+The actual rendered size is calculated before creation or update. If capacity is insufficient, the write is rejected until an active Document is archived. Archiving is a mechanical Host action: it moves the managed original into the local archive and marks the record archived, with no model call.
 
 Default search covers only active Documents. Search updates `lastAccessedAt` for matching Documents, so it is read-only with respect to bodies but writes index metadata.
 

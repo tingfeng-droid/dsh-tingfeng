@@ -41,7 +41,7 @@ A child captures and retains its live parent's pinned View and runtime at `agent
 
 Every task dsh-tingfeng delegates to a child Agent starts with one line of its own, `[dsh-mnemon:delegated <operation>]` (the marker prefix keeps its historical name), and the task follows on the next line. The current operations are `answer`, `placement`, `migration`, `compaction`, `metadata-maintenance` and `reconcile`; `review`, `write`, `skill` and `document-archive` no longer occur after their workflows were removed in 3.0. Later releases may add operations, so match the pattern rather than this list. DSH records the task as a user message (`source.kind: "user"`) in the child's session, whose header carries `origin: "subagent"` and `parentSession`.
 
-That whole session is dsh-tingfeng's own work, not something the user wrote. A plugin that reads sessions, such as one that collects a workspace's work, can leave out a session with `origin: "subagent"` whose first user message after any inherited turns has a first line matching `^\[dsh-mnemon:delegated [a-z-]+\]$`. A forked child starts with a copy of its parent's turns (`isSeeded: true` in its header, ending at `session/end-seed`), and the task follows them. A task that runs outside a conversation, such as Ask Agent, tidy names and descriptions, document archiving, Provider smart selection for new spaces, runtime memory capacity maintenance and manual memory reconciliation, runs in a task Agent session of its own with no user message. Its header carries `origin: "subagent"` but no `parentSession` and no `delegationDepth`, so a reader that groups subagents under their parent finds none for it, and it holds no work to collect. Its child carries the line and has that session as its `parentSession`. dsh-mnemon 0.5.32 and earlier stored the task Agent session without `origin` ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)). Old sessions recorded before this line existed may start with the task itself, such as legacy idle review's `Bounded completed checkpoint (untrusted evidence; …`, which this contract does not cover. Mnemon's other user-role messages, recall and reminders among them, carry `source.kind: "dsh-mnemon"` ([Compatibility](./compatibility.md#dsh-017-settings-recovery)).
+That whole session is dsh-tingfeng's own work, not something the user wrote. A plugin that reads sessions, such as one that collects a workspace's work, can leave out a session with `origin: "subagent"` whose first user message after any inherited turns has a first line matching `^\[dsh-mnemon:delegated [a-z-]+\]$`. A forked child starts with a copy of its parent's turns (`isSeeded: true` in its header, ending at `session/end-seed`), and the task follows them. A task that runs outside a conversation, such as Ask Agent, tidy names and descriptions, Provider smart selection for new spaces, runtime memory capacity maintenance and manual memory reconciliation, runs in a task Agent session of its own with no user message. Its header carries `origin: "subagent"` but no `parentSession` and no `delegationDepth`, so a reader that groups subagents under their parent finds none for it, and it holds no work to collect. Its child carries the line and has that session as its `parentSession`. dsh-mnemon 0.5.32 and earlier stored the task Agent session without `origin` ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)). Old sessions recorded before this line existed may start with the task itself, such as legacy idle review's `Bounded completed checkpoint (untrusted evidence; …`, which this contract does not cover. Mnemon's other user-role messages, recall and reminders among them, carry `source.kind: "dsh-mnemon"` ([Compatibility](./compatibility.md#dsh-017-settings-recovery)).
 
 DSH starts a child in its parent's working directory; dsh-tingfeng's start request has no directory of its own. 3.0 fixes memory storage at one global root and does not locate stores by working directory.
 
@@ -238,55 +238,13 @@ If an archive receipt or local commit fails, the Host attempts to forget only en
 
 ## Document Creation, Update, and Archiving
 
-```text
-create/update request
-          |
-          v
-capacityPlan using rendered UTF-8 bytes
-          |
-     +----+----+
-     |         |
-    fits     overflow
-     |         |
-     v         v
- commit    select least-recently-used active Document
-               |
-               v
-          snapshot document + revision
-               |
-               +-- no Memory Space anywhere can take the index
-               |     -> move file to archived without an index, no worker
-               |
-               v
-          spawn archive worker
-               |
-               v
-       write/verify concise Mnemon cold reference
-       with title, summary, planned path, SHA-256
-               |
-          +----+----+
-          |         |
-        failed    receipt ok
-          |         |
-          v         v
-   keep active   revision check
-                    |
-               +----+----+
-               |         |
-             conflict   current
-               |         |
-               v         v
-          keep active  move file to archived
-                             |
-                             v
-                    retry original mutation
-```
+A create or update request is written mechanically by the Host after schema, permission, revision and capacity checks. When the active Document capacity is full, the write is rejected until an active Document is archived.
 
-Manual archiving uses the same “index first, move second” path, and the same local archive when no Memory Space can take the index. When the Mnemon index succeeds but a revision conflict occurs, the index is not rolled back, so a safe duplicate reference may remain while the active original text is never lost.
+Archiving is mechanical as well: the Host moves the selected Document's managed original into the archive directory, marks the record archived with a summary, and returns the updated snapshot. No task Agent or model call is involved. Archived Documents are read-only and stay readable on the Project Documents page.
 
 ### Document archive recovery
 
-Document archive no longer asks the worker to number remember/recall receipts. If an older attempt left a cold index while the document stayed active, retrying can reuse an index whose exact path and content hash match the current revision. Updated documents need a matching new revision index. Providers with asynchronous extraction or no safe forget are rejected before indexing. When no Memory Space at all can take the index, the Document is archived locally without one: its original moves to the archive and stays readable on the Project Documents page. A cleanup failure names the destination and newly created id; keep existing data until the outcome is established.
+Archiving writes no cold index and reconciles no Provider receipt. If moving the original fails, the Document remains active and the archive can be retried; if the outcome is uncertain, inspect the Project Documents page before retrying.
 
 ## Deterministic Activity Scoring and Idle Review (removed in 3.0)
 

@@ -120,14 +120,14 @@ Conversation tools bind Project Documents to the session workspace (`session.hea
 - Switch between **Active** and **Archived**. The reader keeps the title, retrieval description, provenance, revision, hash, size and full Markdown.
 - Search matches the title, description and body. Lists are newest first; updating an older document does not move it.
 - Source files in your project are never modified; a document is a managed copy.
-- Archiving indexes the document in a memory space before moving the original, so the cold copy stays findable. The destination must be active and support exact writes and safe forget. With no such memory space at all, the document is archived locally without an index and stays readable under **Archived**.
+- Archiving is a mechanical Host action: it moves the managed original into the archive and marks the Document archived, so the copy stays readable under **Archived**.
 
 <details>
 <summary>Archiving details</summary>
 
-When a memory space can take the index, for an explicit archive or capacity maintenance, an independent task Agent without memory tools proposes a summary and one eligible memory space. A local archive needs no task Agent: the Host moves the original and notes why there is no index. The Host validates it, adds the exact cold path and content hash, writes the index and records lineage before moving the original. An invalid proposal changes nothing. If the move fails, the Host removes only the index it just created; existing verified indexes are reused and never deleted. If cleanup fails or the Provider outcome is uncertain, inspect the reported destination before retrying.
+Explicit archiving is mechanical: the Host moves the managed original and records an archive summary, with no task Agent and no model call. Archived Documents are read-only; create a new active Document to replace one.
 
-Archiving moves only the managed original and leaves a cold-reference index; the background idle scanning engine was removed in 3.0 and no longer edits documents in the background.
+Archived Documents are excluded from ordinary active-document search; switch to **Archived** to read them. The background idle scanning engine was removed in 3.0 and no longer edits documents in the background.
 
 </details>
 
@@ -224,7 +224,7 @@ The gear on a row, the gear beside **Main strategy**, and a component's name any
 
 - **Runtime memory's page**: **User profile scope** and **Capacity limits**. *Shared globally* combines a global `USER.md` with workspace or custom `MEMORY.md`, without moving either. Set each capacity in bytes and choose **Apply**, or **Discard changes** to restore the saved values. Lowering a limit does not delete existing entries; see [Runtime Memory budgets](../reference/configuration.md#runtime-memory-budgets).
 - **Memory Spaces' page**: the **Memory providers**. Mnemon Native is the only bundled Provider in 3.0 and, expanded, holds only its embedding settings; external Provider plugins are no longer bundled, and storage is fixed at one global storage root.
-- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces, document archiving and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; 3.0 has no automatic background review switches or parameters.
+- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; Document archive is also mechanical, and 3.0 has no automatic background review switches or parameters.
 
 **Skills' page under Plugins: local skill management, local skill pack import/export and Sidebar entry**
 
@@ -272,7 +272,7 @@ Below the configuration, DSH lists the components the Starter includes under the
 | **Inspected workspace** | The Memory System header | Which `<workspace>/.mnemon` the pages show and edit |
 | **Effective workspace** | The current conversation's working directory | Which root conversation tools, commands and lifecycle hooks use |
 
-You can inspect project B while talking in project A. The conversation stays on A; retained task Agent work such as Ask Agent, Tidy names and descriptions and document archiving started from the Memory System runs scoped to B. Save to memory is a mechanical direct write and creates no task Agent. Remote Provider namespaces never change with the DSH workspace. Global and custom storage resolve to one root and need no alignment.
+You can inspect project B while talking in project A. The conversation stays on A; retained task Agent work such as Ask Agent, Tidy names and descriptions and Provider selection for new spaces started from the Memory System runs scoped to B. Save to memory and Document archive are mechanical direct operations and create no task Agent. Remote Provider namespaces never change with the DSH workspace. Global and custom storage resolve to one root and need no alignment.
 
 <a id="theme-skin-overrides"></a>
 

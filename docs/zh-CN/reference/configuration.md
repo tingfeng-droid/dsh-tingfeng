@@ -88,11 +88,11 @@ mnemon:
 | `defaultRecallLimit` | `10` | 1–50 | 服务和 UI 默认召回条数；不同入口可能再收紧 |
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 字节 | 完整 `MEMORY.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 字节 | 完整 `USER.md` 投影的 UTF-8 字节上限 |
-| `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Runtime 迁移与压缩 worker 的完成 token 预算；不改变项目档案归档与元信息维护预算 |
+| `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Runtime 迁移与压缩 worker 的完成 token 预算；不改变元信息维护预算 |
 | `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai） | 开启后，Host 为每个 Mnemon CLI 子进程注入保存的 endpoint、模型、API Key 与协议覆盖；endpoint 以 `/v1` 结尾时 Mnemon 自动使用 OpenAI 兼容协议并以 Bearer 头携带 apiKey，`protocol: openai` 可对非 `/v1` 端点显式指定；关闭后不干预既有 Host 环境和 Mnemon 默认值 |
 | `memoryTopology.layers.<id>.enabled` | 三个默认层为 `true` | boolean | 旧版记忆层标记。记忆组合中 Source 的开关会打开或关闭它的 DSH Entry，并同时恢复这个标记；读不到组件时才使用它。关闭 Source 不会删除或迁移数据 |
 | `memoryTopology.layers.<id>.participation` | 每层各自的默认值 | `recall`、`write`、`projection`、`maintenance` 分别取 `off` / `manual` / `automatic` | 分层策略下每一层如何参与各类工作 |
-| `memoryView.strategyTypeId` | 未设置 | Strategy type id，例如 `default-three-tier` 或 `general` | 当前选择的主策略，由**主策略**选择器写入，优先于 `memoryTopology.strategyId` |
+| `memoryView.strategyTypeId` | 未设置 | Strategy type id，例如 `default-three-tier` | 当前选择的主策略，由**主策略**选择器写入，优先于 `memoryTopology.strategyId` |
 | `memoryView.entries.<entry>.config` | `{}` | 组件声明的选项 | 在组件页保存的选项。开关状态不在这里：DSH 插件管理器把它写为 profile patch 中对应 Entry 的 `disabled` 行，早先保存的选择会一次性迁移过去 |
 | `persistenceStrategy` | `{ mode: manual }` | `manual` / `automatic`、`providerId`、`prompt`、`rules` | 新空间的 Provider：任务 Agent 新建记忆空间时固定使用一个 Provider，或按允许的 Provider、数据边界、必需能力与偏好智能选择；已有空间仍按名称与说明路由 |
 | `recallQuality.policy` | `strict-v1` | 已注册策略 ID | 在召回正文序列化给 Agent 或客户端前执行的确定性策略 |
@@ -262,13 +262,13 @@ Memory Space 目录建立后，长期语义操作使用明确的记忆空间 ID�
 
 ## 后台任务 Agent 的模型路由
 
-整理名称与说明、Agent 查询、档案归档、新空间的 Provider 智能选择，以及手动触发的记忆调和整理与空间简介维护会创建一个不继承主对话历史的独立顶层任务 Agent；「存入记忆」与记忆空间写入已改为机械直写，不创建任务 Agent。它使用当前查看工作区作为 cwd；即使没有选中主 Agent session，也能落到左上角选定工作区。任务完成后释放的是 Agent 实例，DSH 已保存的本地会话记录会保留；Mnemon 不自动删除这些记录。DSH 保存它的会话时带着 DSH 给自身子代理的来源标记，侧栏和 ACP 会话列表都不会把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。
+整理名称与说明、Agent 查询、新空间的 Provider 智能选择，以及手动触发的记忆调和整理与空间简介维护会创建一个不继承主对话历史的独立顶层任务 Agent；「存入记忆」、记忆空间写入与档案归档已改为机械直写或机械动作，不创建任务 Agent。它使用当前查看工作区作为 cwd；即使没有选中主 Agent session，也能落到左上角选定工作区。任务完成后释放的是 Agent 实例，DSH 已保存的本地会话记录会保留；Mnemon 不自动删除这些记录。DSH 保存它的会话时带着 DSH 给自身子代理的来源标记，侧栏和 ACP 会话列表都不会把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。
 
 “分层策略”页面的“后台任务 → 任务 Agent 模型”为这些任务 Agent 与后台维护 worker 提供三个选项：
 
 - **跟随全局**（`mode: inherit`，默认）：任务 Agent 使用 DSH“创建新会话”时的默认 Provider / Model，DSH 会把它设为最近一次在任意会话中选择的模型；该路由不可用时才沿用当前可用主 Agent 的完整模型路由。会话委派的其他 worker 使用所属会话的路由。
 - **跟随会话**（`mode: inherit` 加 `followConversation: true`）：使用 DSH 给发起该工作的会话自身委派所用的路由，即其最近一次请求的 provider、模型与推理等级，第一次请求之前则用创建时的路由。该会话未打开时跟随全局。`followConversation` 是独立的配置键，不认识它的版本会按**跟随全局**读取。
-- **自定义**（`mode: fixed`）：保存完整的 Provider + Model（两者都必填），只覆盖 Mnemon 后台任务，不改变对话主 Agent。它还会钉住证据问答、Provider 选择、迁移、压缩、归档、元信息维护与手动记忆调和整理 worker 的路由。
+- **自定义**（`mode: fixed`）：保存完整的 Provider + Model（两者都必填），只覆盖 Mnemon 后台任务，不改变对话主 Agent。它还会钉住证据问答、Provider 选择、迁移、压缩、元信息维护与手动记忆调和整理 worker 的路由。
 
 独立任务 Agent 内部如需语义判断（例如为新空间智能选择 Provider），仍可调度受限 worker；该 worker 继承任务 Agent 的模型路由。对话中的 Recall 与 Related 是 Host 直接读取，不使用任何模型路由。
 
@@ -280,7 +280,7 @@ mnemon:
     model: deepseek-chat
 ```
 
-DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、智能选择、档案归档与手动记忆调和整理仍只提交文本与有界证据。在主对话中，dsh-tingfeng 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
+DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、智能选择与手动记忆调和整理仍只提交文本与有界证据。在主对话中，dsh-tingfeng 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
 
 当前策略不驱动运行时容量维护时，**记忆系统**会直接列出未运行的维护任务，无需先选择会话。3.0 只随附带运行时容量维护的分层策略。设置页会说明生效条件；手动操作继续遵循原有权限。
 

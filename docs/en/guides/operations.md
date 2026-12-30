@@ -385,11 +385,7 @@ DSH migrates old Sessions to immutable v3 generations when opening for write. Mn
 
 ### Cross-system transactions
 
-Cold-index-first protects active content but is not a rollback-capable distributed transaction across Mnemon SQLite and the filesystem. A revision conflict after indexing may leave a duplicate reference; the system preserves data.
-
-### Background watermark
-
-Activity score, latest checkpoint, and retry state are not persisted. Host restart clears unprocessed activity. Failure backoff, circuit breaking, and manual retry are not implemented yet.
+Document archiving is a mechanical Host action that moves the managed original into the local archive; it writes no cold index and needs no cross-Provider transaction. Runtime memory archival keeps its own revision-fenced Provider transaction, which is not a rollback-capable distributed transaction across Mnemon SQLite and the filesystem; a revision conflict can leave duplicate archived entries, and the system preserves data.
 
 ### Versions and internationalization
 

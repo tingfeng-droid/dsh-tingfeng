@@ -41,7 +41,7 @@ Source snapshot 不执行语义召回。Prime 只初始化路由状态，不执�
 
 dsh-tingfeng 委派给子 Agent 的每个任务都以单独的一行开头：`[dsh-mnemon:delegated <operation>]`（标记前缀保留历史名），任务从下一行开始。现行操作是 `answer`、`placement`、`migration`、`compaction`、`metadata-maintenance` 和 `reconcile`；`review`、`write`、`skill`、`document-archive` 已随 3.0 删除对应流程而不再产生。以后的版本可能增加操作，所以请匹配模式而不是这份清单。DSH 把任务记录为子会话中的一条用户消息（`source.kind: "user"`），子会话的头部带有 `origin: "subagent"` 与 `parentSession`。
 
-整个子会话都是 dsh-tingfeng 自己的工作，而不是用户写下的内容。读取会话的插件（例如汇总工作区工作记录的插件）可以略过这样的会话：`origin: "subagent"`，且越过继承的回合之后第一条用户消息的首行匹配 `^\[dsh-mnemon:delegated [a-z-]+\]$`。fork 出的子 Agent 以父 Agent 回合的副本开头（头部有 `isSeeded: true`，止于 `session/end-seed`），任务跟在后面。在对话之外运行的任务（例如 Agent 查询、整理名称与说明、文档归档、新空间 Provider 智能选择、运行时记忆容量维护和手动记忆调和整理）在自己的任务 Agent 会话中运行，该会话没有用户消息。它的头部带有 `origin: "subagent"`，但没有 `parentSession`，也没有 `delegationDepth`，所以按父会话归组子代理的读取方找不到它的父会话，它也没有可收集的工作。它的子 Agent 带有这一行，并以该会话为 `parentSession`。dsh-mnemon 0.5.32 及更早版本保存这个任务 Agent 会话时不带 `origin`（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。在这一行出现之前记录的旧会话可能直接以任务开头（例如旧版空闲审查的 `Bounded completed checkpoint (untrusted evidence; …`），不在这一约定之内。Mnemon 的其他 user 角色消息（包括召回与提醒）带有 `source.kind: "dsh-mnemon"`（见[兼容性](./compatibility.md#dsh-017-设置恢复)）。
+整个子会话都是 dsh-tingfeng 自己的工作，而不是用户写下的内容。读取会话的插件（例如汇总工作区工作记录的插件）可以略过这样的会话：`origin: "subagent"`，且越过继承的回合之后第一条用户消息的首行匹配 `^\[dsh-mnemon:delegated [a-z-]+\]$`。fork 出的子 Agent 以父 Agent 回合的副本开头（头部有 `isSeeded: true`，止于 `session/end-seed`），任务跟在后面。在对话之外运行的任务（例如 Agent 查询、整理名称与说明、新空间 Provider 智能选择、运行时记忆容量维护和手动记忆调和整理）在自己的任务 Agent 会话中运行，该会话没有用户消息。它的头部带有 `origin: "subagent"`，但没有 `parentSession`，也没有 `delegationDepth`，所以按父会话归组子代理的读取方找不到它的父会话，它也没有可收集的工作。它的子 Agent 带有这一行，并以该会话为 `parentSession`。dsh-mnemon 0.5.32 及更早版本保存这个任务 Agent 会话时不带 `origin`（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。在这一行出现之前记录的旧会话可能直接以任务开头（例如旧版空闲审查的 `Bounded completed checkpoint (untrusted evidence; …`），不在这一约定之内。Mnemon 的其他 user 角色消息（包括召回与提醒）带有 `source.kind: "dsh-mnemon"`（见[兼容性](./compatibility.md#dsh-017-设置恢复)）。
 
 DSH 让子 Agent 沿用父 Agent 的工作目录；dsh-tingfeng 的启动请求没有自己的目录字段。3.0 的记忆存储固定为单一全局根目录，不依赖工作目录定位记忆库。
 
@@ -237,55 +237,13 @@ planner 没有数据面工具，不能创建 Memory Space。每次写入都由 H
 
 ## Documents 创建、更新和归档
 
-```text
-创建/更新请求
-          |
-          v
-按渲染后的 UTF-8 字节执行 capacityPlan
-          |
-     +----+----+
-     |         |
-   未超限     溢出
-     |         |
-     v         v
-   提交    选择最久未访问的活跃档案
-               |
-               v
-          保存档案与修订的快照
-               |
-               +-- 任何地方都没有能接收索引的记忆空间
-               |     -> 不建索引，直接将文件移入归档，不派发任务 Agent
-               |
-               v
-          派发归档任务 Agent
-               |
-               v
-       写入并验证紧凑的 Mnemon 冷引用
-       包含标题、摘要、计划路径、SHA-256
-               |
-          +----+----+
-          |         |
-         失败     回执有效
-          |         |
-          v         v
-      保持活跃    检查修订
-                    |
-               +----+----+
-               |         |
-                冲突     一致
-               |         |
-               v         v
-             保持活跃   将文件移入归档
-                             |
-                             v
-                       重试原始修改
-```
+创建或更新请求在通过 schema、权限、修订与容量检查后，由宿主机械写入。活跃档案总容量已满时，写入会被拒绝，直到先归档一条活跃档案。
 
-人工归档使用同一条“先索引、后迁移”路径；没有记忆空间能接收索引时，同样归档到本地。Mnemon 索引已经成功但 revision 冲突时不会回滚索引，因此可能出现安全的重复引用，而不会丢失 active 原文。
+归档同样是机械动作：宿主把所选档案的受管理原文件移入归档目录，标记档案已归档并记录摘要，再返回更新后的快照。不创建任务 Agent，也不调用模型。归档后的档案为只读，仍可在项目档案页面阅读。
 
 ### 项目档案归档恢复
 
-项目档案归档不再要求子代理为 remember/recall 回执编号。旧版本失败后若留下冷索引而档案仍为 active，重试可复用精确路径与当前内容哈希一致的索引；档案更新后需要匹配新修订的索引。异步提取或不支持安全删除的 Provider 会在写入前被拒绝。完全没有能接收索引的记忆空间时，档案会在不建索引的情况下归档到本地：原文移入归档目录，仍可在项目档案页面阅读。清理失败会报告目标空间和本次新建的 id；确认结果前应保留已有数据。
+归档不写入冷索引，也不核对 Provider 回执。若移动原文件失败，档案保持活跃，可重试归档；若结果不确定，重试前请先在项目档案页面确认当前状态。
 
 ## 确定性活动评分和空闲审查（3.0 已移除）
 
