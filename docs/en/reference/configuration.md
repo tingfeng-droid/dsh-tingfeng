@@ -60,6 +60,20 @@ mnemon:
     maxMediumResults: 4
     maxRankedResults: 4
     maxUnknownResults: 2
+  retrieval:
+    maxConcurrentReads: 4
+    briefExcerptChars: 240
+    yuanjiHintMinScore: 0.3
+    localFusion:
+      enabled: true
+      dbPath: ''
+      syncIntervalMs: 15000
+      topK: 4
+      rrfK: 60
+      weights: { lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 }
+      linkDiscount: 0.7
+      mmrThreshold: 0.85
+      importanceWeight: 0.05
   routingGuidance: true
   lifecycleEnabled: true
   recallMode: guided
@@ -88,7 +102,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 bytes | UTF-8 byte limit for the complete `MEMORY.md` projection |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 bytes | UTF-8 byte limit for the complete `USER.md` projection |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Completion-token budget for Runtime migration and compaction workers; does not change the metadata-maintenance budget |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) | When enabled, the Host injects the saved endpoint, model, API key, and protocol override into every Mnemon CLI child process; an endpoint ending in `/v1` makes Mnemon use the OpenAI-compatible protocol with the API key as a Bearer token, and `protocol: openai` forces it for non-`/v1` endpoints; when disabled, existing Host environment and Mnemon defaults remain untouched |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) | When enabled, the Host injects the saved endpoint, model, API key, and protocol override into every Mnemon CLI child process; an endpoint ending in `/v1` makes Mnemon use the OpenAI-compatible protocol with the API key as a Bearer token, and `protocol: openai` forces it for non-`/v1` endpoints; when disabled, the Host strips inherited `MNEMON_EMBED_*` variables and injects a fail-fast local embedding endpoint so Mnemon CLI children make no embedding HTTP request |
 | `memoryTopology.layers.<id>.enabled` | `true` for the three defaults | boolean | Legacy layer flag. A Source's switch on the board turns its DSH Entry on or off and turns this flag back on with it; the flag is used when the components cannot be read. Turning a Source off never deletes or migrates data |
 | `memoryTopology.layers.<id>.participation` | per layer | `off` / `manual` / `automatic` for `recall`, `write`, `projection`, `maintenance` | How a layer takes part in each kind of work under the Layered strategy |
 | `memoryView.strategyTypeId` | unset | Strategy type id, for example `default-three-tier` | The selected main strategy, written by the **Main strategy** selector; overrides `memoryTopology.strategyId` |
@@ -101,6 +115,14 @@ mnemon:
 | `recallQuality.maxMediumResults` | `4` | 0–50 | Maximum medium-relevance rows admitted by `strict-v1` after all high-relevance rows |
 | `recallQuality.maxRankedResults` | `4` | 0–50 | Maximum Provider-ranked rows without calibrated confidence admitted by `strict-v1`; interleaved with medium rows by rank |
 | `recallQuality.maxUnknownResults` | `2` | 0–50 | Maximum unscored or undeclared-scale rows admitted by `strict-v1` after scored evidence |
+| `retrieval.maxConcurrentReads` | `4` | 1–32 | Maximum concurrent `--readonly` Mnemon CLI reads; writes and migrations still serialize under the global memory storage lock |
+| `retrieval.briefExcerptChars` | `240` | 40–2000 | Excerpt length requested with `--brief` for candidate screening; selected results are hydrated to their full stored bodies before returning |
+| `retrieval.yuanjiHintMinScore` | `0.3` | 0–1 | When recall is empty or its top confidence is below this floor, append a short `yuanji_search` historical-session search suggestion to the result hint |
+| `retrieval.localFusion.enabled` | `true` | boolean | Enables the local zero-model lexical/exact/relation/time fusion index when embeddings are disabled or unavailable; failures fall back to the CLI with a source hint |
+| `retrieval.localFusion.dbPath` | `''` | absolute path, `~`, or empty | Sidecar SQLite index path; empty derives `tingfeng-lexical-index.sqlite` under the resolved `dataDir`. The Mnemon database is only opened read-only |
+| `retrieval.localFusion.syncIntervalMs` | `15000` | non-negative ms | Minimum interval between source-fingerprint checks and incremental sidecar refreshes |
+| `retrieval.localFusion.topK`, `rrfK`, `weights` | `4`, `60`, `{ lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 }` | ranges applied by the configuration schema | Candidate depth per signal, RRF smoothing constant, and per-signal weights for local fusion |
+| `retrieval.localFusion.linkDiscount`, `mmrThreshold`, `importanceWeight` | `0.7`, `0.85`, `0.05` | 0–1 | One-hop relation propagation discount, near-duplicate similarity threshold, and stored-importance boost |
 | `routingGuidance` | `true` | boolean | Whether to register an additional tiered-routing system section |
 | `lifecycleEnabled` | `true` | boolean | Whether to enable the pre-step cue |
 | `recallMode` | `guided` | `guided` / `off` | Whether to inject one durable on-demand recall cue per session; does not remove explicit recall |

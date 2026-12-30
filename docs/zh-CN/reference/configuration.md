@@ -60,6 +60,20 @@ mnemon:
     maxMediumResults: 4
     maxRankedResults: 4
     maxUnknownResults: 2
+  retrieval:
+    maxConcurrentReads: 4
+    briefExcerptChars: 240
+    yuanjiHintMinScore: 0.3
+    localFusion:
+      enabled: true
+      dbPath: ''
+      syncIntervalMs: 15000
+      topK: 4
+      rrfK: 60
+      weights: { lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 }
+      linkDiscount: 0.7
+      mmrThreshold: 0.85
+      importanceWeight: 0.05
   routingGuidance: true
   lifecycleEnabled: true
   recallMode: guided
@@ -88,7 +102,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 字节 | 完整 `MEMORY.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 字节 | 完整 `USER.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Runtime 迁移与压缩 worker 的完成 token 预算；不改变元信息维护预算 |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai） | 开启后，Host 为每个 Mnemon CLI 子进程注入保存的 endpoint、模型、API Key 与协议覆盖；endpoint 以 `/v1` 结尾时 Mnemon 自动使用 OpenAI 兼容协议并以 Bearer 头携带 apiKey，`protocol: openai` 可对非 `/v1` 端点显式指定；关闭后不干预既有 Host 环境和 Mnemon 默认值 |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai） | 开启后，Host 为每个 Mnemon CLI 子进程注入保存的 endpoint、模型、API Key 与协议覆盖；endpoint 以 `/v1` 结尾时 Mnemon 自动使用 OpenAI 兼容协议并以 Bearer 头携带 apiKey，`protocol: openai` 可对非 `/v1` 端点显式指定；关闭后剥离继承的 `MNEMON_EMBED_*` 环境变量并注入本地快速失败的向量端点，Mnemon CLI 子进程不会发起向量 HTTP 请求 |
 | `memoryTopology.layers.<id>.enabled` | 三个默认层为 `true` | boolean | 旧版记忆层标记。记忆组合中 Source 的开关会打开或关闭它的 DSH Entry，并同时恢复这个标记；读不到组件时才使用它。关闭 Source 不会删除或迁移数据 |
 | `memoryTopology.layers.<id>.participation` | 每层各自的默认值 | `recall`、`write`、`projection`、`maintenance` 分别取 `off` / `manual` / `automatic` | 分层策略下每一层如何参与各类工作 |
 | `memoryView.strategyTypeId` | 未设置 | Strategy type id，例如 `default-three-tier` | 当前选择的主策略，由**主策略**选择器写入，优先于 `memoryTopology.strategyId` |
@@ -101,6 +115,14 @@ mnemon:
 | `recallQuality.maxMediumResults` | `4` | 0–50 | `strict-v1` 在全部高相关度结果之后最多接纳的中相关度条数 |
 | `recallQuality.maxRankedResults` | `4` | 0–50 | `strict-v1` 最多接纳的 Provider 排名结果数；不表示标准化置信度，与中相关度结果按排名交错选择 |
 | `recallQuality.maxUnknownResults` | `2` | 0–50 | `strict-v1` 在有分数证据之后最多接纳的无 score 或未声明量纲条数 |
+| `retrieval.maxConcurrentReads` | `4` | 1–32 | 同时执行的 `--readonly` Mnemon CLI 只读调用上限；写命令与迁移仍走全局存储锁串行 |
+| `retrieval.briefExcerptChars` | `240` | 40–2000 | 候选初筛时通过 `--brief` 请求的摘要长度；最终入选条目返回前会补齐完整正文 |
+| `retrieval.yuanjiHintMinScore` | `0.3` | 0–1 | 召回为空或最高置信度低于此下限时，在结果 hint 中追加一行使用 `yuanji_search` 检索历史会话原文的中文建议 |
+| `retrieval.localFusion.enabled` | `true` | boolean | 关闭或未取到向量时启用纯本地三路（词法/精确/关系/时间）融合索引；故障时回退 CLI 检索并在 source hint 标注原因 |
+| `retrieval.localFusion.dbPath` | `''` | 绝对路径、`~` 或空 | 旁路 SQLite 索引路径；留空则在解析后的 `dataDir` 下推导 `tingfeng-lexical-index.sqlite`。Mnemon 主库仅以只读方式打开 |
+| `retrieval.localFusion.syncIntervalMs` | `15000` | 非负毫秒 | 检查源库指纹并增量刷新旁路索引的最小间隔 |
+| `retrieval.localFusion.topK`、`rrfK`、`weights` | `4`、`60`、`{ lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 }` | 各范围由配置 schema 校验 | 本地融合的每路候选深度、RRF 平滑常数与各路权重 |
+| `retrieval.localFusion.linkDiscount`、`mmrThreshold`、`importanceWeight` | `0.7`、`0.85`、`0.05` | 0–1 | 一跳关系扩散折扣、近重复相似度阈值与存储 importance 加成 |
 | `routingGuidance` | `true` | boolean | 是否注册额外的分层路由 system section |
 | `lifecycleEnabled` | `true` | boolean | 是否启用 pre-step cue |
 | `recallMode` | `guided` | `guided` / `off` | 是否在每个会话注入一次可持续复用的按需 recall cue；不移除显式召回 |

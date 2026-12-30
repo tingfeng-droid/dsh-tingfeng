@@ -39,7 +39,8 @@ function normalizeInsight(value: JsonValue): Insight | undefined {
   const nested = record(item.insight)
   const core = nested ?? item
   const id = text(core.id)
-  const content = text(core.content)
+  // `--brief` rows replace `content` with a shortened `excerpt`; callers hydrate selected rows to full bodies.
+  const content = text(core.content) ?? text(core.excerpt)
   if (id === undefined || content === undefined) return undefined
   const insight: Insight = { id, content }
   const optionalText = {

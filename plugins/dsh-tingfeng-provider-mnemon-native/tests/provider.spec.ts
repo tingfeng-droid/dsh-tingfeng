@@ -111,6 +111,33 @@ describe('independent Native Provider', () => {
     expect(persisted.find(entry => entry.id === 'old')?.content).toBe(old)
   })
 
+  it('request brief excerpts and detect vector usage only when embeddings are enabled', async () => {
+    const { body } = createMemorySpaceProviderFixture(descriptor, {}, { dataDir: '/unused', memoryBodyId: 'work' })
+    const runJson = vi.fn<MemorySpaceNativeRunner['runJson']>(async () => ({
+      results: [{ id: 'm1', content: 'excerpt', score: 0.42, signals: { similarity: 0.42 } }],
+    }))
+    const enabled = new MnemonNativeProvider({ runJson, runText: vi.fn(), embeddingEnabled: () => true })
+    const brief = await enabled.search(body, { query: '复盘 纠偏', limit: 3, brief: true, excerptChars: 120 })
+    expect(runJson.mock.calls[0]?.[0]).toEqual(['recall', '复盘 纠偏', '--limit', '3', '--brief', '--excerpt-chars', '120', '--verbose'])
+    expect(brief).toMatchObject({ brief: true, vectorUsed: true, results: [{ id: 'm1', content: 'excerpt' }] })
+
+    // Mnemon CLI returns `--brief` rows with an excerpt field rather than content.
+    runJson.mockResolvedValueOnce({ results: [{ id: 'm2', excerpt: 'short excerpt', score: 0.5 }] })
+    const excerpt = await enabled.search(body, { query: '复盘 纠偏', limit: 3, brief: true })
+    expect(excerpt).toMatchObject({ brief: true, results: [{ id: 'm2', content: 'short excerpt', score: 0.5 }] })
+
+    const disabled = new MnemonNativeProvider({ runJson, runText: vi.fn(), embeddingEnabled: () => false })
+    const fallback = await disabled.search(body, { query: '复盘 纠偏', limit: 3, brief: true })
+    expect(runJson.mock.calls[2]?.[0]).toEqual(['recall', '复盘 纠偏', '--limit', '3', '--brief', '--excerpt-chars', '240'])
+    expect(fallback.brief).toBe(true)
+    expect(fallback.vectorUsed).toBeUndefined()
+
+    // A zero similarity signal means the query vector was not actually used.
+    runJson.mockResolvedValueOnce({ results: [{ id: 'm1', content: 'excerpt', signals: { similarity: 0 } }] })
+    const noVector = await enabled.search(body, { query: '复盘 纠偏', limit: 3 })
+    expect(noVector.vectorUsed).toBeUndefined()
+  })
+
   it('imports an entry again when the same import prunes the copy it reused (issue 339)', async () => {
     const { body } = createMemorySpaceProviderFixture(descriptor, {}, { dataDir: '/unused', memoryBodyId: 'work' })
     const kept = 'Release gates close at 18:00; the archive reuses this exact copy.'

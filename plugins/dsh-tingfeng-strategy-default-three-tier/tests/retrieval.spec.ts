@@ -267,6 +267,23 @@ describe('independent three-tier execution policy', () => {
     } finally { await runner.dispose() }
   })
 
+  it('carries a source-owned hint beside the strategy hint and still returns a JSON-object result', async () => {
+    const { runner, query } = await fixture('memory-spaces')
+    const original = query.getMockImplementation()!
+    const sourceHint = '冷库未找到高置信记录（最高置信度 0.12 < 阈值 0.30）；如仍无答案，可用 yuanji_search 检索历史会话原文（关键词：复盘）'
+    query.mockImplementation(async request => ({ ...await original(request), metadata: { total: 6, hint: sourceHint } }))
+    try {
+      const turn = await runner.beginTurn()
+      const route = turn.view.routes.find(route => route.sourceRouteId === 'recall')!
+      const result = output(await turn.executeRoute(route.id, { query: '复盘纠偏', limit: 6 }))
+      expect(result.hint.endsWith(sourceHint)).toBe(true)
+      expect(result.hint.split('\n').length).toBeGreaterThanOrEqual(2)
+      // mnemon_recall's output schema is an open JSON object: the added hint string must stay JSON-serializable.
+      expect(JSON.parse(JSON.stringify(result))).toEqual(result)
+      expect((result as Record<string, unknown>).results).toBeInstanceOf(Array)
+    } finally { await runner.dispose() }
+  })
+
   it('does not replay another Source\'s Related evidence when graph budgets are shared', async () => {
     const { runner, query } = await fixture('memory-spaces', 2)
     try {

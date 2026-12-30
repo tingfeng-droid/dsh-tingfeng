@@ -56,10 +56,12 @@ export function writeSpace(path: string, options: { insights: SpaceInsight[]; ed
   const at = '2026-10-05T08:37:12Z'
   const insert = database.prepare(`INSERT INTO insights (id, content, category, importance, tags, entities, source, access_count, stored_at, created_at,
     updated_at, deleted_at, last_accessed_at, embedding, effective_importance) VALUES (?, ?, 'fact', 3, ?, '[]', 'user', ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const logRead = database.prepare("INSERT INTO oplog (operation, insight_id, detail, created_at) VALUES ('remember', ?, '{}', ?)")
+  database.exec('BEGIN')
   for (const insight of options.insights) {
     insert.run(insight.id, insight.content, insight.tags ?? '[]', insight.accessCount ?? 0, at, at, insight.updatedAt ?? at, insight.deletedAt ?? null,
       insight.accessedAt ?? null, insight.embedding ?? null, insight.effectiveImportance ?? 0.6)
-    database.prepare("INSERT INTO oplog (operation, insight_id, detail, created_at) VALUES ('remember', ?, '{}', ?)").run(insight.id, at)
+    logRead.run(insight.id, at)
   }
   for (const [source, target, edge] of options.edges ?? []) {
     database.prepare('INSERT INTO edges VALUES (?, ?, ?, ?, ?, ?)')
@@ -68,6 +70,7 @@ export function writeSpace(path: string, options: { insights: SpaceInsight[]; ed
   for (let read = 0; read < (options.reads ?? 0); read += 1) {
     database.prepare("INSERT INTO oplog (operation, insight_id, detail, created_at) VALUES ('recall', NULL, '{}', ?)").run(at)
   }
+  database.exec('COMMIT')
   database.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   database.close()
 }

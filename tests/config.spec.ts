@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 import { MEMORY_PLACEMENT_CAPABILITIES } from 'dsh-tingfeng-source-memory-spaces/contracts'
@@ -75,7 +77,48 @@ describe('Mnemon config and resolution', () => {
         providerConnections: {},
       },
       taskAgentModel: { mode: 'inherit' },
+      retrieval: {
+        maxConcurrentReads: 4,
+        briefExcerptChars: 240,
+        yuanjiHintMinScore: 0.3,
+        localFusion: {
+          enabled: true,
+          dbPath: '',
+          syncIntervalMs: 15_000,
+          topK: 4,
+          rrfK: 60,
+          weights: { lexical: 1, exact: 0.8, relation: 0.6, time: 0.4 },
+          linkDiscount: 0.7,
+          mmrThreshold: 0.85,
+          importanceWeight: 0.05,
+        },
+      },
     })
+  })
+
+  it('resolves retrieval tuning values while keeping legacy configs on P2 defaults', () => {
+    const resolved = resolveConfig({
+      retrieval: {
+        maxConcurrentReads: 8,
+        briefExcerptChars: 512,
+        yuanjiHintMinScore: 0.42,
+        localFusion: { enabled: false, dbPath: '~/tingfeng/fusion.sqlite', topK: 6, weights: { lexical: 2 } },
+      } as never,
+    })
+    expect(resolved.retrieval).toMatchObject({
+      maxConcurrentReads: 8,
+      briefExcerptChars: 512,
+      yuanjiHintMinScore: 0.42,
+      localFusion: {
+        enabled: false,
+        dbPath: join(homedir(), 'tingfeng', 'fusion.sqlite'),
+        topK: 6,
+        rrfK: 60,
+        weights: { lexical: 2, exact: 0.8, relation: 0.6, time: 0.4 },
+      },
+    })
+    expect(() => Config({ retrieval: { maxConcurrentReads: 0 } } as never)).toThrow()
+    expect(() => resolveConfig({ retrieval: { localFusion: { topK: 0 } } } as never)).toThrow()
   })
 
   it('resolves independently switchable memory layer participation without deleting bindings', () => {

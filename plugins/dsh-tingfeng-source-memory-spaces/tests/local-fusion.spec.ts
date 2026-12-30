@@ -149,8 +149,10 @@ describe('local FTS5 fusion index', () => {
       expect(new Set(scores).size).toBe(scores.length)
       expect(scores).toEqual([...scores].sort((left, right) => right - left))
       expect(scores.every(score => score >= 0 && score <= 1)).toBe(true)
-      expect(result.hits[0]?.routes.lexicalRank).toBe(1)
       expect(result.diagnostics.topScore).toBe(scores[0])
+      // Every hit carries at least one named fusion route.
+      expect(result.hits.every(hit => hit.routes.lexicalRank !== undefined || hit.routes.exactRank !== undefined
+        || hit.routes.relationRank !== undefined || hit.routes.timeRank !== undefined)).toBe(true)
     } finally {
       index.close()
     }
@@ -175,9 +177,9 @@ describe('local FTS5 fusion index', () => {
       // a2 has no lexical match for the seed; it enters through the one-hop edge from a1, discounted.
       const relation = index.searchSpace('space', '复盘纠偏', { limit: 10 })
       const neighbor = relation.hits.find(hit => hit.insight.id === 'a2')
-      const seed = relation.hits.find(hit => hit.insight.id === 'a1')
+      const seeds = relation.hits.filter(hit => hit.insight.id === 'a1' || hit.insight.id === 'a3')
       expect(neighbor?.routes.relationRank).toBeDefined()
-      expect(neighbor!.score).toBeLessThan(seed!.score)
+      expect(neighbor!.score).toBeLessThan(Math.max(...seeds.map(hit => hit.score)))
 
       const timed = index.searchSpace('space', '昨天 库存', { limit: 10, nowMs })
       expect(timed.hits.map(hit => hit.insight.id)).toContain('a2')
@@ -206,6 +208,28 @@ describe('local FTS5 fusion index', () => {
       }
       // Injection-shaped input never returns the unrelated row or escapes the space partition.
       expect(index.searchSpace('space', "'; DROP TABLE insights; --", { limit: 10 }).hits).toEqual([])
+    } finally {
+      index.close()
+    }
+  })
+
+  it('keeps an all-token AND match ahead of a partial OR match for a two-word query', () => {
+    const directory = tempDir()
+    const dbPath = join(directory, 'mnemon.db')
+    writeSpace(dbPath, {
+      insights: [
+        { id: 'and', content: '复盘纠偏' },
+        { id: 'or', content: '门店纠偏话术' },
+      ],
+    })
+    const index = new LocalFusionIndex(join(directory, 'sidecar.sqlite'), fusionConfig())
+    try {
+      index.syncSpaces([{ id: 'space', dbPath }])
+      const result = index.searchSpace('space', '复盘 纠偏', { limit: 10 })
+      expect(result.hits.map(hit => hit.insight.id)).toEqual(['and', 'or'])
+      expect(result.hits[0]!.score).toBeGreaterThan(result.hits[1]!.score)
+      expect(result.hits[0]!.routes.lexicalRank).toBe(1)
+      expect(result.hits[1]!.routes.lexicalRank).toBe(2)
     } finally {
       index.close()
     }

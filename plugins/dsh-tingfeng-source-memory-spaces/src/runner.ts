@@ -30,10 +30,6 @@ export interface MnemonRunOptions {
    * Database file the call needs, checked once the call holds the storage lock: Mnemon creates
    * the Store it opens, so a space removed while the call waited is not created again (#392).
    */
-  /**
-   * Database file the call needs, checked once the call holds the storage lock: Mnemon creates
-   * the Store it opens, so a space removed while the call waited is not created again (#392).
-   */
   database?: string
   /** Run this call under the exclusive storage lock even if its subcommand is otherwise lock-free (a step inside a write operation). */
   exclusive?: boolean

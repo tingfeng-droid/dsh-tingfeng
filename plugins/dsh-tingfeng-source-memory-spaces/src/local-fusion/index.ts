@@ -407,7 +407,7 @@ export class LocalFusionIndex {
     // then re-select by the adjusted score so both ordering and reported scores stay monotonic.
     const queryTokenSet = tokenSet(query)
     const queryExact = queryTokenSet.size > 0 && scored.some(entry => jaccard(entry.tokenSet, queryTokenSet) >= 1)
-    const remaining = scored.map(entry => ({ entry, mmrScore: entry.score }))
+    const remaining = scored.map(entry => ({ entry, mmrScore: entry.score, demoted: false }))
     const ordered: typeof scored = []
     while (ordered.length < limit && remaining.length > 0) {
       let bestIndex = 0
@@ -420,11 +420,13 @@ export class LocalFusionIndex {
       const chosen = remaining[bestIndex]!
       let maxSimilarity = 0
       for (const accepted of ordered) maxSimilarity = Math.max(maxSimilarity, jaccard(chosen.entry.tokenSet, accepted.tokenSet))
-      const exactStrong = (chosen.entry.routes.exactRank !== undefined && chosen.entry.score >= 0.5)
-        || (queryExact && jaccard(chosen.entry.tokenSet, queryTokenSet) >= 1)
-      if (!exactStrong && maxSimilarity > mmrThreshold) {
-        // Similarity-proportional demotion (a 0.9-similar copy keeps 10% weight), then re-score.
+      // Only a verbatim / token-identical match is exempt from MMR demotion; a mere
+      // substring/tag hit must not shield near-duplicate variants from being moved down.
+      const exactStrong = queryExact && jaccard(chosen.entry.tokenSet, queryTokenSet) >= 1
+      if (!exactStrong && !chosen.demoted && maxSimilarity > mmrThreshold) {
+        // Similarity-proportional demotion once (a 0.9-similar copy keeps 10% weight), then re-select.
         chosen.mmrScore = chosen.mmrScore * Math.max(0.01, 1 - maxSimilarity)
+        chosen.demoted = true
         continue
       }
       ordered.push({ ...chosen.entry, score: chosen.mmrScore })
