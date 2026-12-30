@@ -190,7 +190,7 @@ mnemon:
     protocol: openai
 ```
 
-Host 会复制正常进程环境，然后只在子进程中覆盖 `MNEMON_EMBED_ENDPOINT`、`MNEMON_EMBED_MODEL`、`MNEMON_EMBED_API_KEY` 与 `MNEMON_EMBED_PROTOCOL`（`protocol: auto` 时不注入协议变量，由 Mnemon 按 `/v1` 自动探测）；不会修改桌面会话、`launchctl`、shell 文件或 Mnemon 持久数据。保存后会切换到新的运行图，后续调用无需重启 DSH 即可使用新值。`enabled: false` 或省略 `embedding` 时，dsh-mnemon 不注入覆盖值，原有继承环境与 Mnemon 内建默认值保持不变。`MNEMON_EMBED_DIMENSIONS` 仍属于可通过 Host 环境继承的高级配置。
+Host 会复制正常进程环境，然后只在子进程中覆盖 `MNEMON_EMBED_ENDPOINT`、`MNEMON_EMBED_MODEL`、`MNEMON_EMBED_API_KEY` 与 `MNEMON_EMBED_PROTOCOL`（`protocol: auto` 时不注入协议变量，由 Mnemon 按 `/v1` 自动探测）；不会修改桌面会话、`launchctl`、shell 文件或 Mnemon 持久数据。保存后会切换到新的运行图，后续调用无需重启 DSH 即可使用新值。`enabled: false` 或省略 `embedding` 时，dsh-tingfeng 不注入覆盖值，原有继承环境与 Mnemon 内建默认值保持不变。`MNEMON_EMBED_DIMENSIONS` 仍属于可通过 Host 环境继承的高级配置。
 
 Endpoint 必须是不含凭据、查询参数或片段的 HTTP(S) 绝对 URL。Mnemon 会把记忆与查询正文发给该服务；apiKey 与其他设置一样保存在 DSH 设置文件中，远程明文 HTTP 会暴露传输内容，请使用受信任的回环地址或 HTTPS。“测试状态”要求 Mnemon CLI 0.2.13 或更高版本，针对每个已有 Mnemon Native Store 执行实际生效的 `mnemon embed --status`，报告所选模型能否为合成探测文本生成非空向量、CLI 报告的解析协议与已有向量覆盖率，不会回填或改写记忆。旧版或无法识别的 CLI 会提示升级，不会显示检测成功；单独的 `ollama_available` 只能证明 Provider 可达。覆盖率 100% 描述的是已有向量，不代表当前模型可用，也不代表已有向量与当前模型兼容。合成探测不发送已有记忆，并遵循所配置 Provider 的正常计费和超时行为。有未保存编辑时必须先保存，避免把草稿值误报成已生效。
 
@@ -228,78 +228,30 @@ DSH 负责浏览器认证或配对，以及 Host/Origin 校验。远程页面使
 
 ## 存储范围
 
-### `global`
+<a id="workspace"></a><a id="workspaces"></a><a id="选择跨-agent-共享范围"></a>
 
-```text
-MNEMON_DATA_DIR when non-empty
-  otherwise ~/.mnemon
-```
 
-适合希望多个工作区共享 Runtime、Documents 和 Memory Spaces 的用户；其他 Mnemon-enabled Agent 使用相同根时，也可以共享其中的 Mnemon Memory Spaces。
+3.0 对运行时记忆、项目档案与冷库记忆统一使用**单一全局记忆根目录**，运行期不再按工作区拆分独立子库，也不再使用 custom 子包根。
 
-### `workspace`
+- 根目录解析优先级：`dataDir` -> `MNEMON_DATA_DIR` -> `os.homedir()` 下的 `.mnemon`。
+- 老配置里的 `storageScope`（`workspace` / `workspaces` / `custom`）与 `customPacks` 键仍可被 Schema 接受（保证老 Profile 不报错），但已废弃并在运行时忽略（启动时打一次弃用日志）。插件绝不写入 `<root>/workspaces/<hash>/` 子库，也绝不删除磁盘上原有的 `workspaces/` 目录。
+- `excludedWorkspaces` 与存储拆分无关：它只控制哪些工作区的会话参与记忆召回/写入行为，仍然生效。
 
-```text
-Agent / 工具 / 生命周期：resolve(currentSession.header.cwd, ".mnemon")
-Web 工作台查看：resolve(workspaceRegistry.get(selectedWorkspaceId).path, ".mnemon")
-```
+### `global`（固定模式）
 
-每个 DSH 工作区拥有独立的记忆根，包含运行时记忆、项目档案与记忆空间。对话 Agent、模型工具、命令和生命周期按当前会话的 cwd 路由；Web 发起的独立任务 Agent 则显式使用工作台选择的 Host 已登记工作区，不能提交任意路径。因此，没有选中主会话时，整理名称与说明、Agent 查询、存入记忆和档案归档仍会写入记忆系统顶栏选定的工作区。
+所有会话共享同一个全局根目录。设置页「常用」区的 ZIP 导出/导入备份针对该全局库（不导出工作区子库）。如需更换位置，为 `dataDir` 填写绝对路径（或 `~/...`）。
 
-Headless 没有 `workspaceRegistry`；其新 session 的 cwd 就是启动 `dsh --profile headless ...` 的目录，因此 `workspace` 直接解析为 `<启动命令 cwd>/.mnemon`。
+### `custom`（仅指自定义 `dataDir`）
 
-### 全局 USER.md 与工作区项目记忆同时生效
-
-若要跨仓库共享用户级协作要求，同时隔离项目事实，可在**插件 → 可组合记忆**页面把存储范围选为“工作区”，并在“运行时记忆”页面把用户画像范围选为“全局共享”，或配置：
+想把这一个全局库存放到别处，直接设置 `dataDir`（或用设置页的全局存储位置卡片）：
 
 ```yaml
 mnemon:
-  storageScope: workspace
-  runtimeUserScope: global
-```
-
-此后每回合会把全局根（设置 `MNEMON_DATA_DIR` 时使用该目录，否则使用 `~/.mnemon`）的 `USER.md` 与 `<workspace>/.mnemon` 的 `MEMORY.md` 一起投影。`target=user` 变更和本地 USER.md 压缩只写全局事实源；`target=memory`、Documents、Memory Spaces 与 Provider state 仍留在工作区。全局 MEMORY.md 和工作区 USER.md 条目会完整保留在磁盘，但在该模式下不进入投影。
-
-切换设置不会复制、合并或删除条目；改回 `runtimeUserScope: storage` 后，原工作区 USER.md 会重新可见。Mnemon Pack 仍表示一个所选存储根，因此工作区 Pack 不会暗中带入独立的全局 USER.md；重要的全局档案需要单独备份全局根。
-
-### `workspaces`
-
-这是 Starter 的内置模式，无需额外安装插件。在“存储范围”中选择“集中存储 · 按工作区隔离”，如需自己的集中根目录，在同组“数据目录”中选择“自定义”。
-
-```yaml
-mnemon:
-  storageScope: workspaces
-  dataDir: ~/central-memory # 可选；默认 MNEMON_DATA_DIR 或 ~/.mnemon
-  runtimeUserScope: global # 可选；只共享 USER.md
-```
-
-四个 area（`runtime`、`data`、`documents`、`state`）都保存在 `<集中根>/workspaces/<规范工作区路径的 SHA-256>/`。现存符号链接别名解析到同一 ID，不同工作区路径相互隔离。移动或重命名会选择新 ID，不会自动迁移。侧栏跟随所选的已登记工作区，会话标签页和 Headless 跟随所属会话 cwd。即使集中根为自定义目录，全局 USER.md 仍使用 `MNEMON_DATA_DIR` 或 `~/.mnemon`。
-
-工作区身份解析允许尚未创建的目录后代，包括 Unicode 名称和符号链接别名下的后代。若路径位于现存文件之下，所有平台（包括 Windows）都会在计算存储 ID 之前以 `ENOTDIR` 拒绝。有效 ID 保持不变，既有存储不会被移动、改写或删除。
-
-切换范围不会迁移、合并或删除旧根。ZIP Pack 仍只包含当前工作区根；要保留全部工作区，请备份整个集中目录。远端 Provider 命名空间仍遵循自身共享语义。
-
-### `custom`
-
-```yaml
-mnemon:
-  storageScope: custom
   dataDir: /absolute/path/to/mnemon-data
 ```
 
-也允许 `~` 和 `~/...`。相对路径会被拒绝。
+允许 `~` 与 `~/...`，拒绝相对路径。修改 `dataDir` 只切换读写目录，不会自动搬运或删除旧目录数据；如需迁移请自行备份或复制文件。
 
-### 选择跨 Agent 共享范围
-
-| 目标 | 推荐范围 | 说明 |
-|---|---|---|
-| 本机多个 Agent 共享长期记忆 | `global` | 各方统一使用 `~/.mnemon` 或同一个 `MNEMON_DATA_DIR` |
-| 多个 Agent 共享指定数据根 | `custom` | 各方显式配置同一个绝对目录，便于隔离和备份 |
-| 只在一个项目内共享 | `workspace` | 各方都需要把 Mnemon 根对齐到该项目的 `<workspace>/.mnemon` |
-
-Mnemon Native 通过 `data/<store>/mnemon.db` 与其他 Mnemon-enabled Agent 原生互操作；三方引擎通过配置的 Provider 作用域互操作。Runtime、Documents、DSH 激活状态和 UI 元数据仍属于 dsh-mnemon 管理范围。见[长期记忆 Provider](../guides/memory-providers.md)。
-
-第三方服务配置、记忆空间范围配置与 Secret 保存在当前范围根目录的 `state/memory-providers.json`，不会写入 profile patch。服务配置由同一 Provider 的多个记忆空间复用；运行时才与单个记忆空间配置合并。Mnemon Native 的 ZIP 只包含 Runtime、Documents 与原生记忆空间；第三方服务数据、连接凭据和本地三方 Store 不进入该 ZIP。
 
 ## CLI 发现优先级
 
@@ -350,7 +302,7 @@ mnemon:
     model: deepseek-chat
 ```
 
-DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、存入记忆、智能选择与档案归档仍只提交文本与有界证据。在主对话中，dsh-mnemon 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
+DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、存入记忆、智能选择与档案归档仍只提交文本与有界证据。在主对话中，dsh-tingfeng 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
 
 当前策略不驱动空闲审查或运行时容量维护时，**记忆系统**会直接列出未运行的维护任务，无需先选择会话。General 策略不驱动这两项维护。设置页会说明生效条件，并保留配置供切回支持相应能力的策略后使用；仅开启审查开关不会让策略自动支持这些任务。手动操作继续遵循原有权限。
 
@@ -441,7 +393,7 @@ mnemon:
 
 行为是**每个回合拦第一次、同一回合的第二次放行**。硬拦到底会让回合卡死，而卡死之后没人知道卡在哪里；拦一次已经改变了下一步动作，这正是它想要的效果。每个回合重新生效，不是每个会话一次——会话拉长之后技能早已不在上下文里。
 
-**只拦写**：`mnemon_recall`、`mnemon_document_search`、`mnemon_memory_bodies` 等读取永不拦。**只拦四个文件**：运行时记忆的两份投影与两份规则文件；其他路径的 `write`/`edit` 一律放行，临时文件是最常见的写。
+**只拦写**：`mnemon_recall`、`mnemon_document_search`、`mnemon_document_search` 等读取永不拦。**只拦四个文件**：运行时记忆的两份投影与两份规则文件；其他路径的 `write`/`edit` 一律放行，临时文件是最常见的写。
 
 命令行写入同样受管，判据是**目的地**而不是「命令里提到了文件名」：
 
@@ -469,35 +421,10 @@ mnemon:
 
 普通 worker 会优先选择 `spawn`；如果没有该名称，可以选择另一个不继承父上下文的 provider，前提是它限制深度（`depthLimit`），并让子 Agent 使用自己的指令和工具：
 
-- 在 DSH 0.2.0 上，provider 从启动请求中接受这两项（`toolFilter` 与 `persona`）；
-- 在 DSH 0.2.1 上，没有 provider 接受这两项，它必须是由 DSH 在本进程中创建子 Agent 的 provider（例如它的 spawn 与 fork），由 Mnemon 自己为子 Agent 配上它们；见 [DSH 0.2.0 与 0.2.1](./compatibility.md#dsh-020-与-021)。
 
 每个子 Agent 都通过固定注册的同一个 `mnemon_subagent_result` 工具交回结果，并带上为它签发的可撤销 `requestId`：子 Agent 返回 `{ requestId, result }`，Host 按该操作的 schema 校验 `result`，拒绝过期或其他子任务提交的结果。
 
-空闲审查默认使用不继承父上下文的 `spawn` Provider，并从父 Agent 当前公开 surface 构建有界检查点。仅收录完整可见文本消息与成功工具结果，不重建被省略或不可用的上下文。`idleReview.provider: fork` 保留完整父上下文审查，并要求 `inheritsParentContext=true`。fork 缺失或不兼容时，`idleReview.fallback` 在启动前选择 `spawn` 或 `skip`；已启动的运行绝不通过其他 Provider 重试。
-
-审查要求本地子 Agent 发布、`agents.isOwnedBy` 和 `agent.ctx.tools.guard`；guard 同样阻止无关的 own-scope 插件工具与 Code Mode 子调用。`maxContextChars` 限制 spawn 检查点；`maxTokens` 限制每次模型响应，不限制 fork 继承输入或多步运行的总用量。
-
-**审查写入什么。**每条知识只进一层。项目记录（设计、实现细节、路径、端口、范围约定、交接说明等）最多写成一份项目档案。工作记忆（MEMORY.md）只收用户明确说过的简短规则，例如约定、纠正、环境事实或工具特性，且项目档案和已有条目都未涵盖；USER.md 收身份与偏好。guard 让每轮审查只写一层：建了项目档案后，修改工作记忆会被拒绝；修改工作记忆后，新建项目档案会被拒绝；USER.md 的修改不受影响。`idleReview.runtimeMemory: false` 会从审查中收回 `mnemon_runtime_memory`，审查只创建项目档案。审查从不写入记忆空间：工作记忆在容量整理时归档进去，项目档案在冷归档时建立索引；**存入记忆**与 `mnemon_remember` 则直接写入。
-
-`idleReviewMs` 仍是连续空闲防抖时间。`minIntervalMs` 限制尝试间隔，失败与取消也计入；`maxPerSession` 限制尝试次数，零表示暂停。默认情况下，新的父 Agent（包括重启 Host 或重新打开会话）获得新的内存内预算。
-
-在分层策略的空闲审查设置中启用**重新打开会话后保留审查限额**，或设置 `idleReview.persistWatermark: true`，即可恢复同一持久父会话的尝试次数和剩余冷却时间。身份由实际运行时存储根目录与父会话 ID 共同决定；新会话或其他根目录使用独立预算，选择 Source/View 或使用全局 USER.md 不改变身份。重建 Agent 或回退 surface 不重置已保留的额度；若 DSH 在清空/压缩时分配新会话 ID，则按新会话处理。在运行中的 Agent 打开此开关后，会立即合并该根目录已用的次数和上次尝试时间作为持久基线，不额外计次或启动工作。关闭后新增内存内尝试、再重新启用时会再次合并，不携带其他根目录的用量。每次尝试在启动子代理前先写入磁盘，失败和取消也计次；预约后崩溃可能消耗一次额度而未启动子代理。重启不重放工作、不补跑审查，仍需新的合格检查点。系统时钟回拨导致的未来时间仍保留冷却约束，并以有界定时器等待。
-
-工作区显示本会话尝试次数、配置上限、恢复次数和最早下次时间；它们是会话准入次数，不是全局完成总量。状态损坏/版本不受支持、读写失败或锁冲突会明确暂停自动审查，普通对话、召回与手动操作仍可使用。停止使用此根目录的所有 Host，检查 `state/idle-review/` 中该会话的 JSON 或废弃 `.lock` 目录，修复/恢复状态，仅删除确认已废弃的锁，然后重新打开会话。删除水位文件会明确重置预算。关闭 `persistWatermark` 会恢复内存内限额但保留文件；重新启用时可恢复已有状态。回滚到旧版本会忽略这些文件。水位仅保存在本机，不进入 Pack/Git 同步，直到手动删除前一直保留；不增加自动清理、重放或 Skills 演进状态。见[存储模型](./storage-model.md#统一根目录)。
-
-在合格回合的可等待停止钩子中、DSH 写入 `turn/end` 之前，Mnemon 会通过正常工具执行链向父会话的必需结果提交工具发送私有空操作检查。后续空闲计时器使用该检查点的准入结果，不再执行父会话工具。会话守卫拒绝所有 `mnemon_*` 时，会在创建子代理、调用模型前跳过检查点，不消耗次数或冷却时间。工作区会说明跳过原因；后续每个合格轮次重新检查，工具策略调整或临时执行链故障恢复后无需重置。需要审批时直接跳过，不弹出审批请求。原生工具与 Code Mode 都适用，不改变工具 schema；Code Mode 保留 DSH 正常的本地工具分发审计事件，但不进入模型可见对话。检查不会写记忆或结束对话轮次。五秒超时会撤销检查凭证并请求取消；停止钩子仍会等待工具执行和审计事件写入收尾，再允许 `turn/end`。扩展必须响应取消并结束自身任务；不配合的扩展可能延迟回合结束。下个合格回合会重新检查。这是通过父会话结果提交通道进行的保守准入，不保证每个写工具或采用不同策略的子代理后续一定获准。显式审查及准入后真实 provider/写入失败保留原有行为。
-
-审查 worker 结束后通过 DSH 公开 API dispose。持久会话历史保留：已发布 Host 没有插件范围的归档/TTL 契约，Mnemon 不删除会话文件或其他插件的 Agent。
-
-**Agent Teams 兼容：**现有配置默认保留 `idleReview.agentTeams: pause`。同时检测到公开 `agentTeams` 服务与父 Agent 作用域的 `spawn_teammate` 工具时，在创建子代理前暂停。仅加载 TeamService 不会暂停审查。
-
-使用任一受支持 DSH 版本的官方 Agent Teams 组件时，可在分层策略页面（**插件 → 可组合记忆**）的空闲审查中选择**受限任务 Agent 审查**，或设置 `idleReview.agentTeams: scoped`。该已发布 Team 策略兼容有界 spawn 与显式 fork。此模式仍检查父子归属、本地子代理发布、`maxDepth: 1` 和单调的审查工具白名单（包括 Code Mode 子调用）。审查子代理仍不能使用 Team 工具或再次委派；父 Agent 保留 Teams。不会猜测包版本或移除其他插件的策略。缺少 guard/归属能力或策略报错时，运行失败且不通过 fallback 重放。保留 `pause` 可在安装 Team 工具时不运行审查；也可设置 `idleReview.enabled: false`，只关闭审查，保留 Teams、召回与主动写入。
-
-有界 spawn 按公开的扁平 `user/message` 事件读取真实用户证据，仅保留已完成检查点之前、当前可见的完整消息；注入的召回、摘要和没有真实用户来源的消息不会被提升为用户断言。配置的字符预算内，明确决策与禁止写入指令都以整条消息保留。
-
-失败的审查仍计为失败。如果失败前已有写入提交，工作区显示子运行 id 和已提交变更回执元数据，包括 Code Mode 外层失败前已提交的内部工具。不自动回滚或重放。手动重试前请核对该运行、档案 id 或 Runtime revision。后续审查仍遵守冷却和会话预算。只需停用此维护流程时，可在分层策略页面关闭**空闲审查**，或设置 `idleReview.enabled: false`。
-
+3.0 已移除后台空闲复盘（idleReview）引擎；旧配置中的 `idleReview*` 键不会启动任何后台复盘。
 
 ## 只读配置
 
@@ -546,12 +473,6 @@ routingGuidance=false
 
 会话标签页隐藏页眉中的存储模式标记、工作区选择和对齐控件。所有读取、写入和独立任务请求都通过现有 Host 路由跟随所属会话：
 
-| `storageScope` | 会话标签页的实际读写根 |
-|---|---|
-| `global` | 共享 `MNEMON_DATA_DIR` 或 `~/.mnemon`，不受会话工作区影响 |
-| `workspace` | 当前会话的 `<cwd>/.mnemon`；切换会话时自动跟随各自工作区 |
-| `custom` | 配置的 `dataDir`，不受会话工作区影响 |
-| `workspaces` | 所属会话在 `<集中根>/workspaces/<工作区路径哈希>/` 下的子目录 |
 
 既有 `runtimeUserScope: global` 例外仍让 USER.md 保持全局。切换入口不会改变范围、迁移记忆数据或恢复旧 builtin 导航。选择后立即切换入口。
 
@@ -571,18 +492,17 @@ routingGuidance=false
 
 ## 常见配置
 
-工作区隔离：
+全局存储根目录自定义：
 
 ```yaml
 mnemon:
-  storageScope: workspace
+  dataDir: /Volumes/AgentData/mnemon
 ```
 
 在各会话内使用相同的工作区隔离：
 
 ```yaml
 mnemon:
-  storageScope: workspace
   displayMode: builtin
 ```
 
@@ -597,7 +517,6 @@ mnemon:
 
 ```yaml
 mnemon:
-  storageScope: custom
   dataDir: /Volumes/AgentData/mnemon
   timeoutMs: 30000
 ```

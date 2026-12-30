@@ -36,9 +36,8 @@ export interface GuidanceSection { name: string; text: string }
 /**
  * The `order` a rewritten section must carry.
  *
- * DSH 0.3.0's `AssembledSection` requires `order` (the canonical position it
- * uses to reconstruct history); 0.2.x carried no such field. A section this
- * module adds therefore borrows the order of the release's own routing slot —
+ * DSH 0.3+'s `AssembledSection` requires `order` (the canonical position it
+ * uses to reconstruct history). A section this module adds therefore uses the order of the release's own routing slot —
  * the entry `registerGuidance` registers at 150 — and keeps an existing
  * section's order untouched.
  */

@@ -15,7 +15,7 @@ flowchart TB
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
   Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · 分层策略，默认"]
-  Starter --> General["fixture-general-strategy · 可选主策略，默认停用"]
+  Starter --> General["fixture-layered-strategy · 可选主策略，默认停用"]
   Starter --> Helpers["三种随附增强 · 默认停用"]
   Helpers -. 选择 / 投影 / 记录 .-> Strategy
   Spaces --> Providers["dsh-tingfeng-provider-* · 私有子 Fiber"]

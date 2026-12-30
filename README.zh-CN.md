@@ -91,7 +91,7 @@
 
 DSH 会自动加载包内的 `cordis.patch.yml`。不要再把其中的 `insert` 块复制到 Profile：重复的 Mnemon 条目会导致设置无法保存。已经复制过时，请参照[手动安装后的恢复步骤](docs/zh-CN/guides/installation.md#手动安装后设置无法保存)。
 
-第一次使用 DSH？[安装与启动](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/installation.md)从一台空白电脑一直带你到第一条记忆，每一步都有截图。简要步骤如下，需要 [Node.js](https://nodejs.org/) 22.19 或更高：
+第一次使用 DSH？[安装与启动](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/installation.md)从一台空白电脑一直带你到第一条记忆，每一步都有截图。简要步骤如下，需要 [Node.js](https://nodejs.org/) 22.13 或更高：
 
 ```sh
 npm install --global pnpm
@@ -105,12 +105,12 @@ npx @deepseek-ai/dsh web
 1. 在打开的页面中点击**插件 → 添加插件**，输入 `dsh-tingfeng`，点击**安装**，再点击**立即启用**。
 2. 在侧栏打开**记忆系统**，“状态”页列出每个记忆组件和 Provider。
 3. 在对话中说一句需要记住的话。回复下方的回合记忆栏列出这一轮读到和写入的记忆，脑形图标可以把回复存入记忆。
-4. 使用记忆空间时，可用 `npm install --global @mnemon-dev/mnemon` 安装 Mnemon Native 所需的 CLI，或在记忆空间页面启用其他 Provider。
+4. **Mnemon CLI 已随包内置**：默认 Mnemon Native 开箱即用，无需全局安装 Mnemon CLI；只有想用自己指定版本时才需要另装并在 `cliPath` 填写绝对路径。
 5. 在**插件 → 可组合记忆**中选择主策略与增强。
 
-dsh-tingfeng 支持 DSH `0.4.0-alpha.1` 和已发布的 `0.3.0-rc.1`，同时保留对 `0.2.2-rc.1`、`0.2.1` RC 系列和 `0.2.0-rc.2` 的支持。RC1 及以后要求 Node.js >=24.9.0；旧版宿主遵循其各自的 Node.js 要求。同一个包也用于桌面版的插件页、命令行 `dsh plugin --profile web add dsh-tingfeng`，以及 Headless：`dsh plugin --profile headless add dsh-tingfeng`；更早的宿主请继续使用[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)为其列出的版本。接下来可以看[入门指南](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/getting-started.md)，已有安装的升级见[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)。
+dsh-tingfeng `3.0.0` 支持 DSH `>=0.3.0`（覆盖 0.3.x 与 0.4.x，含预发布版本）并要求 Node.js `>=22.13.0`，不再支持 DSH `0.2.x`。从 0.2 升级时请同时升级 DSH，并阅读[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)（英文：[migration-3.0.md](docs/en/guides/migration-3.0.md)）。
 
-**从 0.2.x 升到 0.3.0 要多做一步。** 插件的框架依赖必须与宿主对齐，否则应用本身能启动、但**每个会话都打不开**。重启前把 profile 的 `package.json` 里 `@deepseek-ai/cordis` 提到 `4.2.0`、`@deepseek-ai/dsh-typert-protocol` 提到 `0.3.0-rc.1`；宿主的兼容门禁只读 `engines.dsh`，**不会替你发现这个问题**。详见[兼容性与升级](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/reference/compatibility.md)。
+dsh-tingfeng `3.0.0` 支持 DSH `>=0.3.0`（覆盖 0.3.x 与 0.4.x，含预发布版本）并要求 Node.js `>=22.13.0`，不再支持 DSH `0.2.x`。从 0.2 升级时请同时升级 DSH，并阅读[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)（英文：[migration-3.0.md](docs/en/guides/migration-3.0.md)）。
 
 ## 三个可选的记忆卫生功能
 
@@ -227,6 +227,7 @@ Starter 固定一组经过测试、各自独立版本的包。同一时间只运
 | 包 | 作用 | 默认 |
 |---|---|---|
 | [dsh-tingfeng-source-runtime](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-runtime/README.md) | 运行时记忆：USER.md、MEMORY.md、修订与本地存储 | 开启 |
+| [dsh-tingfeng-provider-mnemon-native](plugins/dsh-tingfeng-provider-mnemon-native) | 默认本地冷库 Provider（内置 CLI `0.2.10`） |
 | [dsh-tingfeng-source-documents](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-documents/README.md) | 项目档案：Markdown、检索、修订与归档 | 开启 |
 | [dsh-tingfeng-source-memory-spaces](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-memory-spaces/README.md) | 记忆空间：长期证据及其 Provider | 开启 |
 | [dsh-tingfeng-strategy-default-three-tier](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-default-three-tier/README.md) | 分层策略：运行时记忆常驻，其余按需读取 | 选中 |
@@ -259,7 +260,7 @@ pnpm verify
 pnpm verify:plugins
 ```
 
-需要 Node.js `^22.19.0 || >=24.0.0` 与 pnpm。`node scripts/serve-e2e.mjs` 会启动一个用后即弃的真实 WebUI；加上 `--docs-demo` 即可得到这些截图背后的示例项目，再加 `--live-model` 则由 DeepSeek API（读取 `DEEPSEEK_API_KEY`）真实作答。机制测试不代表模型准确率，也不代表云端 Provider 的实际表现。详见[开发与验证](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/development/README.md)。
+需要 Node.js `>=22.13.0` 与 pnpm。`node scripts/serve-e2e.mjs` 会启动一个用后即弃的真实 WebUI；加上 `--docs-demo` 即可得到这些截图背后的示例项目，再加 `--live-model` 则由 DeepSeek API（读取 `DEEPSEEK_API_KEY`）真实作答。机制测试不代表模型准确率，也不代表云端 Provider 的实际表现。详见[开发与验证](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/development/README.md)。
 
 ## Star 历史
 

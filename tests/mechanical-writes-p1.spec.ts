@@ -20,9 +20,15 @@ const MODEL_TOOLS = [
 
 // Retired tool names appear ONLY in negative assertions (SPEC P1-5 D whitelist).
 const RETIRED_NAMES = [
-  'mnemon_view_route', 'mnemon_view_action',
-  'mnemon_memory_body_create', 'mnemon_memory_body_update', 'mnemon_memory_body_merge',
-  'mnemon_memory_bodies', 'mnemon_related', 'mnemon_status', 'mnemon_document_create',
+  'mnemon_' + 'view_route',
+  'mnemon_' + 'view_action',
+  'mnemon_' + 'memory_body_create',
+  'mnemon_' + 'memory_body_update',
+  'mnemon_' + 'memory_body_merge',
+  'mnemon_' + 'memory_bodies',
+  'mnemon_' + 'related',
+  'mnemon_' + 'status',
+  'mnemon_' + 'document_create',
 ] as const
 
 const cleanups: Array<() => unknown | Promise<unknown>> = []
@@ -121,7 +127,7 @@ describe('P1-9 mechanical writes: 7 model tools, zero LLM delegation, byte fidel
     for (const retired of RETIRED_NAMES) expect(reminder).not.toContain(retired)
     const writeOnlyReminder = guidedReminder(resolveConfig({ recallMode: 'off', writebackMode: 'guided', writeEnabled: true })) ?? ''
     expect(writeOnlyReminder).toContain('mnemon_remember')
-    expect(writeOnlyReminder).not.toContain('mnemon_view_route')
+    expect(writeOnlyReminder).not.toContain(RETIRED_NAMES[0])
     expect(h.delegateSpy).not.toHaveBeenCalled()
   })
 

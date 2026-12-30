@@ -145,7 +145,7 @@ Git sync's default author follows the Host's Git identity as resolved in `state/
 
 ### Runtime Memory budgets
 
-In **Plugins → dsh-mnemon → Runtime memory → Capacity limits**, set the user-profile and working-memory limits in bytes, then choose **Apply**. Each accepts an integer from 1 to 1048576; **Discard changes** restores the saved values. The defaults remain 4096 bytes (4 KiB) and 10240 bytes (10 KiB). This form preserves the separate maintenance-token budget.
+In **Plugins → dsh-tingfeng → Runtime memory → Capacity limits**, set the user-profile and working-memory limits in bytes, then choose **Apply**. Each accepts an integer from 1 to 1048576; **Discard changes** restores the saved values. The defaults remain 4096 bytes (4 KiB) and 10240 bytes (10 KiB). This form preserves the separate maintenance-token budget.
 
 Long conversations can raise the two runtime memory byte limits and the bounded migration/compaction worker budget without patching generated package files:
 
@@ -191,7 +191,7 @@ mnemon:
     protocol: openai
 ```
 
-The Host copies its normal process environment and then overwrites `MNEMON_EMBED_ENDPOINT`, `MNEMON_EMBED_MODEL`, `MNEMON_EMBED_API_KEY`, and `MNEMON_EMBED_PROTOCOL` for the child only (`protocol: auto` injects no protocol variable and leaves Mnemon's `/v1` auto-detection in charge). It does not modify the desktop session, `launchctl`, shell files, or Mnemon's persisted data. Saving swaps to a new runtime graph, so later calls use the new values without restarting DSH. With `enabled: false` or an omitted `embedding` block, dsh-mnemon supplies no override: inherited variables and Mnemon's built-in defaults keep their previous behavior. `MNEMON_EMBED_DIMENSIONS` remains an advanced inherited environment setting.
+The Host copies its normal process environment and then overwrites `MNEMON_EMBED_ENDPOINT`, `MNEMON_EMBED_MODEL`, `MNEMON_EMBED_API_KEY`, and `MNEMON_EMBED_PROTOCOL` for the child only (`protocol: auto` injects no protocol variable and leaves Mnemon's `/v1` auto-detection in charge). It does not modify the desktop session, `launchctl`, shell files, or Mnemon's persisted data. Saving swaps to a new runtime graph, so later calls use the new values without restarting DSH. With `enabled: false` or an omitted `embedding` block, dsh-tingfeng supplies no override: inherited variables and Mnemon's built-in defaults keep their previous behavior. `MNEMON_EMBED_DIMENSIONS` remains an advanced inherited environment setting.
 
 The endpoint must be an absolute HTTP(S) URL without credentials, query parameters, or a fragment. Mnemon sends memory and query text to this service; the API key is stored in the DSH settings file like other settings, and a remote plain-HTTP endpoint exposes that text in transit, so use a trusted loopback endpoint or HTTPS. **Test status** requires Mnemon CLI 0.2.13 or newer and runs the effective `mnemon embed --status` command for every existing Mnemon Native Store. It reports whether the selected model produced a nonempty synthetic probe vector, the resolved protocol when reported, and stored-vector coverage without backfilling or changing memories. Older or unrecognized CLI versions get an upgrade instruction instead of a success result; `ollama_available` alone proves only provider reachability. A 100% coverage value describes existing vectors, not the current model's usability or their compatibility with that model. The synthetic probe sends no stored memories and follows the configured provider's normal billing and timeout behavior. Save pending edits before testing so the check cannot claim an unsaved value is active.
 
@@ -229,78 +229,30 @@ For the complete proxy, launch-token, trusted-authority, restart and verificatio
 
 ## Storage Scopes
 
-### `global`
+<a id="workspace"></a><a id="workspaces"></a><a id="choose-a-cross-agent-sharing-scope"></a>
 
-```text
-MNEMON_DATA_DIR when non-empty
-  otherwise ~/.mnemon
-```
 
-Suitable for users who want Runtime, Documents, and Memory Spaces shared across multiple workspaces. Other Mnemon-enabled agents can also share the Mnemon Memory Spaces when they use the same root.
+3.0 uses a **single global memory root** for Runtime, Documents and Memory Spaces. There are no workspace-scoped or custom-pack sub-libraries at runtime.
 
-### `workspace`
+- Root resolution order: `dataDir` -> `MNEMON_DATA_DIR` -> `.mnemon` under `os.homedir()`.
+- Legacy `storageScope` (`workspace` / `workspaces` / `custom`) and `customPacks` keys are accepted in existing YAML so old profiles do not fail validation, but they are deprecated and ignored (one deprecation log line on startup). The plugin never writes `<root>/workspaces/<hash>/` sub-libraries and never deletes any pre-existing `workspaces/` folders on disk.
+- `excludedWorkspaces` is unrelated to storage splitting: it only filters which session workspaces participate in memory recall/write behavior and still works.
 
-```text
-Agent / tool / lifecycle: resolve(currentSession.header.cwd, ".mnemon")
-Web workbench inspection: resolve(workspaceRegistry.get(selectedWorkspaceId).path, ".mnemon")
-```
+### `global` (fixed)
 
-Each DSH workspace owns an independent memory root for runtime memory, documents and memory spaces. Conversation Agents, model tools, commands, and lifecycle hooks route by the current session cwd. Independent task Agents launched from the Web workbench instead use the selected Host-registered workspace explicitly; the browser can never submit an arbitrary path. Tidy names and descriptions, Ask Agent, Save to memory, and document archiving therefore target the workspace selected in the Memory System header, even when no main session is selected.
+All sessions share the one global root above. ZIP export/import backup in **Settings → Common** backs up and restores this global library (never workspace subdirectories). For `dataDir` placement and permissions, use an absolute path (or `~/...`).
 
-Headless has no `workspaceRegistry`; its fresh session cwd is the directory from which `dsh --profile headless ...` was launched, so `workspace` resolves directly to `<invocation cwd>/.mnemon`.
+### `custom` (`dataDir` override)
 
-### Global USER.md with workspace project memory
-
-To share user-level collaboration requirements across repositories while keeping project facts isolated, set Storage scope to **Workspace** on the `dsh-mnemon` page and User profile scope to **Shared globally** on Runtime Memory's page, or configure:
+If you want the single global library stored elsewhere, set `dataDir` directly (or use the global storage card in Settings):
 
 ```yaml
 mnemon:
-  storageScope: workspace
-  runtimeUserScope: global
-```
-
-Each turn then projects `USER.md` from the global root (`MNEMON_DATA_DIR` when set, otherwise `~/.mnemon`) together with `MEMORY.md` from `<workspace>/.mnemon`. `target=user` mutations and local USER.md compaction go only to the global source; `target=memory`, Documents, Memory Spaces, and Provider state remain workspace-scoped. Global MEMORY.md and workspace USER.md entries stay intact on disk but are not projected in this mode.
-
-Changing this setting never copies, merges, or deletes entries. Switching back to `runtimeUserScope: storage` reveals the selected root's original USER.md again. A Mnemon Pack still represents one selected storage root, so a workspace Pack does not silently include the separate global USER.md; back up the global root separately when that profile is important.
-
-### `workspaces`
-
-This built-in mode is available with the Starter; no additional plugin is required. Select **Centralized · isolated by workspace** as the Storage scope; to set a central root of your own, choose **Custom** under the same group's **Data directory**.
-
-```yaml
-mnemon:
-  storageScope: workspaces
-  dataDir: ~/central-memory # optional; otherwise MNEMON_DATA_DIR or ~/.mnemon
-  runtimeUserScope: global # optional; share only USER.md
-```
-
-All four areas (`runtime`, `data`, `documents`, `state`) live under `<central-root>/workspaces/<sha256(canonical-workspace-path)>/`. Existing symlink aliases resolve to the same ID; different workspace paths remain isolated. A move or rename selects a new ID, with no automatic migration. Sidebar inspection follows the selected registered workspace; the conversation tab and Headless follow the owning session cwd. Global USER.md still uses `MNEMON_DATA_DIR` or `~/.mnemon`, even when the central root is customized.
-
-Workspace identity resolution allows not-yet-created directory descendants, including Unicode names and descendants below a symlink alias. A path below an existing file is rejected with `ENOTDIR` on every platform, including Windows, before a storage ID is computed. This does not change valid IDs or move, rewrite or remove existing storage.
-
-Changing scopes never migrates, merges or deletes an old root. A ZIP Pack still contains only the selected workspace root; back up the whole central directory to preserve all workspaces. Remote Provider namespaces retain their own sharing semantics.
-
-### `custom`
-
-```yaml
-mnemon:
-  storageScope: custom
   dataDir: /absolute/path/to/mnemon-data
 ```
 
-`~` and `~/...` are also allowed. Relative paths are rejected.
+`~` and `~/...` are allowed. Relative paths are rejected. Changing `dataDir` switches which directory is read; it never moves or deletes data in the old directory automatically — back up or copy files manually if you migrate them.
 
-### Choose a Cross-Agent Sharing Scope
-
-| Goal | Recommended scope | Notes |
-|---|---|---|
-| Share durable memory among local agents | `global` | Every participant uses `~/.mnemon` or the same `MNEMON_DATA_DIR` |
-| Share one explicit data root | `custom` | Every participant configures the same absolute directory for isolation and backup |
-| Share only inside one project | `workspace` | Every participant aligns its Mnemon root to that project's `<workspace>/.mnemon` |
-
-Mnemon Native interoperates with other Mnemon-enabled agents through `data/<store>/mnemon.db`; third-party engines interoperate through their configured provider scope. Runtime, Documents, DSH activation state, and UI metadata remain managed by dsh-mnemon. See [Long-term memory providers](../guides/memory-providers.md).
-
-External service settings, Memory Space scope settings, and secrets are stored in `state/memory-providers.json` under the selected scope root, not in the profile patch. Multiple Memory Spaces reuse one provider service configuration; the Host merges both layers only at runtime. The Mnemon Native ZIP contains only Runtime, Documents, and native Memory Spaces; external service data, credentials, and local third-party stores are excluded.
 
 ## CLI Discovery Precedence
 
@@ -351,7 +303,7 @@ mnemon:
     model: deepseek-chat
 ```
 
-DSH's live catalog reports each model's input modalities, and the picker labels image-capable models **Image input**. Choosing one does not make Mnemon background jobs ingest images: Tidy names and descriptions, Ask Agent, Save to memory, smart selection and document archiving still submit text and bounded evidence. In the main conversation, DSH-owned image blocks keep their attachment references when dsh-mnemon adds lifecycle guidance, while activity thresholds count text blocks only. Raw image bytes are never copied into runtime memory, documents or memory spaces.
+DSH's live catalog reports each model's input modalities, and the picker labels image-capable models **Image input**. Choosing one does not make Mnemon background jobs ingest images: Tidy names and descriptions, Ask Agent, Save to memory, smart selection and document archiving still submit text and bounded evidence. In the main conversation, DSH-owned image blocks keep their attachment references when dsh-tingfeng adds lifecycle guidance, while activity thresholds count text blocks only. Raw image bytes are never copied into runtime memory, documents or memory spaces.
 
 When the active Strategy does not drive idle review or runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. The General Strategy drives neither. The settings page explains this dependency and retains your choices for switching back to a supporting Strategy; enabling the review switch alone cannot opt a Strategy into these workflows. Manual actions keep their existing permissions.
 
@@ -442,7 +394,7 @@ A skill enters context only when the `skill` tool opens it. A rule recorded in m
 
 The behaviour is **refuse the first write of each turn and let the second through**. Refusing every time stalls a turn, and once a turn stalls nobody knows where; one refusal has already changed what happens next, which is the whole point. It rearms each turn rather than once per session, because a long session outlives the skill being in context.
 
-**Writes only**: `mnemon_recall`, `mnemon_document_search`, `mnemon_memory_bodies` and other reads are never refused. **Four files only**: the two runtime-memory projections and the two rule files. Every other path stays writable — scratch files are the most common write.
+**Writes only**: `mnemon_recall`, `mnemon_document_search`, `mnemon_document_search` and other reads are never refused. **Four files only**: the two runtime-memory projections and the two rule files. Every other path stays writable — scratch files are the most common write.
 
 Shell writes are covered too, and the criterion is the **destination**, not whether the command mentions a file name:
 
@@ -470,35 +422,10 @@ mnemon:
 
 Regular workers prefer `spawn`. If no provider has that name, another provider that does not inherit the parent's context can be selected when it limits depth (`depthLimit`) and gives the child its own instructions and tools:
 
-- on DSH 0.2.0, the provider takes both in the start request (`toolFilter` and `persona`);
-- on DSH 0.2.1, where no provider takes either, it must be one whose children DSH creates in this process, as its spawn and fork are, so that Mnemon composes the child itself; see [DSH 0.2.0 and 0.2.1](./compatibility.md#dsh-020-and-021).
 
 Every child reports through one stable `mnemon_subagent_result` tool, with a revocable `requestId` issued for that child: it returns `{ requestId, result }`, and the Host validates `result` against that operation's schema and rejects stale or foreign submissions.
 
-Idle review defaults to a non-inheriting `spawn` provider and an explicit, bounded checkpoint from the parent's current public surface. It includes whole visible text messages and successful tool results; omitted or unavailable context is not reconstructed. `idleReview.provider: fork` retains full-parent-context review and requires `inheritsParentContext=true`. If fork is missing or incompatible, `idleReview.fallback` chooses `spawn` or `skip` before startup. A started run is never retried through another provider.
-
-Review requires local child publication, `agents.isOwnedBy`, and `agent.ctx.tools.guard`; the guard also blocks unrelated own-scope plugin tools and Code Mode subcalls. `maxContextChars` bounds the spawn checkpoint, while `maxTokens` limits each model response, not the inherited fork input or total multi-step usage.
-
-**What review writes.** Each piece of knowledge goes to one layer. Project records, such as a design, implementation details, paths, ports, scope agreements or a handoff, go to at most one Document. Working memory (MEMORY.md) takes only a compact rule the user stated, such as a convention, a correction, an environment fact or a tool quirk, that no Document or existing entry already covers; USER.md takes identity and preferences. The guard holds each pass to one layer: after a Document, working-memory changes are refused, and after a working-memory change, a Document is refused; USER.md changes stay independent. `idleReview.runtimeMemory: false` withholds `mnemon_runtime_memory` from review, so it only creates Documents. Review never writes Memory Spaces: working memory reaches them through capacity archiving and Documents through cold archiving, while **Save to memory** and `mnemon_remember` write them directly.
-
-`idleReviewMs` remains the continuous-idle debounce. `minIntervalMs` limits the interval between attempts, including failed and cancelled attempts; `maxPerSession` caps them, with zero pausing review. By default, a new parent Agent (including Host restart or reopening) receives a fresh in-memory budget.
-
-Enable **Keep review limits after reopening** in the Layered strategy's Idle review settings, or set `idleReview.persistWatermark: true`, to restore the same persisted parent session's attempts and remaining cooldown. Identity is the actual runtime storage root plus the parent session ID; another session or another root has its own budget, and selecting a Source/View or globally scoped USER.md does not change identity. Recreating an Agent or rewinding its surface does not reset a retained quota; if DSH assigns a new session ID on clear/compaction, that is a new session. Turning persistence on during a live Agent immediately merges that root’s already used attempts and last-attempt time into the retained baseline without consuming another attempt or starting work. Disabling, using another in-memory attempt, and re-enabling merges again; usage from another root is never carried over. Every attempt is reserved on disk before a child starts, including failed or cancelled work; a crash after reservation can consume an attempt without a child. Restart never replays work or schedules catch-up review: a new eligible checkpoint is required. Future timestamps after a backwards clock change retain their cooldown, using bounded timer waits.
-
-The workspace shows this session's attempts, configured maximum, restored attempts and earliest next time. These are session admission counts, not lifetime completion totals. Damaged/unsupported state, failed reads/writes or a busy lock visibly pause automatic review while conversation, recall and manual actions continue. Stop every Host using this root, inspect the affected session's JSON or abandoned `.lock` directory under `state/idle-review/`, repair/restore the state and remove only a confirmed abandoned lock, then reopen the session. Deleting a watermark explicitly resets its budget. Disabling `persistWatermark` returns to in-memory limits without deleting retained files; re-enabling can restore them. Rollback to an older release leaves these files unused. Watermarks are local-only, excluded from Packs/Git sync and retained until manually removed; no cleanup, replay or Skills evolution state is added. See [Storage model](./storage-model.md#unified-root-directory).
-
-At an eligible turn's awaited stopping hook, before DSH records `turn/end`, Mnemon sends a private no-op challenge through the parent's mandatory completion tool using DSH's normal execution pipeline. The later idle timer consumes that checkpoint's admission and never executes parent tools. A session-wide guard denying `mnemon_*` therefore skips the checkpoint before creating a child or calling a model, without consuming quota or cooldown. The workspace explains the skip; each later eligible turn checks again, so changing tool policy or recovering from a transient pipeline failure needs no reset. An approval requirement also skips instead of opening a prompt. Native tools and Code Mode are supported without changing tool schemas; Code Mode retains DSH's normal local dispatch audit events, outside the model-visible conversation. The check does not write memory or conclude a turn. The five-second timeout revokes its challenge and requests cancellation; the stopping hook still awaits execution and audit-event settlement before allowing `turn/end`. Extensions must honor cancellation and settle their work; an uncooperative extension can delay turn completion. The next eligible turn checks again. This is conservative admission through the parent's completion channel, not a guarantee that every writer or a child's different policy will allow a later call. Explicit reviews and subsequent real provider/write failures retain their existing behavior.
-
-Finished review workers are disposed through DSH's public API. Persisted session history remains: the published Host has no plugin-scoped archive/TTL contract, and Mnemon does not remove session files or another plugin's Agents.
-
-**Agent Teams compatibility:** `idleReview.agentTeams: pause` remains the default for existing profiles. It pauses before child creation when both the public `agentTeams` service and parent-scoped `spawn_teammate` tool are present. TeamService alone does not pause review.
-
-With the official Agent Teams components of either supported DSH release, select **Scoped task Agent review** under Idle review on the Layered strategy's page (**Plugins → dsh-mnemon**), or set `idleReview.agentTeams: scoped`. That published Team policy supports both bounded spawn and explicit fork. The opt-in retains parent ownership checks, local child publication, `maxDepth: 1`, and the monotonic review-tool allowlist, including Code Mode dispatch. Team tools and further delegation stay denied to the reviewer; the parent keeps Teams. No package-version guess or other plugin policy removal is used. Missing guard/ownership support or a policy error fails the run without fallback replay. Keep `pause` to leave review off while Team tools are installed, or use `idleReview.enabled: false` to disable only review while keeping Teams, recall and explicit writes.
-
-Bounded spawn reads live-user evidence from the public flat `user/message` event payload. It includes only whole visible messages before the completed checkpoint; injected recall, summaries and messages without a live-user source are not promoted to user assertions. This preserves explicit decisions and no-write instructions within the configured character budget.
-
-Failed reviews remain failures. The workspace shows the child run id and committed mutation receipt metadata when writes happened before failure, including a committed inner tool followed by a failed Code Mode wrapper. No rollback or automatic replay occurs. Inspect the run and the listed document ids or Runtime revisions before any manual retry. A later review still respects the cooldown and session budget. To disable only this maintenance pass, turn off **Idle review** on the Layered strategy's page, or set `idleReview.enabled: false`.
-
+Background idle review was removed in 3.0. Legacy `idleReview*` keys never start background review runs.
 
 ## Read-Only Configuration
 
@@ -547,18 +474,12 @@ The sidebar entry follows DSH's native Plugins row for styling, collapsed icons 
 
 The conversation tab omits the header's storage-mode badge, workspace picker and alignment controls. Every read, write, and independent task request follows its owning session through the existing Host routing:
 
-| `storageScope` | Conversation-tab read/write root |
-|---|---|
-| `global` | Shared `MNEMON_DATA_DIR` or `~/.mnemon`, regardless of the session workspace |
-| `workspace` | The current session's `<cwd>/.mnemon`; switching conversations follows their respective workspaces |
-| `custom` | Configured `dataDir`, regardless of the session workspace |
-| `workspaces` | The current session’s subtree under `<central-root>/workspaces/<workspace-path-hash>/` |
 
 The existing `runtimeUserScope: global` exception still keeps USER.md global. Changing placement does not change scope, migrate memory data, or revive the old builtin navigation. A placement change applies when selected.
 
 The canonical spelling is **`builtin`**. Historical `displayMode: buildin` preferences are accepted, and runtime and UI state normalize them to `builtin`. On startup and external settings changes, the Host rewrites that one field through DSH's revision-fenced settings writer. Old-client RPC writes also persist `builtin` directly. Other fields and document comments are preserved; an explicit newer Sidebar choice wins a concurrent migration.
 
-Saving on the `dsh-mnemon` page under Plugins updates the current UI immediately. On loopback pages the Client also follows DSH's settings document: a save from another window, or a profile edit the Host reloads, shows up without a browser reload. Remote pages do not receive DSH's settings mirror; reload them to observe changes made elsewhere.
+Saving on the `dsh-tingfeng` page under Plugins updates the current UI immediately. On loopback pages the Client also follows DSH's settings document: a save from another window, or a profile edit the Host reloads, shows up without a browser reload. Remote pages do not receive DSH's settings mirror; reload them to observe changes made elsewhere.
 
 If the old value comes only from a composition profile, migration saves a canonical user-setting override instead of rewriting the profile file. A read-only settings provider still recognizes the alias but is not written; a persistence failure is reported in the Host log without disabling the normalized entry.
 
@@ -572,19 +493,11 @@ A `remoteAccess` override for authenticated Gateway management is one such whole
 
 ## Common Configurations
 
-Workspace isolation:
+Global storage root override:
 
 ```yaml
 mnemon:
-  storageScope: workspace
-```
-
-The same workspace isolation inside each conversation:
-
-```yaml
-mnemon:
-  storageScope: workspace
-  displayMode: builtin
+  dataDir: /Volumes/AgentData/mnemon
 ```
 
 An explicit Windows CLI path:
@@ -598,7 +511,6 @@ A custom data volume and a longer CLI timeout:
 
 ```yaml
 mnemon:
-  storageScope: custom
   dataDir: /Volumes/AgentData/mnemon
   timeoutMs: 30000
 ```

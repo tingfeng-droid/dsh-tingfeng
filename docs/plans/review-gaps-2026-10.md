@@ -1,5 +1,8 @@
 # Gaps from the October 2026 review
 
+> 归档说明：本文件是 2026-10 历史评审差距记录，其中的旧工具名已按 3.0 现状泛化表述；精确名称与替代关系见[3.0 迁移说明](../zh-CN/guides/migration-3.0.md#retired-tools)（英文：[migration-3.0.md](../en/guides/migration-3.0.md#retired-tools)）。
+
+
 [Design plans](./README.md) · [Roadmap](../en/roadmap.md)
 
 Status: planned; item 12 is done (record), and nothing else here has shipped. Written on 2026-10-17 against `main` at `f41a121f` (v0.5.31 with #414, #415 and #416); file references are to that revision.
@@ -45,7 +48,7 @@ After v0.5.31, a review of the code, the documentation and the Host's compatibil
 
 ## 5. The turn memory bar opens the page of the Source that served it
 
-**Today.** The bar under a turn chooses a page by tool name (`memoryPageForTool` in `src/client/MnemonTurnTail.tsx`). A tool it does not know, including the generic `mnemon_view_route` and `mnemon_view_action`, opens Memory Spaces. Items are matched by the Source that served them, but only for the three shipped Sources and only through their named tools: an item from any other Source opens Memory Spaces, and so does an item a shipped Source served through a generic tool.
+**Today.** The bar under a turn chooses a page by tool name (`memoryPageForTool` in `src/client/MnemonTurnTail.tsx`). A tool it does not know, including the generic `已退役通用路由工具` and `已退役通用动作工具`, opens Memory Spaces. Items are matched by the Source that served them, but only for the three shipped Sources and only through their named tools: an item from any other Source opens Memory Spaces, and so does an item a shipped Source served through a generic tool.
 
 **Change.** In the Host, when one of the two generic View tools accepts an id, resolve the offered Route's or Action's Source from the turn's View generation, record its Source type and its operation (`sourceRouteId` or `sourceActionId`) with the tool's activity, and add the Sources that served each tool to `TurnMemoryActivity`. In the client, give the bar each Source's page directory. The named tools keep today's pages. The chip of a generic or unknown tool that one Source served opens that Source's first primary page, the one its Memory System tab opens, and Status otherwise. An item opens its Source's page: a Project Document by id, a runtime memory by its text, Memory Spaces' Spaces or Explore page as today, and another Source's first primary page.
 
@@ -57,13 +60,13 @@ After v0.5.31, a review of the code, the documentation and the Host's compatibil
 
 **Today.**
 
-- The named tools' schemas leave undeclared properties open, while the Routes and Actions behind them refuse them. A property the model adds, for example `scope` on `mnemon_recall` or `sort` on `mnemon_document_search`, fails with `unsupported property`. `mnemon_document_create` passes its arguments on for every caller, and a delegated writer's `mnemon_remember`, `mnemon_link`, `mnemon_forget`, `mnemon_memory_body_update` and `mnemon_memory_body_merge` do the same.
+- The named tools' schemas leave undeclared properties open, while the Routes and Actions behind them refuse them. A property the model adds, for example `scope` on `mnemon_recall` or `sort` on `mnemon_document_search`, fails with `unsupported property`. `已并入 `mnemon_document_manage` 的旧建档案工具` passes its arguments on for every caller, and a delegated writer's `mnemon_remember`, `mnemon_link`, `mnemon_forget`, `已退役空间改名工具` and `已退役空间合并工具` do the same.
 - Memory Spaces' Recall Route offers `limit` as any integer but refuses one outside 1–20, which `mnemon_recall` reaches with a limit below 1, or above 20 under the General strategy.
-- Memory Spaces' remember Action offers `importance` as a number, which the model sees through `mnemon_view_action` for a Memory Spaces instance that no named tool serves, while Memory Spaces keep it as an integer from 1 to 5 and refuse a fraction. `mnemon_remember` itself declares an integer, and for the default instance `mnemon_view_action` refuses the offer and names `mnemon_remember` instead.
+- Memory Spaces' remember Action offers `importance` as a number, which the model sees through `已退役通用动作工具` for a Memory Spaces instance that no named tool serves, while Memory Spaces keep it as an integer from 1 to 5 and refuse a fraction. `mnemon_remember` itself declares an integer, and for the default instance `已退役通用动作工具` refuses the offer and names `mnemon_remember` instead.
 
 **Change.** Pass only the properties the bound Route or Action declares, and leave a non-object input unchanged. Memory Spaces clamps `limit` to 1–20, as the Documents Route already does, and rounds a fractional `importance` to its nearest step before it checks the range, so a value off the 1–5 scale is still refused. Tightening the model-visible schemas themselves (enums, array item types, bounds) changes what the model is told, so it is a separate decision.
 
-**Tests.** Each named tool with an extra property and an out-of-range `limit`, through the named tool and through a delegated writer, and a fractional `importance` through `mnemon_view_action`.
+**Tests.** Each named tool with an extra property and an out-of-range `limit`, through the named tool and through a delegated writer, and a fractional `importance` through `已退役通用动作工具`.
 
 ## 7. Providers bring their own translated text
 

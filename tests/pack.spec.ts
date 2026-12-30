@@ -186,12 +186,12 @@ describe('Mnemon Pack', () => {
     })
   })
 
-  it('names the root it reads and writes, and the default one the global scope would use', () => {
+  it('names the global root it reads and writes, and the default one the global scope would use', () => {
     const root = temporary('pack-target')
     const defaults = temporary('pack-default')
     vi.stubEnv('MNEMON_DATA_DIR', defaults)
     const created = runner(root)
-    expect(new MnemonPackManager(created.runner, created.config).target()).toEqual({ root, scope: 'custom', defaultRoot: defaults })
+    expect(new MnemonPackManager(created.runner, created.config).target()).toEqual({ root, scope: 'global', defaultRoot: defaults })
   })
 
   it('exports each component independently with the same Pack envelope', async () => {

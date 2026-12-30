@@ -88,9 +88,9 @@ The default **Layered strategy** keeps runtime memory resident and reads the oth
 
 ## Quick start
 
-DSH loads the bundled `cordis.patch.yml` automatically. Do not copy its `insert` block into your profile: duplicate Mnemon entries prevent Settings from saving. See [manual-installation recovery](docs/en/guides/installation.md#settings-cannot-save-after-manual-installation) if you already copied it.
+> **Warning: never copy the `insert` block from the package's `cordis.patch.yml` into your profile's `cordis.patch.yml`** — it conflicts with loader entries and makes settings fail to save. Normal installation only references package name `dsh-tingfeng` (version `3.0.0`) in the profile `package.json` `dependencies` and `dsh.profile.bundles`. See the [Installation guide](docs/en/guides/installation.md) and [3.0 migration notes](docs/en/guides/migration-3.0.md).
 
-New to DSH? [Install and start](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/installation.md) walks from an empty machine to your first memory, with a screenshot for every step. The short version, with [Node.js](https://nodejs.org/) 22.19 or later:
+New to DSH? [Install and start](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/installation.md) walks from an empty machine to your first memory, with a screenshot for every step. The short version, with [Node.js](https://nodejs.org/) 22.13 or later:
 
 ```sh
 npm install --global pnpm
@@ -104,12 +104,12 @@ npx @deepseek-ai/dsh web
 1. In the page that opens, click **Plugins → Add plugin**, type `dsh-tingfeng`, click **Install**, then **Enable now**.
 2. Open **Memory System** in the sidebar. **Status** shows each memory component and Provider.
 3. Tell a conversation something to remember. The turn memory bar under the reply lists what the turn read and wrote, and the brain mark saves a reply to memory.
-4. For Memory Spaces, install the Mnemon CLI for Mnemon Native with `npm install --global @mnemon-dev/mnemon`, or enable another Provider on the Memory Spaces page.
+4. **Mnemon CLI is bundled in the package**: default Mnemon Native works out of the box with no global install. Set `cliPath` only if you want to point at your own CLI build.
 5. Choose the main strategy and enhancements under **Plugins → dsh-tingfeng**.
 
-dsh-tingfeng supports published DSH `0.4.0-alpha.1` and `0.3.0-rc.1`, and retains support for `0.2.2-rc.1`, the `0.2.1` RC line and `0.2.0-rc.2`. RC1 and later require Node.js >=24.9.0; older Hosts follow their own Node.js requirements. The same package serves the desktop app's Plugins page, `dsh plugin --profile web add dsh-tingfeng` on the command line, and Headless with `dsh plugin --profile headless add dsh-tingfeng`; older hosts keep the release [compatibility and upgrades](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/reference/compatibility.md) names for them. [Getting started](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/getting-started.md) continues from here, and [compatibility and upgrades](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/reference/compatibility.md) covers existing installations.
+dsh-tingfeng `3.0.0` supports DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and requires Node.js `>=22.13.0`; DSH `0.2.x` is no longer supported. When upgrading from a 0.2 profile, upgrade DSH at the same time and read the [3.0 migration notes](docs/en/guides/migration-3.0.md) (中文：[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)).
 
-**Upgrading a profile from 0.2.x to 0.3.0 needs one extra step.** The plugin's framework peers must match the Host, or every session fails to open while the app itself still starts. Raise `@deepseek-ai/cordis` to `4.2.0` and `@deepseek-ai/dsh-typert-protocol` to `0.3.0-rc.1` in the profile's `package.json` before restarting; the compatibility gate reads `engines.dsh` only and will not catch this for you. Details in [compatibility and upgrades](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/reference/compatibility.md).
+dsh-tingfeng `3.0.0` supports DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and requires Node.js `>=22.13.0`; DSH `0.2.x` is no longer supported. When upgrading from a 0.2 profile, upgrade DSH at the same time and read the [3.0 migration notes](docs/en/guides/migration-3.0.md) (中文：[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)).
 
 ## Three optional memory-hygiene features
 
@@ -226,6 +226,7 @@ The Starter pins a tested combination of independently versioned packages. One m
 | Package | Role | Default |
 |---|---|---|
 | [dsh-tingfeng-source-runtime](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-runtime/README.md) | Runtime memory: USER.md, MEMORY.md, revisions and local storage | On |
+| [dsh-tingfeng-provider-mnemon-native](plugins/dsh-tingfeng-provider-mnemon-native) | Default local cold-library Provider (bundled CLI `0.2.10`) |
 | [dsh-tingfeng-source-documents](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-documents/README.md) | Project Documents: Markdown, search, revisions and archiving | On |
 | [dsh-tingfeng-source-memory-spaces](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-memory-spaces/README.md) | Memory Spaces: durable evidence and their Providers | On |
 | [dsh-tingfeng-strategy-default-three-tier](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-default-three-tier/README.md) | Layered strategy: resident runtime memory, the rest on demand | Selected |
@@ -258,7 +259,7 @@ pnpm verify
 pnpm verify:plugins
 ```
 
-Use Node.js `^22.19.0 || >=24.0.0` and pnpm. `node scripts/serve-e2e.mjs` starts a disposable real WebUI; add `--docs-demo` for the seeded project behind these screenshots, and `--live-model` to have the DeepSeek API answer, with the key read from `DEEPSEEK_API_KEY`. Mechanical tests are not claims about model accuracy or live cloud Providers. [Development and verification](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/development/README.md).
+Use Node.js `>=22.13.0` and pnpm. `node scripts/serve-e2e.mjs` starts a disposable real WebUI; add `--docs-demo` for the seeded project behind these screenshots, and `--live-model` to have the DeepSeek API answer, with the key read from `DEEPSEEK_API_KEY`. Mechanical tests are not claims about model accuracy or live cloud Providers. [Development and verification](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/development/README.md).
 
 ## Star History
 

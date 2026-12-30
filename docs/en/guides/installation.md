@@ -2,40 +2,41 @@
 
 [简体中文](../../zh-CN/guides/installation.md) | **English** | [Documentation](../README.md)
 
-This page is for your first time: it starts from a computer that has never run DeepSeek Harness (DSH), installs dsh-mnemon, and ends with a conversation that uses your first memory. It takes about ten minutes. Already using DSH? Skip to [step 3](#3-install-and-enable-dsh-mnemon).
+This page is for your first time: it starts from a computer that has never run DeepSeek Harness (DSH), installs dsh-tingfeng, and ends with a conversation that uses your first memory. It takes about ten minutes. Already using DSH? Skip to [step 3](#3-install-and-enable-dsh-tingfeng).
 
-**Add dsh-mnemon on the Plugins page: type the package name, install, Enable now, and the Memory System appears in the sidebar**
+**Add dsh-tingfeng on the Plugins page: type the package name, install, Enable now, and the Memory System appears in the sidebar**
 
-The screenshots and recordings come from real DSH 0.2.0-rc.1 and dsh-mnemon 0.5.19; the installation gallery describes how they were captured.
+The screenshots and recordings come from real DSH 0.2.0-rc.1 and dsh-tingfeng 0.5.19; the installation gallery describes how they were captured.
 
 ## Choose how you use DSH
 
-| Way | Suits | Where to install dsh-mnemon |
+| Way | Suits | Where to install dsh-tingfeng |
 |---|---|---|
 | **Web (recommended)** | Using DSH in a browser; the easiest start | **Plugins → Add plugin** in the web sidebar |
 | **Desktop app** | You already have the DeepSeek Harness desktop app | **Plugins → Add plugin** in the app's sidebar; see [Desktop app](#6-desktop-app) |
-| **Command line and Headless** | Servers, scripts and one-shot jobs | `dsh plugin --profile <name> add dsh-mnemon`; see [Command line and Headless](#7-command-line-and-headless) |
+| **Command line and Headless** | Servers, scripts and one-shot jobs | `dsh plugin --profile <name> add dsh-tingfeng`; see [Command line and Headless](#7-command-line-and-headless) |
 
-All three install the same dsh-mnemon. By default your memory lives in `~/.mnemon` on the computer, and the web page and the desktop app share it.
+All three install the same dsh-tingfeng. By default your memory lives in `~/.mnemon` on the computer, and the web page and the desktop app share it.
 
 ## 1. Get Node.js, pnpm and the Mnemon CLI
 
 | Tool | What it is for | Needed |
 |---|---|---|
-| [Node.js](https://nodejs.org/) 22.19 or later (22 or 24 LTS recommended) | Runs DSH | Yes |
+| [Node.js](https://nodejs.org/) 22.13 or later (`>=22.13.0`) | Runs DSH (`node:sqlite` needs no experimental flag from 22.13) | Yes |
 | pnpm | DSH calls it to install plugins; without it the Plugins page says pnpm was not found | Yes |
-| Mnemon CLI | Mnemon Native, the default local storage for Memory Spaces, needs it; runtime memory and Project Documents do not | Recommended; you can add it later |
+| Mnemon CLI | **Bundled in the package** (default Mnemon Native ships `0.2.10`) and works out of the box | No separate install needed; install your own only if you set `cliPath` |
 
 With Node.js installed, run these in a terminal (PowerShell on Windows):
 
 ```sh
 node --version
 npm install --global pnpm
-npm install --global @mnemon-dev/mnemon@latest
-mnemon --version
 ```
 
-Both `--version` commands should print a version. Homebrew, Go and a manual Windows installation are covered in [Other ways to install the Mnemon CLI](#other-ways-to-install-the-mnemon-cli).
+`node --version` should print `v22.13.0` or later. Mnemon Native uses the bundled Mnemon CLI by default, so no global npm install of Mnemon CLI is needed. Only when you want a specific custom CLI build should you consult [Other ways to install the Mnemon CLI](#other-ways-to-install-the-mnemon-cli) and set `cliPath`.
+
+> **Important warning: do not copy the `insert` block from the bundled `cordis.patch.yml` into your profile's `cordis.patch.yml`.** Duplicate insertions conflict with loader entries and cause settings saves to fail. Normal installation only references package name `dsh-tingfeng` (version `3.0.0`) in the profile `package.json` `dependencies` and `dsh.profile.bundles`. Upgrading from 2.x? See the [3.0 migration notes](migration-3.0.md).
+
 
 ## 2. Start DSH
 
@@ -45,7 +46,7 @@ npx @deepseek-ai/dsh web
 
 DSH starts at `http://127.0.0.1:3080` and opens a one-time link in your browser; the terminal prints the same link. Keep the terminal open while you use DSH, and press `Ctrl+C` to stop it.
 
-- This runs the DSH release tagged `latest` on npm, 0.2.1-rc.2 at the time of writing, which is also the one tagged `next`; `npx @deepseek-ai/dsh@0.2.0-rc.2 web` runs DSH 0.2.0-rc.2. dsh-mnemon supports both; see [Compatibility and upgrades](../reference/compatibility.md).
+- The command above runs the DSH release tagged `latest` on npm. dsh-tingfeng 3.0.0 requires DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and no longer supports 0.2.x; see [Compatibility and upgrades](../reference/compatibility.md).
 - If you use DSH often, install it globally with `npm install --global @deepseek-ai/dsh` and then run `dsh web`; the [command line](#7-command-line-and-headless) needs the global `dsh` too.
 
 The first time you open it:
@@ -55,33 +56,33 @@ The first time you open it:
 
 DSH's first-run dialog Add an API key to get started, with Configure later and Save and continue
 
-## 3. Install and enable dsh-mnemon
+## 3. Install and enable dsh-tingfeng
 
 1. Click **Plugins** in the sidebar, then **Add plugin** in the top right corner.
-2. Type `dsh-mnemon` and click **Install**. DSH chooses the **Registry** on the right of the dialog for you: until you pick one, it uses whichever answers faster, usually the **Official npm registry**, or the **Mainland China mirror** in mainland China. You rarely need to change it.
+2. Type `dsh-tingfeng` and click **Install**. DSH chooses the **Registry** on the right of the dialog for you: until you pick one, it uses whichever answers faster, usually the **Official npm registry**, or the **Mainland China mirror** in mainland China. You rarely need to change it.
 3. After a few seconds the dialog says **Installed** with the version. Click **Enable now**; DSH does not need a restart.
 4. **Memory System** appears in the sidebar. That is it.
 
 | Type the package name and install | Installed; enable it now |
 |---|---|
-| **The Add plugin dialog with dsh-mnemon typed and the Official npm registry chosen** | **The Installed dialog shows dsh-mnemon version 0.5.19 and Enable now** |
+| **The Add plugin dialog with dsh-tingfeng typed and the Official npm registry chosen** | **The Installed dialog shows dsh-tingfeng version 0.5.19 and Enable now** |
 
 The **Installed** card shows the description from the package, which is in English; the plugin list shows the name and description in the interface language.
 
 If you prefer the command line, you can install with the command below and then start DSH as in step 2; if DSH is already running, restart it after installing. [Command line and Headless](#7-command-line-and-headless) has the rest of the commands.
 
 ```sh
-npx @deepseek-ai/dsh plugin --profile web add dsh-mnemon
+npx @deepseek-ai/dsh plugin --profile web add dsh-tingfeng
 ```
 
 ### Settings cannot save after manual installation
 
-The package's `cordis.patch.yml` is a **bundle layer**, loaded automatically when `dsh-mnemon` is enabled. It is not a template to copy into your profile. Copying its `insert` block creates a second `mnemon-bundle` and `mnemon` with the same IDs. Settings can then fail with `Configuration for "mnemon" is overridden by a home patch or command-line overlay`.
+The package's `cordis.patch.yml` is a **bundle layer**, loaded automatically when `dsh-tingfeng` is enabled. It is not a template to copy into your profile. Copying its `insert` block creates a second `mnemon-bundle` and `mnemon` with the same IDs. Settings can then fail with `Configuration for "mnemon" is overridden by a home patch or command-line overlay`.
 
 For a profile with that duplicate insertion:
 
 1. Stop DSH and back up the affected profile's `cordis.patch.yml` and `package.json`.
-2. Check that `dsh.profile.bundles` in that profile's `package.json` includes `dsh-mnemon`. If it does not, install/enable the bundle using Plugins or the CLI above before applying this recovery.
+2. Check that `dsh.profile.bundles` in that profile's `package.json` includes `dsh-tingfeng`. If it does not, install/enable the bundle using Plugins or the CLI above before applying this recovery.
 3. Preserve any custom values from the copied Mnemon entries in one top-level override per component ID, such as `- id: mnemon` or `- id: mnemon-source-skills`. Combine them with existing overrides deliberately: a `config` row replaces the complete config object, rather than merging one field at a time.
 4. Remove the copied **Mnemon insertion** from the profile patch. Keep unrelated entries, comments and overrides; if the `insert` block contains other plugins, keep those members. Remove an empty `insert` block.
 5. If a profile-level bundle enable override is needed, it is just the following top-level row; its children come from the package automatically:
@@ -101,10 +102,10 @@ Removing only the nested `config` block does not remove duplicate IDs. The packa
 Click **Memory System**. It opens on **Status**:
 
 - the header says **Connected · Layered strategy**;
-- the **Memory engine** card shows `dsh-mnemon 0.5.19` or later;
+- the **Memory engine** card shows `dsh-tingfeng 0.5.19` or later;
 - with the Mnemon CLI installed, Mnemon Native under **Memory Providers** reads "Service ready" with the CLI version. Without it, it reads "Mnemon CLI not found", and runtime memory and Project Documents work as usual.
 
-**The Memory System's Status page: dsh-mnemon 0.5.19, the three memory layers, and Mnemon Native showing Mnemon 0.2.7**
+**The Memory System's Status page: dsh-tingfeng 0.5.19, the three memory layers, and Mnemon Native showing Mnemon 0.2.7**
 
 ## 5. Save your first memory
 
@@ -122,18 +123,18 @@ The model decides the wording and where to write it, so your text may differ. Co
 
 ## 6. Desktop app
 
-The **Plugins** page of the DeepSeek Harness desktop app works like the web page: **Plugins → Add plugin → type `dsh-mnemon` → Install → Enable now**.
+The **Plugins** page of the DeepSeek Harness desktop app works like the web page: **Plugins → Add plugin → type `dsh-tingfeng` → Install → Enable now**.
 
 - The desktop app uses its own `desktop` profile. From DSH 0.2 the command line no longer manages that profile, so install and manage plugins on the app's Plugins page.
-- Desktop windows load from the app's own `dsh-app://app/` address. dsh-mnemon 0.5.18 and earlier treated them as remote pages, which made the Memory System and the plugin settings read only ([#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)). 0.5.19 fixes this; update dsh-mnemon, with no configuration change.
-- DSH's Plugins page cannot update an installed plugin. Update dsh-mnemon from **Memory System → Status → Check versions → Update**; [Version checks and updates](./operations.md#version-checks-and-updates) explains how it installs. dsh-mnemon 0.5.21 and earlier cannot do this in the desktop app, and on DSH 0.2.1 neither can 0.5.30 and earlier, whose update stops with `already-installed`: update from them once by uninstalling dsh-mnemon on the Plugins page and adding it again with **Add plugin**, typing the newest version Check versions shows, for example `dsh-mnemon@0.5.40`. Your memory data and settings stay.
-- After updating dsh-mnemon in the desktop app, quit the app completely and open it again (`Cmd+Q` on macOS) so the new version loads. If an error appears after an update, see [Common problems](#common-problems).
+- Desktop windows load from the app's own `dsh-app://app/` address. dsh-tingfeng 0.5.18 and earlier treated them as remote pages, which made the Memory System and the plugin settings read only ([#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)). 0.5.19 fixes this; update dsh-tingfeng, with no configuration change.
+- DSH's Plugins page cannot update an installed plugin. Update dsh-tingfeng from **Memory System → Status → Check versions → Update**; [Version checks and updates](./operations.md#version-checks-and-updates) explains how it installs. dsh-tingfeng 0.5.21 and earlier cannot do this in the desktop app, and on DSH 0.2.1 neither can 0.5.30 and earlier, whose update stops with `already-installed`: update from them once by uninstalling dsh-tingfeng on the Plugins page and adding it again with **Add plugin**, typing the newest version Check versions shows, for example `dsh-tingfeng@0.5.40`. Your memory data and settings stay.
+- After updating dsh-tingfeng in the desktop app, quit the app completely and open it again (`Cmd+Q` on macOS) so the new version loads. If an error appears after an update, see [Common problems](#common-problems).
 
 ## 7. Command line and Headless
 
 This section is for servers, scripts, one-shot jobs and development checkouts. You need:
 
-- a DSH release that [Compatibility and upgrades](../reference/compatibility.md) lists, Node.js `^22.19.0 || >=24.0.0`, and pnpm;
+- a DSH release that [Compatibility and upgrades](../reference/compatibility.md) lists, Node.js `>=22.13.0`, and pnpm;
 - a DSH model route that can create independent task Agents; [Provider requirements](../reference/configuration.md#provider-requirements) says how they are started;
 - for Mnemon Native only, the Mnemon CLI, as in [step 1](#1-get-nodejs-pnpm-and-the-mnemon-cli) or [other ways to install it](#other-ways-to-install-the-mnemon-cli). The other Providers connect to their own services.
 
@@ -145,25 +146,25 @@ dsh --version
 npm view @deepseek-ai/dsh dist-tags
 ```
 
-Install dsh-mnemon into the Web profile, which has the complete workbench, then start DSH, or restart it if it is already running:
+Install dsh-tingfeng into the Web profile, which has the complete workbench, then start DSH, or restart it if it is already running:
 
 ```sh
-dsh plugin --profile web add dsh-mnemon
+dsh plugin --profile web add dsh-tingfeng
 dsh web
 ```
 
 For a development checkout, add it by absolute path instead:
 
 ```sh
-dsh plugin --profile web add "link:/absolute/path/to/dsh-mnemon"
+dsh plugin --profile web add "link:/absolute/path/to/dsh-tingfeng"
 ```
 
 ### Headless
 
-Profiles keep separate plugin lists. To give one-shot jobs memory too, install dsh-mnemon into the Headless profile as well, or the `link:` path of a development checkout:
+Profiles keep separate plugin lists. To give one-shot jobs memory too, install dsh-tingfeng into the Headless profile as well, or the `link:` path of a development checkout:
 
 ```sh
-dsh plugin --profile headless add dsh-mnemon
+dsh plugin --profile headless add dsh-tingfeng
 dsh --profile headless "Check persistent project context before answering."
 ```
 
@@ -172,13 +173,13 @@ Headless mounts the same runtime context, Project Documents, Memory Space tools,
 ### Update and uninstall
 
 ```sh
-dsh plugin --profile web update dsh-mnemon
-dsh plugin --profile web remove dsh-mnemon
+dsh plugin --profile web update dsh-tingfeng
+dsh plugin --profile web remove dsh-tingfeng
 ```
 
 - Restart DSH after an update so the new version loads.
 - For 24 hours after a release, pnpm 11 keeps `update` on the installed version; add the new version by name instead, as [Common problems](#common-problems) describes.
-- In the WebUI and the desktop app, **Memory System → Status → Check versions → Update** installs the exact new version, as `dsh plugin add dsh-mnemon@<version>` would, so the 24-hour rule does not hold it back. On DSH 0.2.1, dsh-mnemon 0.5.30 and earlier stop there with `already-installed` instead. Update from them once: for the WebUI, quit DSH, run `dsh plugin --profile web add dsh-mnemon@<version>` and start DSH again; in the desktop app, uninstall dsh-mnemon on the Plugins page and add it again with **Add plugin** as `dsh-mnemon@<version>`. See [Version checks and updates](./operations.md#version-checks-and-updates).
+- In the WebUI and the desktop app, **Memory System → Status → Check versions → Update** installs the exact new version, as `dsh plugin add dsh-tingfeng@<version>` would, so the 24-hour rule does not hold it back. On DSH 0.2.1, dsh-tingfeng 0.5.30 and earlier stop there with `already-installed` instead. Update from them once: for the WebUI, quit DSH, run `dsh plugin --profile web add dsh-tingfeng@<version>` and start DSH again; in the desktop app, uninstall dsh-tingfeng on the Plugins page and add it again with **Add plugin** as `dsh-tingfeng@<version>`. See [Version checks and updates](./operations.md#version-checks-and-updates).
 - Before you move to another DSH release, follow the [upgrade order](../reference/compatibility.md#upgrade-order).
 - Uninstalling removes the plugin registration, never your memory data in global, workspace or custom roots.
 
@@ -187,6 +188,9 @@ dsh plugin --profile web remove dsh-mnemon
 If the Web profile is reached through a cloud hostname, do not publish port 3080 directly. DSH authenticates every Mnemon RPC and stream through a browser session established from the one-time URL printed at Host startup. Configure the HTTPS reverse proxy or access gateway and trusted authority together, then open that launch URL, by following [Cloud-hosted WebUI](./operations.md#cloud-hosted-webui).
 
 ## Other ways to install the Mnemon CLI
+
+The bundled CLI needs none of the steps in this section. Use this section only if you want a custom Mnemon CLI build and set `cliPath` to it.
+
 
 Only Mnemon Native uses the Mnemon CLI. Install it on the machine that runs DSH. The npm command from step 1 is recommended on macOS, Linux and Windows (Node.js 22+); update it later with `mnemon update`, or use **Status → Check versions** when the page recognizes the owning npm installation. If migrating from Homebrew, Go, or a downloaded binary, put npm's global bin directory before the old command on PATH and update any `MNEMON_CLI_PATH` / `mnemon.cliPath` override. Restart DSH after changing its environment, then recheck the executable path on Status.
 
@@ -237,7 +241,7 @@ $mnemon = Join-Path $mnemonBin 'mnemon.exe'
 & $mnemon --version
 ```
 
-On Windows, dsh-mnemon discovers native `mnemon.exe` from `PATH`, an exported `GOBIN` or `GOPATH`, the default `%USERPROFILE%\go\bin`, `%LOCALAPPDATA%\Programs\mnemon`, and Program Files. The official npm `mnemon.cmd` launcher is also supported: dsh-mnemon validates its package and invokes its JavaScript entry with Node, without a shell. Other `.cmd` and `.bat` wrappers remain unsupported.
+On Windows, dsh-tingfeng discovers native `mnemon.exe` from `PATH`, an exported `GOBIN` or `GOPATH`, the default `%USERPROFILE%\go\bin`, `%LOCALAPPDATA%\Programs\mnemon`, and Program Files. The official npm `mnemon.cmd` launcher is also supported: dsh-tingfeng validates its package and invokes its JavaScript entry with Node, without a shell. Other `.cmd` and `.bat` wrappers remain unsupported.
 
 When DSH runs inside an Electron desktop main process, verified npm launchers run with `ELECTRON_RUN_AS_NODE=1` in the child process. This covers memory commands, version checks, and npm updates, while preserving saved embedding settings. The desktop application's own environment is unchanged. If the shell disables Electron's `runAsNode` fuse, point `mnemon.cliPath` at the platform's native Mnemon binary instead; see [Troubleshooting](./operations.md#troubleshooting).
 
@@ -252,15 +256,15 @@ mnemon:
 
 ## Common problems
 
-### Installing says "dsh-mnemon@… is incompatible with DSH …"
+### Installing says "dsh-tingfeng@… is incompatible with DSH …"
 
-**The plugin could not be installed: dsh-mnemon@0.5.18 is incompatible with DSH 0.2.0-rc.1, with Edit and Retry**
+**The plugin could not be installed: dsh-tingfeng@0.5.18 is incompatible with DSH 0.2.0-rc.1, with Edit and Retry**
 
-Before DSH installs a plugin, and each time it starts, it checks which DSH versions the plugin declares support for, and refuses a release that leaves its own version out. The screenshot shows DSH 0.2.0-rc.1 refusing dsh-mnemon 0.5.18, which declares DSH 0.1.7 only; [Compatibility and upgrades](../reference/compatibility.md) lists which releases each DSH takes.
+Before DSH installs a plugin, and each time it starts, it checks which DSH versions the plugin declares support for, and refuses a release that leaves its own version out. The screenshot shows DSH 0.2.0-rc.1 refusing dsh-tingfeng 0.5.18, which declares DSH 0.1.7 only; [Compatibility and upgrades](../reference/compatibility.md) lists which releases each DSH takes.
 
-- Check which version npm has: `npm view dsh-mnemon version`.
-- For 24 hours after a release, pnpm does not pick the new version by default and installs an earlier one instead, which leads to this message. After two releases within a day it falls back further. Where DSH accepts that earlier release, **Add plugin** on DSH 0.2.1 says which version it installed, while DSH 0.2.0 shows no message, so check the version on Status. Click **Edit**, type the version as well, for example `dsh-mnemon@0.5.40` (use the version `npm view` shows), and click **Install**; on the command line, run `dsh plugin --profile web add dsh-mnemon@0.5.40`. Or retry after 24 hours.
-- A versioned install pins the profile to that version. To upgrade later, run `dsh plugin --profile web update --latest dsh-mnemon` once the next release is a day old; within that day, add the new version by name the same way.
+- Check which version npm has: `npm view dsh-tingfeng version`.
+- For 24 hours after a release, pnpm does not pick the new version by default and installs an earlier one instead, which leads to this message. After two releases within a day it falls back further. Where DSH accepts that earlier release, **Add plugin** on DSH 0.2.1 says which version it installed, while DSH 0.2.0 shows no message, so check the version on Status. Click **Edit**, type the version as well, for example `dsh-tingfeng@0.5.40` (use the version `npm view` shows), and click **Install**; on the command line, run `dsh plugin --profile web add dsh-tingfeng@0.5.40`. Or retry after 24 hours.
+- A versioned install pins the profile to that version. To upgrade later, run `dsh plugin --profile web update --latest dsh-tingfeng` once the next release is a day old; within that day, add the new version by name the same way.
 - Do not accept the risk for an older release with `allow-version` or similar: it really has not been verified on that DSH.
 
 ### The Plugins page says pnpm was not found
@@ -281,7 +285,7 @@ When DSH is opened from another device (for example through an address set up wi
 
 ### ERR_PACKAGE_PATH_NOT_EXPORTED after an update
 
-If dsh-mnemon was updated while DSH was running (for example on the desktop app's Plugins page), enabling a component can then show:
+If dsh-tingfeng was updated while DSH was running (for example on the desktop app's Plugins page), enabling a component can then show:
 
 ```text
 Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './starter' is not defined by "exports" in …/node_modules/dsh-tingfeng/package.json
@@ -293,7 +297,7 @@ On 0.5.18 or 0.5.19, do not turn off `dsh-tingfeng/starter` to make the message 
 
 ### DSH says "waiting for service: mnemonStarterReady"
 
-**The dsh-mnemon page under Plugins: Components 11 total, 11 off, with dsh-tingfeng/starter first and Off; the sidebar has no Memory System**
+**The dsh-tingfeng page under Plugins: Components 11 total, 11 off, with dsh-tingfeng/starter first and Off; the sidebar has no Memory System**
 
 DSH prints this in the terminal when it starts, or shows it when you enable the plugin:
 
@@ -302,12 +306,12 @@ dsh: warning: 1 entry did not activate
 mnemon-bundle (cordis:group): pending (waiting for service: mnemonStarterReady)
 ```
 
-The sidebar has no **Memory System**, and every dsh-mnemon component on the Plugins page reads Off. `dsh-tingfeng/starter` has been turned off: in 0.5.18 and 0.5.19 this separate row prepares dependency resolution before the memory components load, and the others wait for it.
+The sidebar has no **Memory System**, and every dsh-tingfeng component on the Plugins page reads Off. `dsh-tingfeng/starter` has been turned off: in 0.5.18 and 0.5.19 this separate row prepares dependency resolution before the memory components load, and the others wait for it.
 
-- Open **Plugins → dsh-mnemon** and turn on the `dsh-tingfeng/starter` row. The Memory System appears right away; if it does not, restart DSH.
-- The desktop app treats this as a failed start and shows its plugin recovery page. Click **Remove this plugin and continue** (your memory data stays), and once the app is up, add dsh-mnemon again as in [step 3](#3-install-and-enable-dsh-mnemon). Reinstalling 0.5.18 or 0.5.19 keeps the switch off, because the profile saves it, so then turn it on as above.
+- Open **Plugins → dsh-tingfeng** and turn on the `dsh-tingfeng/starter` row. The Memory System appears right away; if it does not, restart DSH.
+- The desktop app treats this as a failed start and shows its plugin recovery page. Click **Remove this plugin and continue** (your memory data stays), and once the app is up, add dsh-tingfeng again as in [step 3](#3-install-and-enable-dsh-tingfeng). Reinstalling 0.5.18 or 0.5.19 keeps the switch off, because the profile saves it, so then turn it on as above.
 - From 0.5.20 there is no separate switch: the group prepares dependency resolution itself, and a leftover setting for it is ignored. If the message names `dsh-tingfeng/bundle`, DSH was updated to 0.5.20 without a restart and still runs the old group; quit DSH completely and start it again.
 
 ### Upgrading DSH
 
-Update dsh-mnemon on your current DSH first, then upgrade DSH, and update dsh-mnemon again. Otherwise DSH 0.2 turns a release before 0.5.19 off when it starts, with your memory untouched until the plugin is updated, and on DSH 0.2.1 releases up to 0.5.30 keep running while their memory subagents and **Check versions → Update** fail. [Older DSH releases](../reference/compatibility.md#older-dsh-releases) lists the release each older DSH keeps, and the [upgrade order](../reference/compatibility.md#upgrade-order) gives the steps, including how to update once where **Check versions → Update** stops with `already-installed`.
+Update dsh-tingfeng on your current DSH first, then upgrade DSH, and update dsh-tingfeng again. Otherwise DSH 0.2 turns a release before 0.5.19 off when it starts, with your memory untouched until the plugin is updated, and on DSH 0.2.1 releases up to 0.5.30 keep running while their memory subagents and **Check versions → Update** fail. [Older DSH releases](../reference/compatibility.md#older-dsh-releases) lists the release each older DSH keeps, and the [upgrade order](../reference/compatibility.md#upgrade-order) gives the steps, including how to update once where **Check versions → Update** stops with `already-installed`.

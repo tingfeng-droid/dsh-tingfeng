@@ -7,9 +7,9 @@ The Starter pins a tested combination of official plugins. The table records ver
 | Component | Baseline | What is verified |
 |---|---|---|
 | DSH current RC | `0.2.2-rc.1` | Published npm `next` on 2026-11-04. Full installed-Host tests and packed Starter installation/upgrade checks run on Node 24.22.2; the Host requires Node >=24.9.0. |
-| DSH development baseline | `0.2.1-rc.5` | Pinned development dependencies and an installed-Host CI target on Node 22.19. The npm `latest` tag still pointed here on 2026-11-04. |
+| DSH development baseline | `0.2.1-rc.5` | Pinned development dependencies and an installed-Host CI target on Node 22.13. The npm `latest` tag still pointed here on 2026-11-04. |
 | DSH earlier supported hosts | `0.2.0-rc.2`, `0.2.1-rc.3` | CI runs every root test against these installed packages. See [DSH 0.2.0 and 0.2.1](#dsh-020-and-021) for version differences; the supported range still admits 0.2.1-rc.1 and rc.2. |
-| Node.js | `22.19` and `24` | Source CI and packed-artifact CI respectively; development requires `^22.19.0 \|\| >=24.11.0` |
+| Node.js | `22.13` and `24` | Source CI and packed-artifact CI respectively; development requires `^22.13.0 \|\| >=24.11.0` |
 | Node.js 20 | Public package imports only | Does not establish that the DSH Host runs on Node 20 |
 | Mnemon Native CLI | `0.2.9`; embedding model checks require `0.2.13+` | Opt-in tests against a real CLI and disposable data; install the CLI separately. Older versions retain their other commands, but Test status asks for an upgrade because their availability fields only establish provider reachability |
 | Third-party Providers | Adapter contracts and fixtures | Does not establish live cloud-account conformance or upstream availability |
@@ -28,7 +28,7 @@ Source tool activation uses the published DSH `tools.register()` disposer and sc
 
 Git sync keeps its existing settings and payload formats. The saved default author pair now follows the mirror's Git identity before using the placeholder; other custom pairs retain precedence. Retrying an author-rejected sync rebuilds only the unpublished mirror commit from current memory and preserves published history. On rollback to 0.5.38 or earlier, select **This computer's Git** (blank author fields) or **Custom** to retain the real identity; those releases interpret the default pair literally. See [Git repository sync](../guides/operations.md#git-repository-sync).
 
-Installing for the first time? How DSH chooses the registry, and why its result card shows the package's English description, is in [Install and start](../guides/installation.md#3-install-and-enable-dsh-mnemon); why a release younger than 24 hours can install an earlier one is under [Common problems](../guides/installation.md#common-problems).
+Installing for the first time? How DSH chooses the registry, and why its result card shows the package's English description, is in [Install and start](../guides/installation.md#3-install-and-enable-dsh-tingfeng); why a release younger than 24 hours can install an earlier one is under [Common problems](../guides/installation.md#common-problems).
 
 <a id="older-dsh-releases"></a>
 

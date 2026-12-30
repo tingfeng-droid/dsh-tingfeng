@@ -13,7 +13,7 @@ flowchart TB
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
   Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · Layered, the default"]
-  Starter --> General["fixture-general-strategy · alternative, disabled"]
+  Starter --> General["fixture-layered-strategy · alternative, disabled"]
   Starter --> Helpers["three shipped enhancements · disabled"]
   Helpers -. selection / projection / capture .-> Strategy
   Spaces --> Providers["dsh-tingfeng-provider-* · private child Fibers"]

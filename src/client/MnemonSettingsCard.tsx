@@ -15,7 +15,12 @@ import { subscribeComponentPage, takeComponentPage } from './component-page-requ
 import { componentCopy } from './component-copy.ts'
 import { useViewFeedback } from './view-feedback.tsx'
 import { SelectRow, SettingRow, ToggleRow } from './settings-controls.tsx'
-import { DEFAULT_EMBEDDING_ENDPOINT, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_PROTOCOL } from '../host/config-values.ts'
+// Pure default literals mirrored from source-memory-spaces contracts, so the
+// browser Starter bundle never imports src/host/config-values.ts (which loads
+// Source runtime implementations into the Host only).
+const DEFAULT_EMBEDDING_ENDPOINT = 'http://localhost:11434'
+const DEFAULT_EMBEDDING_MODEL = 'nomic-embed-text'
+const DEFAULT_EMBEDDING_PROTOCOL = 'auto'
 import { PanelActions, useLive, useScope, useStaged, WriteFailure } from './settings-panel.tsx'
 import { TaskAgentModelRows, useTaskAgentModel } from './task-agent-model.tsx'
 import { useViewStore } from './view-store.ts'

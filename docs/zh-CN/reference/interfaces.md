@@ -8,7 +8,7 @@
 
 产品统一使用**记忆空间（memory space）**。Source 导出 `MemorySpace`、`MemorySpaceView`、`MemorySpaceCatalog` 及对应的请求和元数据类型；已发布的 `MemoryBody*` 类型作为弃用别名保留，数据形状不变。
 
-既有 v0.5.x 标识，如 `mnemon_memory_bodies`、`mnemon_memory_body_create`、`body-directory` 和 `memoryBodyId` / `memoryBodyIds`，仍表示记忆空间。为兼容已安装的工具、Source 页面、Provider 适配器和持久化的 Document/Pack 来源信息，这些标识保持稳定；`.dsh-memory-bodies.json` 文件名与其中的 `bodies` 字段也继续保留。术语调整不会重命名用户创建的空间、修改 ID、移动数据库或改变访问授权。
+既有 v0.5.x 标识，如 `body-directory`、`memoryBodyId`、`body-directory` 和 `memoryBodyId` / `memoryBodyIds`，仍表示记忆空间。为兼容已安装的工具、Source 页面、Provider 适配器和持久化的 Document/Pack 来源信息，这些标识保持稳定；`.dsh-memory-bodies.json` 文件名与其中的 `bodies` 字段也继续保留。术语调整不会重命名用户创建的空间、修改 ID、移动数据库或改变访问授权。
 
 ## 用户界面入口
 
@@ -18,7 +18,7 @@
 | 会话标签页 | 否 | 在会话内打开同一工作台，自动跟随所属会话的范围 |
 | 本回合记忆 | 是 | 已完成回合下方的记忆工具摘要；展开后可跳到对应页面 |
 | 存入记忆 | 是 | 已定稿助手回复旁的操作；确认后调用监督写入 |
-| 插件页中的 dsh-mnemon 页面 | 是 | 记忆组合、组件页面、存储、界面与备份 |
+| 插件页中的 dsh-tingfeng 页面 | 是 | 记忆组合、组件页面、存储、界面与备份 |
 | `/mnemon` | — | 对话命令入口 |
 | 模型工具 | — | Root Agent 的结构化读写入口 |
 
@@ -39,45 +39,26 @@ Headless 会获得完整模型工具面。它把命令行任务作为普通用�
 
 模型工具、生命周期 hook 与系统调度都使用 `automatic` trigger；Web/RPC 中由用户直接发起的数据面操作使用 `manual` trigger。因此把某层设为 `manual` 会保留人工管理能力，同时拒绝模型工具和自动投影。`memory-system` 与 `status` 属于控制面观察，即使某层关闭也仍可读取。
 
-## 模型工具
+## 模型工具（3.0 固定 7 个）
 
-### 只读工具
+主 Agent 只注册 7 个模型工具，每个工具的操作参数做严格校验（拒绝未声明的额外字段）。旧版通用 View 工具与 9 个已退役工具名见[3.0 迁移说明](../guides/migration-3.0.md#retired-tools)，不再出现在模型工具列表与引导提示词中。
 
-| 工具 | 用途 | Root Agent 路径 |
+| 类别 | 工具 | 说明 |
 |---|---|---|
-| `mnemon_status` | CLI、配置、存储与目录聚合状态 | 直接服务 |
-| `mnemon_memory_bodies` | 读取记忆空间目录、Provider 能力、健康与可用统计 | 直接服务 |
-| `mnemon_recall` | 从一个或多个 active Provider 召回；异构结果排名融合 | 受 pinned Source 权限约束的 Host 直接服务 |
-| `mnemon_related` | 在 `capabilities.related=true` 的记忆空间中遍历关系 | 受 pinned Source 权限约束的 Host 直接服务；Root 默认两跳 |
-| `mnemon_document_search` | 确定性搜索受管档案 | Documents 控制层 |
+| 只读 | `mnemon_recall` | 跨已激活 Memory Space 检索冷库记忆，支持按 `memoryBodyIds` 限定空间 |
+| 只读 | `mnemon_document_search` | 检索项目档案（Documents），只返回有界片段 |
+| 写入 | `mnemon_runtime_memory` | 写入运行时记忆（USER.md / MEMORY.md） |
+| 写入 | `mnemon_document_manage` | 档案管理：`action: 'create'`（含 `title`、`content`）或 `'update'`（含 `id`）在当轮 Source 写入提案内执行；`action: 'archive'`（含 `id`）走机械管理通道 |
+| 写入 | `mnemon_remember` | 机械直写冷库记忆：正文逐字节原样保存、不拆条不加备注；未指定 `memoryBodyId` 时固定写 `default`；已停用或不存在的空间直接报错不自动开启 |
+| 写入 | `mnemon_link` | 机械直写建立两条记忆之间的关联（必填 `sourceId`、`targetId`） |
+| 写入 | `mnemon_forget` | 机械直写删除记忆并释放对应短号（可指定 `memoryBodyId`，默认空间之外不触碰默认短号索引） |
 
-“只读”表示不修改受管正文或长期语义内容。`mnemon_document_search` 命中后仍会更新 `lastAccessedAt`，用于 LRU 排序，因此功能只读不等于磁盘只读。
+### 机械直写与短号收尾
 
-`mnemon_recall` 搜索记忆空间中的记忆，`mnemon_document_search` 搜索项目档案；各自的工具说明写明了这一点，也写明对于冷归档的档案，召回只能找到归档时留在空间里的索引记忆。在 Mnemon Native 空间中，`mnemon_related` 标明每个关联记忆经由哪种边得到（`edgeType`）；时间边和实体边由系统自动添加，数量远多于其他边，所以可以传入 `edge` 只沿一种边查找。其他 Provider 不标明边的类型，也不按 `edge` 筛选。`mnemon_status` 的 `aggregate` 只合计已激活、正常且 Provider 提供统计数据的空间，在 `aggregate.spaces` 中给出空间数，并在 `aggregate.scope` 中说明；`totalInsights` 统计未遗忘的记忆，`deletedInsights` 统计 Provider 保留下来的已遗忘记忆（Mnemon Native 会保留）。
+- 三个冷库写工具（`remember` / `forget` / `link`）不派 LLM 写子代理改写内容，直接经 `SourceSession.mutate` 管理通道提交到 `Memory Spaces` Source，并返回紧凑变更回执（不含正文、`snapshot` 或大段路径）。
+- 写入 `default` 时分配 Z 短号并触发索引防抖回调（`indexSync.debounceMs` 默认 1 分钟即 60000 ms）；写入非 `default` 空间不分配 Z 短号、不触发 default 索引回调。删除记忆成功提交后释放对应空间短号并触发回调。
+- 高级空间管理（建空间、改名、启停、合并等）在网页「记忆空间」页操作；需要完整正文或批量管理时可在终端运行插件生成的 CLI 包装脚本（见 `cliFallback`）。模型引导提示只给一两行包装脚本用法提示，不含任何已退役工具名。
 
-### `writeEnabled=true` 时的工具
-
-| 工具 | 用途 | Root Agent 路径 |
-|---|---|---|
-| `mnemon_runtime_memory` | `add` / `replace` / `remove` 运行时记忆 | 确定性控制；add 溢出时可能启动 worker |
-| `mnemon_document_manage` | 创建、更新或归档档案 | 创建/更新确定性；归档使用 worker，没有记忆空间能接收索引时不经 worker 直接归档到本地 |
-| `mnemon_document_create` | 新建独立档案，不更新或归档已有档案 | 确定性 Source `create` Action；供空闲审查使用 |
-| `mnemon_remember` | 按 Provider 语义沉淀洞察，回执区分已接受与持久提交 | `spawn` write worker |
-| `mnemon_link` | 在支持能力的 Provider 中建立 typed relationship | `spawn` write worker |
-| `mnemon_forget` | 在支持能力的 Provider 中按精确 ID 删除 | 仅限显式操作的 `spawn` write worker；自主蒸馏不含此工具 |
-| `mnemon_memory_body_create` | 由 Agent 创建独立 Mnemon Native 记忆空间；第三方连接只由用户在 WebUI 管理 | `spawn` write worker |
-| `mnemon_memory_body_update` | 更新名称、说明或 active | `spawn` write worker |
-| `mnemon_memory_body_merge` | 非破坏性合并 Mnemon Native 记忆空间 | `spawn` write worker |
-
-worker 内调用同名工具时直接进入服务层，不再递归委派。
-
-写入项目档案后，返回给模型的是它写入的那份档案（带 `contentHash`，不含刚发送的正文，也不含路径）以及 `documents` 中该层的合计：未归档与已归档的数量、未归档的字节数和上限。包含摘录和路径的全部档案目录留在 WebUI 读取的控制面；经由 `mnemon_view_action` 写入项目档案时，返回的也是这样的结果。`mnemon_view_route` 与 `mnemon_view_action` 拒绝 View 未提供的 id 时，会说出提供该操作的工具、简写所对应的完整 id，或 `MNEMON VIEW ROUTES` 列出的 id，不会说出它没有展示的 id。`mnemon_forget` 因本回合的 View 不读取某个空间而被拒绝时，会说出是哪个空间以及原因：空间未激活（是否激活由用户决定，激活后从下一回合起才能遗忘）；它的 Provider 已关闭或未安装；或者它是在本回合开始之后才激活的。
-
-自主 write worker（蒸馏与 supervised writeback 运行）自行决定写入内容，因此宿主在其硬性工具白名单中排除了 `mnemon_forget`：遇到重复或冲突时只能跳过或写入修正后的条目，不能删除已有记忆。请求目标由用户或用户侧流程显式给出的操作（`/mnemon forget`、`mnemon_link` 与记忆空间管理）保留完整 write 工具面。
-
-空闲审查可以搜索档案并调用 `mnemon_document_create`，不能调用 `mnemon_document_manage` 或 `mnemon_view_action`。已有档案覆盖候选时跳过；有新增知识时，新建一份独立档案并引用相关已有档案 ID。Source 的 `create` Action 接收 `title`、`content`，以及可选的 `description`、`sourcePaths`、`sessionIds`；拒绝 `action`、`id` 等额外字段。容量不足时拒绝创建，不归档已有档案。已有的用户档案和 Agent 创建档案都受此保护；显式编辑继续使用原有管理路径。
-
-`mnemon_runtime_memory` 的 `target=memory` 写入支持可选 `branches` 数组（git 分支名）。带分支范围的条目只在会话 workspace 处于所列分支上时投影进每回合 Runtime 快照；无分支标签的条目始终投影。`replace` 时提供 `branches` 修改范围，传空数组清除范围，省略则保持当前范围；该参数对 `target=user` 会被拒绝。
 
 ## 工具准入建议
 
@@ -90,25 +71,20 @@ worker 内调用同名工具时直接进入服务层，不再递归委派。
 
 ## 模型工具与 Mnemon CLI
 
-模型工具和 Mnemon CLI 通过不同的路径访问同一份 Mnemon Native 记忆。工具作用于当前 View 固定的空间，使用 dsh-mnemon 的存储根目录，以及 DSH 管理嵌入时的地址、模型和密钥。CLI 每次只作用于一个 Store：`--store <id>`，否则是 `MNEMON_STORE`，再否则是它的 active 文件；所在的数据目录由 `--data-dir` 决定，否则是 `MNEMON_DATA_DIR`，再否则是 `~/.mnemon`。dsh-mnemon 的全局范围使用同一个目录，所以只要两边看到的 `MNEMON_DATA_DIR` 相同，在终端运行的命令就能访问它的记忆；工作区范围或自定义数据目录需要把该目录作为 `--data-dir` 传入。只有带上对应的 `--store`，才能找到另一个 Store 里的记忆。
+模型工具通过插件内置的 Mnemon CLI（或 `cliPath` 指定的自定义路径）访问冷库；管理员也可以在终端运行同一个 CLI，或运行插件生成的包装脚本：
 
-| 任务 | 模型工具 | Mnemon CLI |
+| 目的 | 模型工具 | 终端命令（在仓库根目录或任意终端执行） |
 |---|---|---|
-| 召回记忆 | `mnemon_recall`：View 中每个已激活的空间 | `mnemon recall` 或 `search`：一个 Store |
-| 搜索项目档案 | `mnemon_document_search` | 无：项目档案是 dsh-mnemon 自己的层 |
-| 沿图谱查看关联记忆 | `mnemon_related`：在 Mnemon Native 空间中每条结果标明 `edgeType`，`edge` 只沿一种边 | `mnemon related <id>` |
-| 保存记忆 | `mnemon_remember`，经由写入任务 Agent | `mnemon remember` |
-| 关联两条记忆 | `mnemon_link` | `mnemon link` |
-| 遗忘记忆 | `mnemon_forget`：View 读取的空间；未激活的空间要等用户激活后的下一回合 | 在指定的 Store 中 `mnemon forget <id>` |
-| 新建空间 | `mnemon_memory_body_create`：一个 Store 及其 dsh-mnemon 登记 | `mnemon store create`：只有 Store；它位于 dsh-mnemon 的数据目录中时，dsh-mnemon 会把它列为未激活的空间 |
-| 重命名、修改说明、激活或取消激活 | `mnemon_memory_body_update` | 无：这些属于 dsh-mnemon |
-| 合并空间 | `mnemon_memory_body_merge` | 导入草稿的 `mnemon import` |
-| 删除空间 | 无：在 WebUI 的记忆空间页面删除 | `mnemon store remove`，dsh-mnemon 的登记仍会留下，它下一次检查状态时会在原处创建一个空的 Store |
-| 查看健康状况与数量 | `mnemon_status`：已激活、正常且 Provider 提供统计数据的空间的合计 | `mnemon status`：一个 Store |
-| 向量覆盖率 | 无：Mnemon Native 嵌入设置中的「测试状态」 | `mnemon embed --status` 与 `--all`：一个 Store |
-| 选择 active Store | 无：View 每个回合固定空间 | `mnemon store set`：只影响 CLI 自己的默认值 |
+| 检索冷库 | `mnemon_recall` | `mnemon search "<query>" --data-dir <数据目录>` |
+| 查看一条完整记忆 | 不暴露（避免把长正文塞回上下文） | 包装脚本 `show <entry-id>` |
+| 写入记忆 | `mnemon_remember` | 包装脚本 `remember "<text>"`（默认写 default） |
+| 建立关联 | `mnemon_link` | 包装脚本 `link <source-id> <target-id>` |
+| 删除记忆 | `mnemon_forget` | 包装脚本 `forget <entry-id>` |
+| 查看状态与空间列表 | 网页状态页 / `/mnemon status` | `mnemon status --data-dir <数据目录>`、`mnemon store list --data-dir <数据目录>` |
+| 空间管理（建/改名/启停/合并） | 网页「记忆空间」页 | 网页操作或包装脚本 `store ...` |
 
-模型从不删除空间，也不切换 Mnemon 的 active Store；这些由用户决定。
+包装脚本路径与开关见[配置参考](configuration.md)。默认内置 CLI 开箱即用，无需全局安装 Mnemon CLI。
+
 
 ## `/mnemon` 命令
 
@@ -138,8 +114,8 @@ Mnemon 在 DSH 中展示的一切都注册到 DSH 自己的界面区域。对话
 | `conversation.chat.turnTail` | list，`id=dsh-tingfeng/skill-tail` | `skills.hints` 开启时：通过 `skill-activity` 列出每个完成回合用到的技能，以及随后复盘的状态和仍在等待的建议；没有内容的回合不渲染 |
 | `conversation.chat.assistant-actions` | list，`id=mnemon-save` | 通过 `assistant-message` 读取已定稿文本；只在用户确认后调用 `supervise` |
 | `conversation.session.header.lineage` | DSH 官方条目的低优先级副本 | 任务 Agent 会话页眉只统计该 Agent 自己的 token，不含其 fork 来源的日志 |
-| `plugins.bundle.config` | keyed，`dsh-mnemon` | 插件页中 dsh-mnemon 页面上的全部配置 |
-| `plugins.row.config` | keyed，`dsh-mnemon#<row>` | 每个随包组件的行打开的页面，含该组件注册的设置 |
+| `plugins.bundle.config` | keyed，`dsh-tingfeng` | 插件页中 dsh-tingfeng 页面上的全部配置 |
+| `plugins.row.config` | keyed，`dsh-tingfeng#<row>` | 每个随包组件的行打开的页面，含该组件注册的设置 |
 | `plugins.detail.actions` | list，`id=dsh-tingfeng/open-workspace` | 从插件详情页打开记忆系统 |
 | `sidebar.panellist` 与 `main` | `id=mnemon-skills` | `skills.sidebar` 开启时：技能管理在记忆系统之后的独立侧边栏入口与页面，此时记忆系统不再显示技能管理页 |
 
@@ -184,7 +160,7 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 |---|---|
 | `status` / `status-summary` | 服务、版本、生命周期、档案、存储与工作区上下文及当前 Memory System 描述符；`status-summary` 不等待任何 Provider I/O |
 | `memory-system` | Serving/候选评估、脱敏 Source 实例描述符与当前参与配置 |
-| `versions` | Mnemon CLI 与 dsh-mnemon 的当前 / 最新版本和安装来源 |
+| `versions` | Mnemon CLI 与 dsh-tingfeng 的当前 / 最新版本和安装来源 |
 | `task-agent-models` | 独立任务 Agent 可用的模型 |
 | `runtime-memory` | 运行时快照 |
 | `documents` / `document` / `document-search` | 档案目录、正文与确定性搜索 |
@@ -254,7 +230,7 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 
 同步载荷始终是完整的 Mnemon Pack：Pack manifest 的 `scope` 只能是 `full` 或恰好一个组件，因此无法表示持久化的组件选择，组件筛选只作为 `pull` 的一次性参数存在。仓库地址是唯一没有默认值的配置项：分支、远端目录、提交者姓名或邮箱留空时，分别回落到默认分支、默认目录，或本机 Git 已有的提交身份。`configure`、`push`、`pull` 以及每个会改动状态的 `github-` endpoint 都要求 `writeEnabled: true`，否则返回与 pack 导入相同的只读拒绝。
 
-`config.authorName` / `authorEmail` 返回保存的选择，而不是解析后的实际提交身份。字段留空或完整的默认组合 `dsh-mnemon sync` / `mnemon@localhost` 都使用镜像中的 Git 身份；自定义组合的非空字段优先于 Git 配置及继承的 author/committer 环境变量。Git 身份缺失的字段才回退到占位值。读取或使用此选择不会迁移保存的文件。
+`config.authorName` / `authorEmail` 返回保存的选择，而不是解析后的实际提交身份。字段留空或完整的默认组合 `dsh-tingfeng sync` / `mnemon@localhost` 都使用镜像中的 Git 身份；自定义组合的非空字段优先于 Git 配置及继承的 author/committer 环境变量。Git 身份缺失的字段才回退到占位值。读取或使用此选择不会迁移保存的文件。
 
 凭据与网络：
 
@@ -289,7 +265,7 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 |---|---|---|
 | `/dsh-tingfeng-view` | `dashboard` | 已安装组件、当前主策略、当前会话的 View 与回合活动，以及此处能否安装组件 |
 | `/dsh-tingfeng-view` | `preview` | 按当前修订校验拟保存的组合，不写入 |
-| `/dsh-tingfeng-view` | `inspect-plugin` | 读取组件包的 registry manifest：版本、`dsh-mnemon` peer 范围，以及当前 Profile 是否已安装 |
+| `/dsh-tingfeng-view` | `inspect-plugin` | 读取组件包的 registry manifest：版本、`dsh-tingfeng` peer 范围，以及当前 Profile 是否已安装 |
 | `/dsh-tingfeng-view-settings` | `apply` | 保存经确认的组合：主策略、组件开关与选项 |
 | `/dsh-tingfeng-view-settings` | `install-plugin` | 用 DSH CLI 把经确认的包版本安装到当前 Profile |
 
@@ -301,7 +277,7 @@ Core 发布 `ctx.mnemonMemory: MnemonMemoryService`，实际服务只提供 `ins
 
 | 入口 | 职责 |
 |---|---|
-| `dsh-mnemon` | DSH Host 与默认 Starter |
+| `dsh-tingfeng` | DSH Host 与默认 Starter |
 | `dsh-tingfeng/core` | 不带 Host/UI 的、Source 无关的 `ctx.mnemonMemory` 服务 |
 | `dsh-tingfeng/contracts` | JSON 安全的 manifest、facts、ViewSpec、View、Evidence、Receipt |
 | `dsh-tingfeng/extension-sdk` | Source/Strategy 定义、生命周期注册与校验 |
@@ -310,7 +286,7 @@ Core 发布 `ctx.mnemonMemory: MnemonMemoryService`，实际服务只提供 `ins
 | `dsh-tingfeng-source-memory-spaces/provider-sdk` | Memory Spaces 自己的 Provider 子模块协议 |
 | `dsh-tingfeng-source-memory-spaces/testing` | Provider 驱动测试夹具 |
 
-通用模型工具 `mnemon_view_route`、`mnemon_view_action` 只执行当前 View 内的 route/offer；原有具名工具保留默认工作流。具名工具作用于其 Source 类型的 Starter 实例（Entry `mnemon-source-<type>`，嵌套在 include 下时也是），或该类型唯一的 Source。多个运行时 Source 都提供 `mutate` 时，`mnemon_runtime_memory` 写入 Starter 的运行时 Source；否则写入 View 唯一允许它写的那个。其他实例的 offer 由 View 列出，供 `mnemon_view_action` 使用。浏览器管理使用 `source-management-catalog`、`source-management-read`、`source-management-mutate` 与可选 `source-assistance`，Host/Source 检查实例、确认、修订与当前权限。内部 RPC 名称不是插件 SDK，页面应使用限定实例的管理客户端。见[插件开发](../development/extensions.md)。
+通用模型工具 具名模型工具、具名模型工具 只执行当前 View 内的 route/offer；原有具名工具保留默认工作流。具名工具作用于其 Source 类型的 Starter 实例（Entry `mnemon-source-<type>`，嵌套在 include 下时也是），或该类型唯一的 Source。多个运行时 Source 都提供 `mutate` 时，`mnemon_runtime_memory` 写入 Starter 的运行时 Source；否则写入 View 唯一允许它写的那个。其他实例的 offer 由 View 列出，供 具名模型工具 使用。浏览器管理使用 `source-management-catalog`、`source-management-read`、`source-management-mutate` 与可选 `source-assistance`，Host/Source 检查实例、确认、修订与当前权限。内部 RPC 名称不是插件 SDK，页面应使用限定实例的管理客户端。见[插件开发](../development/extensions.md)。
 
 ## 国际化范围
 

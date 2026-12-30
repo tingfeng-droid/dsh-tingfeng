@@ -4,7 +4,7 @@
 
 ## 环境与命令
 
-插件的 Node engine 下限为 20；锁定的完整 DSH 开发 Profile 是已发布的 0.2.1-rc.5 候选版；该 Profile 与构建工具组合需要 Node `^22.19.0 || >=24.11.0`。DSH 0.2.2 RC 验收使用 Node 24.22.2。Root、Source Client 测试和外部制品消费者均使用该依赖族，`dsh-client-store` 提供子 Agent projection 适配器使用的公开 selector 类型。CI 另在 Node 20 冒烟导入公开 Node 入口。DSH 0.2.0-rc.2 同样受支持：`tests/dsh-host-compatibility.spec.ts` 对全部 19 个包的清单执行 DSH 自己的安装前兼容检查，覆盖受支持与不受支持的版本；CI 还会在 Node 22.19.0 上使用已安装的 0.2.0-rc.2、0.2.1-rc.3 和 0.2.1-rc.5 运行根测试。已发布的 0.2.2-rc.1 CI 目标使用 Node 24.22.2；该 Host 要求 Node 24.9.0 或以上。不再对 alpha 版本进行兼容适配或 CI 验证。打包 Starter 同时在锁定基线与 RC1 上验收，覆盖安装、保留数据的升级、设置保存与重启、停用 Starter 以及同时启用所有可选策略。开发依赖仍锁定 0.2.1-rc.5，以保留 Node 22 和旧版宿主验证。要自己在另一个安装上运行：
+插件的 Node engine 下限为 20；锁定的完整 DSH 开发 Profile 是已发布的 0.2.1-rc.5 候选版；该 Profile 与构建工具组合需要 Node `^22.13.0 || >=24.11.0`。DSH 0.2.2 RC 验收使用 Node 24.22.2。Root、Source Client 测试和外部制品消费者均使用该依赖族，`dsh-client-store` 提供子 Agent projection 适配器使用的公开 selector 类型。CI 另在 Node 20 冒烟导入公开 Node 入口。DSH 0.2.0-rc.2 同样受支持：`tests/dsh-host-compatibility.spec.ts` 对全部 19 个包的清单执行 DSH 自己的安装前兼容检查，覆盖受支持与不受支持的版本；CI 还会在 Node 22.13.0 上使用已安装的 0.2.0-rc.2、0.2.1-rc.3 和 0.2.1-rc.5 运行根测试。已发布的 0.2.2-rc.1 CI 目标使用 Node 24.22.2；该 Host 要求 Node 24.9.0 或以上。不再对 alpha 版本进行兼容适配或 CI 验证。打包 Starter 同时在锁定基线与 RC1 上验收，覆盖安装、保留数据的升级、设置保存与重启、停用 Starter 以及同时启用所有可选策略。开发依赖仍锁定 0.2.1-rc.5，以保留 Node 22 和旧版宿主验证。要自己在另一个安装上运行：
 
 ```sh
 npm install --global --prefix <目录> @deepseek-ai/dsh@0.2.0-rc.2
@@ -72,7 +72,7 @@ pnpm --filter dsh-tingfeng-source-runtime verify
 | Host | 默认组合、配置/数据范围、工具、监督流程、RPC 权限、回执与体验 |
 | 制品 | 所有公开入口、独立安装/构建/测试、外部组合与浏览器制品 |
 
-工作区身份、Client 平台边界和委派工作区范围测试还会在 Windows 的 Node 22.19 与 24 上运行。它们覆盖真实文件系统错误和 junction 别名，并包含模拟 Windows 对文件后代返回 `ENOENT` 的跨平台回归；该模拟不能替代真实 Windows 运行。
+工作区身份、Client 平台边界和委派工作区范围测试还会在 Windows 的 Node 22.13 与 24 上运行。它们覆盖真实文件系统错误和 junction 别名，并包含模拟 Windows 对文件后代返回 `ENOENT` 的跨平台回归；该模拟不能替代真实 Windows 运行。
 
 `tests/bundle-activation.spec.mjs` 用正式发布的 DSH Loader 启动临时激活计数器，覆盖 Starter 的全部十九个包。它验证旧版 `mnemon` 配置／停用目标及组件独立选择，再调用正式插件管理器：真实组件和 bundle 开关必须在重载、重启后保持，核心总开关必须停止全部运行中的子项，任何包都不能留下重复实例。两组用例都在锁定的宿主上运行；设置 `MNEMON_BUNDLE_TEST_PROFILE=/absolute/profile` 可改为检查另一份安装。夹具子进程不继承 `pnpm exec` 注入的 `NODE_PATH`：DSH 0.2 通过 Node 的搜索路径（包括 `NODE_PATH`）为插件包选路，继承它会解析到本仓库的真实插件而不是夹具包。夹具创建自己的临时 profile，不修改所提供的安装。它验证生命周期契约；真实 Mnemon 行为仍由制品 Headless 和 WebUI 检查负责。最后它核对 DSH 的配置 schema 收集器只把 Starter 的组件组报告为无法识别的树载体（已知取舍，见[兼容性说明](../reference/compatibility.md#安装后直接启用-starter)），不允许出现其他错误。执行 `node --expose-internals tests/fixtures/bundle-activation.mjs /absolute/profile manager --check-declared-rows` 可额外要求每个声明的 bundle 组件都可由管理器操作；该诊断会在 DSH 0.2.0 已知的原生 group 列表缺陷处失败，见[兼容性说明](../reference/compatibility.md#dsh-020-上的-bundle-组件列表)。
 
@@ -148,7 +148,7 @@ pnpm e2e:serve
 `pnpm e2e:serve` 接受下列选项，分为两类：
 
 - **准备类选项**改动 profile、模型桩或 WebUI 的运行方式：`--strategy-extensions`、`--live-model`、`--log-model-requests`、`--native-directory-picker`、`--plugin`、`--better-sidebar`、`--electron`、`--trusted-host`、`--remote-management`、`--without-mnemon-cli`、`--second-runtime`、`--review-failure`、`--runtime-archive` 与 `--archive-copies`。最后两个还会在回环地址上启动替身服务：一个 Hindsight 服务和一个响应缓慢的嵌入服务。
-- **脚本化模型**决定模型在某项检查中做什么：`--document-protection`、`--review-evidence`、`--document-archive`、`--openviking-write`、`--runtime-routing`、`--result-tool-cache`、`--runtime-write-scope`、`--legacy-session-replay`、`--idle-review`、`--review-layers`、`--strict-template`、`--general-strategy`、`--exact-id`、`--save-action`、`--profile-compaction`、`--remember-target`、`--recall-budget` 与 `--docs-demo`。同一时间只运行一个脚本化模型，所以请一次只用一个：同时给出多个时，以 `scripts/serve-e2e.mjs` 中排在最前的为准；`--live-model` 会关闭全部脚本化模型。它们都可以与准备类选项组合。
+- **脚本化模型**决定模型在某项检查中做什么：`--document-protection`、`--review-evidence`、`--document-archive`、`--openviking-write`、`--runtime-routing`、`--result-tool-cache`、`--runtime-write-scope`、`--legacy-session-replay`、`--strict-template`、`--general-strategy`、`--exact-id`、`--save-action`、`--profile-compaction`、`--remember-target`、`--recall-budget` 与 `--docs-demo`。同一时间只运行一个脚本化模型，所以请一次只用一个：同时给出多个时，以 `scripts/serve-e2e.mjs` 中排在最前的为准；`--live-model` 会关闭全部脚本化模型。它们都可以与准备类选项组合。
 
 除了这些替身服务，以及 `--openviking-write` 需要的 OpenViking 协议夹具，存储、工具、传输和浏览器都是真实运行，不使用个人凭据或记忆。每个夹具都以自己的前缀输出各步，前缀见表格。完整步骤以及修复前后的结果见对应记录；每个选项背后的文件见 [scripts/README.md](../../../scripts/README.md)（英文）。
 
@@ -175,8 +175,6 @@ pnpm e2e:serve
 | `--runtime-archive` | 一个记录所接收写入的回环 Hindsight 替身，以及 300 字节的工作记忆上限。在记忆空间页面用夹具输出的地址启用 Hindsight，再添加超过上限的工作记忆条目。`Runtime archive accepted writes:` | #240 | 归档目标 |
 | `--runtime-write-scope` | 与 `MNEMON_CLI_PATH` 和 `--strategy-extensions` 一起使用，并启动全新临时夹具：工作记忆上限 512 字节，脚本模型限制子 Agent 调用次数，且需要真实的 create/update 回执。发送 `archive-scope-250`；`archive-scope-250 retry` 在新回合重试。`Runtime write scope:` | #250 | Runtime 写入范围 |
 | `--legacy-session-replay` | 与 `--strategy-extensions` 一起使用：只有修复后的旧会话重放出历史 call/result ID 与正文时，回环续写服务器才作答。`Legacy replay:` | #251 | 旧会话修复 |
-| `--idle-review` | 与 `--strategy-extensions` 一起使用：防抖与最小尝试间隔均为 5 秒，每会话审查一次，审查写入后故意失败。连续发送两个至少 150 字符的用户回合。`Idle review:` | #100、#255 | 空闲审查限制 |
-| `--review-layers` | 空闲窗口 5 秒、每个会话只审查一次，审查先把一条事实写成档案，再写入工作记忆。按记录中验证数据的两轮发送。`Review layers:` | #319 | 每轮审查只写一层 |
 | `--strict-template` | 回环模型的行为与 Ollama 0.33 运行“要求用户查询的聊天模板”时一致，空闲审查 5 秒后运行、每会话一次。连续发送两个至少 150 字符的用户回合。`Strict template:` | #327 | 子 Agent 的用户消息 |
 | `--general-strategy` | 选中通用策略并停用分层策略。先发送 `general-strategy-check remember`，再发送 `general-strategy-check recall`。`General strategy:` | — | 主策略选择 |
 | `--second-runtime` | 只能与 `--general-strategy` 一起使用：在 Starter 的运行时 Source 旁再挂载一个 `mnemon-source-runtime-global`，数据目录单独存放。发送 `general-strategy-check remember`；`General strategy:` 组合行会给出 `otherRuntimeOffer` | #397 | 默认运行时实例 |

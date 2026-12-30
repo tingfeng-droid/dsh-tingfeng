@@ -2,40 +2,41 @@
 
 **简体中文** | [English](../../en/guides/installation.md) | [文档中心](../README.md)
 
-本页写给第一次使用的你：从一台还没装过 DeepSeek Harness（DSH）的电脑开始，装好 dsh-mnemon，并让对话用上第一条记忆，大约需要 10 分钟。已经在用 DSH？直接跳到[第 3 步](#3-安装并启用-dsh-mnemon)。
+本页写给第一次使用的你：从一台还没装过 DeepSeek Harness（DSH）的电脑开始，装好 dsh-tingfeng，并让对话用上第一条记忆，大约需要 10 分钟。已经在用 DSH？直接跳到[第 3 步](#3-安装并启用-dsh-tingfeng)。
 
-**在插件页添加 dsh-mnemon：输入包名、安装、立即启用，侧栏随即出现记忆系统**
+**在插件页添加 dsh-tingfeng：输入包名、安装、立即启用，侧栏随即出现记忆系统**
 
-本页截图与录屏来自真实的 DSH 0.2.0-rc.1 与 dsh-mnemon 0.5.19，采集方式见安装图集。
+本页截图与录屏来自真实的 DSH 0.2.0-rc.1 与 dsh-tingfeng 0.5.19，采集方式见安装图集。
 
 ## 选择使用方式
 
-| 方式 | 适合 | 在哪里安装 dsh-mnemon |
+| 方式 | 适合 | 在哪里安装 dsh-tingfeng |
 |---|---|---|
 | **网页（推荐）** | 在浏览器中使用 DSH，最容易开始 | 网页左侧的**插件 → 添加插件** |
 | **桌面版** | 已经装好 DeepSeek Harness 桌面版 | 桌面版左侧的**插件 → 添加插件**，见[桌面版](#6-桌面版) |
-| **命令行与 Headless** | 服务器、脚本和一次性任务 | `dsh plugin --profile <名称> add dsh-mnemon`，见[命令行与 Headless](#7-命令行与-headless) |
+| **命令行与 Headless** | 服务器、脚本和一次性任务 | `dsh plugin --profile <名称> add dsh-tingfeng`，见[命令行与 Headless](#7-命令行与-headless) |
 
-三种方式安装的是同一个 dsh-mnemon。默认情况下，记忆保存在本机的 `~/.mnemon`，网页和桌面版共用这份记忆。
+三种方式安装的是同一个 dsh-tingfeng。默认情况下，记忆保存在本机的 `~/.mnemon`，网页和桌面版共用这份记忆。
 
 ## 1. 准备 Node.js、pnpm 与 Mnemon CLI
 
 | 工具 | 用途 | 是否必需 |
 |---|---|---|
-| [Node.js](https://nodejs.org/) 22.19 或更高（推荐 22 或 24 LTS） | 运行 DSH | 必需 |
-| pnpm | DSH 安装插件时调用它；没有它，插件页会提示“没有找到 pnpm，无法安装” | 必需 |
-| Mnemon CLI | 记忆空间默认的本地存储 Mnemon Native 需要它；运行时记忆与项目档案不需要 | 推荐，也可以以后再装 |
+| [Node.js](https://nodejs.org/) 22.13 或更高（`>=22.13.0`） | 运行 DSH（`node:sqlite` 从 22.13 起无需实验开关） | 是 |
+| pnpm | DSH 用它安装插件；没有它插件页会提示找不到 pnpm | 是 |
+| Mnemon CLI | **已随包内置**（默认 Mnemon Native 内置 `0.2.10`），开箱即用 | 无需另装；只有自定义版本时才另装并用 `cliPath` 指定 |
 
-装好 Node.js 后，在终端（Windows 上为 PowerShell）中运行：
+装好 Node.js 后，在终端（Windows 用 PowerShell）执行：
 
 ```sh
 node --version
 npm install --global pnpm
-npm install --global @mnemon-dev/mnemon@latest
-mnemon --version
 ```
 
-两个 `--version` 都打印出版本号即可。Homebrew、Go 与 Windows 手工安装等方式见[Mnemon CLI 的其他安装方式](#mnemon-cli-的其他安装方式)。
+`node --version` 应打印 `v22.13.0` 或更高版本。Mnemon Native 默认直接使用包内内置的 Mnemon CLI，无需全局 npm 安装 Mnemon CLI；只有当你想指定自己的 CLI 版本或路径时，才参考[Mnemon CLI 的其他安装方式](#mnemon-cli-的其他安装方式)并在设置中填写 `cliPath`。
+
+> **重要警告：不要把 `dsh-tingfeng` 包内 `cordis.patch.yml` 里的 `insert` 配置块复制到 Profile 的 `cordis.patch.yml`。** 重复插入会造成 loader 条目冲突，导致设置页修改无法保存。正常安装只需在 Profile `package.json` 的 `dependencies` 与 `dsh.profile.bundles` 中引用包名 `dsh-tingfeng`（版本 `3.0.0`）。从 2.x 升级请看[3.0 迁移说明](migration-3.0.md)。
+
 
 ## 2. 启动 DSH
 
@@ -45,7 +46,7 @@ npx @deepseek-ai/dsh web
 
 DSH 在 `http://127.0.0.1:3080` 启动，并自动在浏览器中打开一个带一次性令牌的地址；终端里也会打印这个地址。使用期间保持终端开着，按 `Ctrl+C` 停止 DSH。
 
-- 这条命令使用 npm 上 `latest` 标签的 DSH，撰写本文时为 0.2.1-rc.2，它同时也是 `next` 标签的版本；`npx @deepseek-ai/dsh@0.2.0-rc.2 web` 使用 DSH 0.2.0-rc.2。dsh-mnemon 两者都支持，见[兼容性与升级](../reference/compatibility.md)。
+- 上面命令运行 npm `latest` 标签对应的 DSH 版本。`dsh-tingfeng` 3.0.0 要求 DSH `>=0.3.0`（支持 0.3.x 与 0.4.x，含预发布版），不再支持 0.2.x；详见[兼容与升级](../reference/compatibility.md)。
 - 经常使用时可以全局安装：`npm install --global @deepseek-ai/dsh`，之后运行 `dsh web` 即可；[命令行方式](#7-命令行与-headless)也需要全局安装的 `dsh`。
 
 第一次打开时：
@@ -55,33 +56,33 @@ DSH 在 `http://127.0.0.1:3080` 启动，并自动在浏览器中打开一个带
 
 DSH 首次打开时的“添加一个 API Key 开始使用”对话框，下方是“稍后配置”与“保存并继续”
 
-## 3. 安装并启用 dsh-mnemon
+## 3. 安装并启用 dsh-tingfeng
 
 1. 点击左侧的**插件**，再点击右上角的**添加插件**。
-2. 输入 `dsh-mnemon`，点击**安装**。对话框右侧的**安装源**由 DSH 自动选择：你自己选择之前，它会使用响应更快的那个，在中国大陆通常是**中国大陆镜像源**，在其他地区是 **npm 官方源**，一般不需要修改。
+2. 输入 `dsh-tingfeng`，点击**安装**。对话框右侧的**安装源**由 DSH 自动选择：你自己选择之前，它会使用响应更快的那个，在中国大陆通常是**中国大陆镜像源**，在其他地区是 **npm 官方源**，一般不需要修改。
 3. 几秒后显示**已安装**和版本号，点击**立即启用**。不需要重启 DSH。
 4. 左侧出现**记忆系统**，安装就完成了。
 
 | 输入包名并安装 | 安装完成，立即启用 |
 |---|---|
-| **“添加插件”对话框中输入了 dsh-mnemon，安装源为中国大陆镜像源** | **“已安装”对话框显示 dsh-mnemon 版本 0.5.19，下方是“立即启用”** |
+| **“添加插件”对话框中输入了 dsh-tingfeng，安装源为中国大陆镜像源** | **“已安装”对话框显示 dsh-tingfeng 版本 0.5.19，下方是“立即启用”** |
 
 “已安装”卡片中的简介来自软件包信息，所以是英文。插件列表中的名称与说明会跟随界面语言。
 
 习惯命令行时，也可以用下面的命令安装，再按第 2 步启动 DSH；DSH 正在运行时，安装后需要重启它。其余命令见[命令行与 Headless](#7-命令行与-headless)。
 
 ```sh
-npx @deepseek-ai/dsh plugin --profile web add dsh-mnemon
+npx @deepseek-ai/dsh plugin --profile web add dsh-tingfeng
 ```
 
 ### 手动安装后设置无法保存
 
-包内的 `cordis.patch.yml` 是**随 bundle 自动加载的配置层**，启用 `dsh-mnemon` 后 DSH 会加载它。它不是需要复制到 Profile 的模板。再次复制其中的 `insert` 块，会产生 ID 相同的第二组 `mnemon-bundle` 和 `mnemon`，导致设置报错：`Configuration for "mnemon" is overridden by a home patch or command-line overlay`。
+包内的 `cordis.patch.yml` 是**随 bundle 自动加载的配置层**，启用 `dsh-tingfeng` 后 DSH 会加载它。它不是需要复制到 Profile 的模板。再次复制其中的 `insert` 块，会产生 ID 相同的第二组 `mnemon-bundle` 和 `mnemon`，导致设置报错：`Configuration for "mnemon" is overridden by a home patch or command-line overlay`。
 
 如果 Profile 中存在这类重复插入：
 
 1. 停止 DSH，备份对应 Profile 的 `cordis.patch.yml` 和 `package.json`。
-2. 确认该 Profile 的 `package.json` 中 `dsh.profile.bundles` 已包含 `dsh-mnemon`；没有时，先通过插件页或上面的 CLI 安装并启用 bundle，再进行恢复。
+2. 确认该 Profile 的 `package.json` 中 `dsh.profile.bundles` 已包含 `dsh-tingfeng`；没有时，先通过插件页或上面的 CLI 安装并启用 bundle，再进行恢复。
 3. 将复制条目中自定义过的值保留到对应组件 ID 的一条顶层覆盖中，例如 `- id: mnemon` 或 `- id: mnemon-source-skills`。与已有覆盖逐项核对合并：`config` 覆盖的是完整对象，不是逐字段追加。
 4. 从 Profile patch 中移除复制的 **Mnemon 插入项**，保留其他插件、注释和覆盖。如果同一个 `insert` 块还有其他插件，只移除其中的 Mnemon 项；空的 `insert` 块也应移除。
 5. 如需在 Profile 中明确启用 bundle，只保留以下顶层行；子组件由包自动提供：
@@ -101,10 +102,10 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-mnemon
 点击**记忆系统**，默认打开**状态**页：
 
 - 顶栏显示**已连接 · 分层策略**；
-- **记忆引擎**卡片显示 `dsh-mnemon 0.5.19` 或更新的版本；
+- **记忆引擎**卡片显示 `dsh-tingfeng 0.5.19` 或更新的版本；
 - 装好 Mnemon CLI 时，**记忆 Provider** 中的 Mnemon Native 显示“服务就绪”和 CLI 版本。没有装时显示“未找到 Mnemon CLI”，运行时记忆与项目档案照常使用。
 
-**记忆系统的状态页：dsh-mnemon 0.5.19、三个记忆层，以及显示 Mnemon 0.2.7 的 Mnemon Native**
+**记忆系统的状态页：dsh-tingfeng 0.5.19、三个记忆层，以及显示 Mnemon 0.2.7 的 Mnemon Native**
 
 ## 5. 保存第一条记忆
 
@@ -122,18 +123,18 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-mnemon
 
 ## 6. 桌面版
 
-DeepSeek Harness 桌面版的**插件**页与网页相同：**插件 → 添加插件 → 输入 `dsh-mnemon` → 安装 → 立即启用**。
+DeepSeek Harness 桌面版的**插件**页与网页相同：**插件 → 添加插件 → 输入 `dsh-tingfeng` → 安装 → 立即启用**。
 
 - 桌面版使用它自己的 `desktop` profile。从 DSH 0.2 起，命令行不再管理这个 profile，请在桌面版的插件页中安装和管理插件。
-- 桌面版窗口从应用自己的 `dsh-app://app/` 地址加载。dsh-mnemon 0.5.18 及更早的版本会把它当成远程页面，于是记忆系统和插件设置变为只读（[#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)）。0.5.19 已修复，更新 dsh-mnemon 即可，不需要修改配置。
-- DSH 的插件页不能更新已安装的插件。请在**记忆系统 → 状态 → 检查版本 → 更新**中更新 dsh-mnemon，它如何安装新版本见[版本检查与更新](./operations.md#版本检查与更新)。dsh-mnemon 0.5.21 及更早的版本在桌面版中做不到这一点；在 DSH 0.2.1 上，0.5.30 及更早的版本也做不到，更新会停在 `already-installed`。从这些版本更新一次即可：在插件页**卸载** dsh-mnemon，再通过**添加插件**重新安装，输入检查版本显示的最新版本，例如 `dsh-mnemon@0.5.40`。记忆数据与设置都会保留。
-- 在桌面版中更新 dsh-mnemon 后，完全退出应用再重新打开（macOS 上按 `Cmd+Q`），新版本才会加载。更新后出现报错时，处理方法见[常见问题](#常见问题)。
+- 桌面版窗口从应用自己的 `dsh-app://app/` 地址加载。dsh-tingfeng 0.5.18 及更早的版本会把它当成远程页面，于是记忆系统和插件设置变为只读（[#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)）。0.5.19 已修复，更新 dsh-tingfeng 即可，不需要修改配置。
+- DSH 的插件页不能更新已安装的插件。请在**记忆系统 → 状态 → 检查版本 → 更新**中更新 dsh-tingfeng，它如何安装新版本见[版本检查与更新](./operations.md#版本检查与更新)。dsh-tingfeng 0.5.21 及更早的版本在桌面版中做不到这一点；在 DSH 0.2.1 上，0.5.30 及更早的版本也做不到，更新会停在 `already-installed`。从这些版本更新一次即可：在插件页**卸载** dsh-tingfeng，再通过**添加插件**重新安装，输入检查版本显示的最新版本，例如 `dsh-tingfeng@0.5.40`。记忆数据与设置都会保留。
+- 在桌面版中更新 dsh-tingfeng 后，完全退出应用再重新打开（macOS 上按 `Cmd+Q`），新版本才会加载。更新后出现报错时，处理方法见[常见问题](#常见问题)。
 
 ## 7. 命令行与 Headless
 
 本节写给服务器、脚本、一次性任务和开发检出。需要：
 
-- [兼容性与升级](../reference/compatibility.md)列出的 DSH 版本、Node.js `^22.19.0 || >=24.0.0`，以及 pnpm；
+- [兼容性与升级](../reference/compatibility.md)列出的 DSH 版本、Node.js `>=22.13.0`，以及 pnpm；
 - 一个能够创建独立任务 Agent 的 DSH 模型路由，任务 Agent 如何启动见 [Provider 要求](../reference/configuration.md#provider-要求)；
 - 仅在使用 Mnemon Native 时需要 Mnemon CLI，安装方式见[第 1 步](#1-准备-nodejspnpm-与-mnemon-cli)或 [Mnemon CLI 的其他安装方式](#mnemon-cli-的其他安装方式)；其他 Provider 连接各自的服务。
 
@@ -145,25 +146,25 @@ dsh --version
 npm view @deepseek-ai/dsh dist-tags
 ```
 
-把 dsh-mnemon 安装到带完整工作台的 Web profile，然后启动 DSH；DSH 正在运行时则重启它：
+把 dsh-tingfeng 安装到带完整工作台的 Web profile，然后启动 DSH；DSH 正在运行时则重启它：
 
 ```sh
-dsh plugin --profile web add dsh-mnemon
+dsh plugin --profile web add dsh-tingfeng
 dsh web
 ```
 
 开发检出改用绝对路径安装：
 
 ```sh
-dsh plugin --profile web add "link:/absolute/path/to/dsh-mnemon"
+dsh plugin --profile web add "link:/absolute/path/to/dsh-tingfeng"
 ```
 
 ### Headless
 
-不同 profile 的插件互不影响。一次性任务也要用记忆时，把 dsh-mnemon 另外安装到 Headless profile；开发检出同样使用 `link:` 路径：
+不同 profile 的插件互不影响。一次性任务也要用记忆时，把 dsh-tingfeng 另外安装到 Headless profile；开发检出同样使用 `link:` 路径：
 
 ```sh
-dsh plugin --profile headless add dsh-mnemon
+dsh plugin --profile headless add dsh-tingfeng
 dsh --profile headless "回答前先检查持久化的项目上下文。"
 ```
 
@@ -172,13 +173,13 @@ Headless 会挂载与 Web Agent 相同的运行时上下文、项目档案、记
 ### 更新与卸载
 
 ```sh
-dsh plugin --profile web update dsh-mnemon
-dsh plugin --profile web remove dsh-mnemon
+dsh plugin --profile web update dsh-tingfeng
+dsh plugin --profile web remove dsh-tingfeng
 ```
 
 - 更新后重启 DSH，新版本才会加载。
 - 新版本发布后的 24 小时内，pnpm 11 的 `update` 会停留在已安装的版本，这时请带版本号安装新版本，见[常见问题](#常见问题)。
-- 在网页和桌面版中，**记忆系统 → 状态 → 检查版本 → 更新**会像 `dsh plugin add dsh-mnemon@<版本>` 那样安装确切的新版本，因此不受 24 小时规则的限制。在 DSH 0.2.1 上，dsh-mnemon 0.5.30 及更早的版本会在这里停在 `already-installed`。从这些版本更新一次即可：网页先退出 DSH，运行 `dsh plugin --profile web add dsh-mnemon@<版本>`，再启动 DSH；桌面版在插件页**卸载** dsh-mnemon，再通过**添加插件**以 `dsh-mnemon@<版本>` 重新安装。见[版本检查与更新](./operations.md#版本检查与更新)。
+- 在网页和桌面版中，**记忆系统 → 状态 → 检查版本 → 更新**会像 `dsh plugin add dsh-tingfeng@<版本>` 那样安装确切的新版本，因此不受 24 小时规则的限制。在 DSH 0.2.1 上，dsh-tingfeng 0.5.30 及更早的版本会在这里停在 `already-installed`。从这些版本更新一次即可：网页先退出 DSH，运行 `dsh plugin --profile web add dsh-tingfeng@<版本>`，再启动 DSH；桌面版在插件页**卸载** dsh-tingfeng，再通过**添加插件**以 `dsh-tingfeng@<版本>` 重新安装。见[版本检查与更新](./operations.md#版本检查与更新)。
 - 换用另一个 DSH 版本之前，请按[升级顺序](../reference/compatibility.md#升级顺序)操作。
 - 卸载只移除插件注册，不会删除全局、工作区或自定义目录中的任何记忆数据。
 
@@ -187,6 +188,9 @@ dsh plugin --profile web remove dsh-mnemon
 如果需要通过云端域名访问 Web profile，不要直接发布 3080 端口。DSH 通过 Host 启动时输出的一次性 URL 建立浏览器会话，并用它认证全部 Mnemon RPC 与 stream。请按[云端 WebUI](./operations.md#cloud-hosted-webui)同时配置 HTTPS 反向代理或访问网关与可信 authority，再打开该启动 URL。
 
 ## Mnemon CLI 的其他安装方式
+
+默认内置 CLI 无需执行本节任何步骤；本节只在你想用自定义 Mnemon CLI 并通过 `cliPath` 指定时适用。
+
 
 只有 Mnemon Native 使用 Mnemon CLI。请在运行 DSH 的那台机器上安装。推荐使用第 1 步的 npm 命令（Node.js 22+，macOS、Linux 与 Windows 通用），之后用 `mnemon update` 更新；状态页识别到所属 npm 安装时，也可以用“检查版本”中的更新操作。从 Homebrew、Go 或下载的二进制迁移到 npm 时，让 npm 全局命令目录在 PATH 中优先于旧命令，并同步调整 `MNEMON_CLI_PATH` / `mnemon.cliPath`。改变宿主环境后重启 DSH，再在状态页核对可执行文件路径。
 
@@ -237,7 +241,7 @@ $mnemon = Join-Path $mnemonBin 'mnemon.exe'
 & $mnemon --version
 ```
 
-Windows 上，dsh-mnemon 会从 `PATH`、导出的 `GOBIN` 或 `GOPATH`、默认 `%USERPROFILE%\go\bin`、`%LOCALAPPDATA%\Programs\mnemon` 和 Program Files 中发现原生 `mnemon.exe`。同时支持官方 npm 的 `mnemon.cmd` 启动器：验证包身份后通过 Node 调用其 JavaScript 入口，全程不使用 shell。其他 `.cmd` 与 `.bat` wrapper 仍不受支持。
+Windows 上，dsh-tingfeng 会从 `PATH`、导出的 `GOBIN` 或 `GOPATH`、默认 `%USERPROFILE%\go\bin`、`%LOCALAPPDATA%\Programs\mnemon` 和 Program Files 中发现原生 `mnemon.exe`。同时支持官方 npm 的 `mnemon.cmd` 启动器：验证包身份后通过 Node 调用其 JavaScript 入口，全程不使用 shell。其他 `.cmd` 与 `.bat` wrapper 仍不受支持。
 
 DSH 内嵌在 Electron 桌面主进程时，经过验证的 npm 启动器会在子进程中以 `ELECTRON_RUN_AS_NODE=1` 运行，覆盖记忆命令、版本检查和 npm 更新，并保留已保存的 embedding 设置。桌面应用自身的环境变量不变。如果桌面壳关闭了 Electron 的 `runAsNode` fuse，请将 `mnemon.cliPath` 指向当前平台的 Mnemon 原生二进制，详见[故障排查](./operations.md#故障排查)。
 
@@ -252,15 +256,15 @@ mnemon:
 
 ## 常见问题
 
-### 安装时提示“dsh-mnemon@… 与 DSH … 不兼容”
+### 安装时提示“dsh-tingfeng@… 与 DSH … 不兼容”
 
-**插件安装失败：dsh-mnemon@0.5.18 与 DSH 0.2.0-rc.1 不兼容，下方有“编辑”与“重试”**
+**插件安装失败：dsh-tingfeng@0.5.18 与 DSH 0.2.0-rc.1 不兼容，下方有“编辑”与“重试”**
 
-DSH 在安装插件前，以及每次启动时，都会检查插件声明支持的 DSH 版本，不包含自身版本的插件会被拒绝。截图中是 DSH 0.2.0-rc.1 拒绝只声明支持 DSH 0.1.7 的 dsh-mnemon 0.5.18；各 DSH 接受哪些版本，见[兼容性与升级](../reference/compatibility.md)。
+DSH 在安装插件前，以及每次启动时，都会检查插件声明支持的 DSH 版本，不包含自身版本的插件会被拒绝。截图中是 DSH 0.2.0-rc.1 拒绝只声明支持 DSH 0.1.7 的 dsh-tingfeng 0.5.18；各 DSH 接受哪些版本，见[兼容性与升级](../reference/compatibility.md)。
 
-- 先确认 npm 上的版本：`npm view dsh-mnemon version`。
-- 新版本发布后的 24 小时内，pnpm 默认不会选用刚发布的版本，会改装一个较早的版本，于是出现这个提示；一天内连续发布时会退得更早。DSH 接受这个较早的版本时，DSH 0.2.1 的**添加插件**会说明实际安装的版本，DSH 0.2.0 则没有提示，请在状态页核对版本号。此时点击**编辑**，输入带版本号的 `dsh-mnemon@0.5.40`（以 `npm view` 显示的版本为准），再点击**安装**；命令行为 `dsh plugin --profile web add dsh-mnemon@0.5.40`。也可以等 24 小时后重试。
-- 用带版本号的方式安装后，profile 会固定在这个版本。之后在新版本发布满一天后运行 `dsh plugin --profile web update --latest dsh-mnemon` 升级；一天之内同样带版本号安装新版本。
+- 先确认 npm 上的版本：`npm view dsh-tingfeng version`。
+- 新版本发布后的 24 小时内，pnpm 默认不会选用刚发布的版本，会改装一个较早的版本，于是出现这个提示；一天内连续发布时会退得更早。DSH 接受这个较早的版本时，DSH 0.2.1 的**添加插件**会说明实际安装的版本，DSH 0.2.0 则没有提示，请在状态页核对版本号。此时点击**编辑**，输入带版本号的 `dsh-tingfeng@0.5.40`（以 `npm view` 显示的版本为准），再点击**安装**；命令行为 `dsh plugin --profile web add dsh-tingfeng@0.5.40`。也可以等 24 小时后重试。
+- 用带版本号的方式安装后，profile 会固定在这个版本。之后在新版本发布满一天后运行 `dsh plugin --profile web update --latest dsh-tingfeng` 升级；一天之内同样带版本号安装新版本。
 - 不要为旧版本执行 `allow-version` 等“接受风险”的操作：旧版本确实没有在该 DSH 上验证过。
 
 ### 插件页提示“没有找到 pnpm，无法安装”
@@ -281,7 +285,7 @@ DSH 在安装插件前，以及每次启动时，都会检查插件声明支持�
 
 ### 更新后启用时提示 ERR_PACKAGE_PATH_NOT_EXPORTED
 
-在 DSH 运行期间更新了 dsh-mnemon（例如在桌面版的插件页中更新），接着启用组件，可能看到：
+在 DSH 运行期间更新了 dsh-tingfeng（例如在桌面版的插件页中更新），接着启用组件，可能看到：
 
 ```text
 Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './starter' is not defined by "exports" in …/node_modules/dsh-tingfeng/package.json
@@ -293,7 +297,7 @@ Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './starter' is not define
 
 ### DSH 提示“waiting for service: mnemonStarterReady”
 
-**插件页中 dsh-mnemon 的详情：包含的组件共 11 个、11 个已停用，第一行 dsh-tingfeng/starter 显示“已关闭”；侧栏没有记忆系统**
+**插件页中 dsh-tingfeng 的详情：包含的组件共 11 个、11 个已停用，第一行 dsh-tingfeng/starter 显示“已关闭”；侧栏没有记忆系统**
 
 DSH 启动时在终端中打印，或在插件页启用时弹出提示：
 
@@ -302,12 +306,12 @@ dsh: warning: 1 entry did not activate
 mnemon-bundle (cordis:group): pending (waiting for service: mnemonStarterReady)
 ```
 
-侧栏没有**记忆系统**，插件页中 dsh-mnemon 的组件全部显示“已关闭”。这是因为 `dsh-tingfeng/starter` 被关闭了：0.5.18 与 0.5.19 由这一行单独在记忆组件加载前准备依赖解析，其余组件都要等它就绪。
+侧栏没有**记忆系统**，插件页中 dsh-tingfeng 的组件全部显示“已关闭”。这是因为 `dsh-tingfeng/starter` 被关闭了：0.5.18 与 0.5.19 由这一行单独在记忆组件加载前准备依赖解析，其余组件都要等它就绪。
 
 - 点击**插件 → 可组合记忆**，打开 `dsh-tingfeng/starter` 一行的开关。记忆系统随即出现；没有出现时重启 DSH。
-- 桌面版会把它当作启动失败，显示插件恢复页。点击**卸载此插件并继续检测**（记忆数据保留），应用启动后按[第 3 步](#3-安装并启用-dsh-mnemon)重新添加 dsh-mnemon。重新安装 0.5.18 或 0.5.19 时，这个开关仍是关闭的（它保存在 profile 中），因此接着按上一条打开它。
+- 桌面版会把它当作启动失败，显示插件恢复页。点击**卸载此插件并继续检测**（记忆数据保留），应用启动后按[第 3 步](#3-安装并启用-dsh-tingfeng)重新添加 dsh-tingfeng。重新安装 0.5.18 或 0.5.19 时，这个开关仍是关闭的（它保存在 profile 中），因此接着按上一条打开它。
 - 0.5.20 起没有单独的开关：组件组自己准备依赖解析，残留的设置会被忽略。提示中的名称是 `dsh-tingfeng/bundle` 时，说明刚更新到 0.5.20 而没有重启，DSH 仍在运行旧的组件组，完全退出 DSH 再重新打开即可。
 
 ### 升级 DSH
 
-先在现有的 DSH 中更新 dsh-mnemon，再升级 DSH，然后再更新一次 dsh-mnemon。否则 DSH 0.2 启动时会停用 0.5.19 之前的版本，记忆数据不受影响，更新插件后即可恢复；在 DSH 0.2.1 上，0.5.30 及更早的版本仍会运行，但记忆子 Agent 与**检查版本 → 更新**都会失败。每个较早的 DSH 应保留哪个版本，见[更早的 DSH](../reference/compatibility.md#更早的-dsh)；具体步骤，包括**检查版本 → 更新**停在 `already-installed` 时如何更新一次，见[升级顺序](../reference/compatibility.md#升级顺序)。
+先在现有的 DSH 中更新 dsh-tingfeng，再升级 DSH，然后再更新一次 dsh-tingfeng。否则 DSH 0.2 启动时会停用 0.5.19 之前的版本，记忆数据不受影响，更新插件后即可恢复；在 DSH 0.2.1 上，0.5.30 及更早的版本仍会运行，但记忆子 Agent 与**检查版本 → 更新**都会失败。每个较早的 DSH 应保留哪个版本，见[更早的 DSH](../reference/compatibility.md#更早的-dsh)；具体步骤，包括**检查版本 → 更新**停在 `already-installed` 时如何更新一次，见[升级顺序](../reference/compatibility.md#升级顺序)。

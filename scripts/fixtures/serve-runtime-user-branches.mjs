@@ -200,7 +200,7 @@ protocolSmoke = false
 await privateFile('protocol-smoke.json', JSON.stringify({ publishedAdapter: publishedVersion, text: true, toolCall: true }) + '\n')
 await privateFile('fixture.json', JSON.stringify({ issue: 281, dsh: publishedVersion, node: process.version,
   commands: cases, idleReview: false, toolPresentation: 'native', preset: 'standard',
-  optionalStrategies: ['scoped', 'light-context'],
+  optionalStrategies: [],
   artifacts: [...packages.values()].map(pkg => ({ name: pkg.manifest.name, version: pkg.manifest.version, filename: basename(pkg.path), sha256: pkg.sha256 })),
 }, null, 2) + '\n')
 await writeFile(join(workspace, 'README.md'), '# Synthetic issue 281 project\n\nThis disposable project tests USER.md mutations and MEMORY.md branch scope.\n')
