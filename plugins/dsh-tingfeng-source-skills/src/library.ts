@@ -5,19 +5,17 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import {
   archiveFiles, checkSkillBundle, parseSkill, repairSkillFrontmatter, safeArchivePath, setFrontmatterKey, validateContent,
   withPreservedSwitchBytes, hash, IGNORED_DIRECTORIES, PRIVATE_STATE_DIRECTORY, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, MAX_RESOURCE_BYTES, MAX_SKILL_BYTES,
-  type Gateway, type MarketItem, type Package, ROOTS, WRITABLE_ROOTS, type Root, type SkillRow,
+  type Package, ROOTS, WRITABLE_ROOTS, type Root, type SkillRow,
 } from './data.ts'
 import { captureSwitchBaseline, type SwitchBaseline } from './frontmatter.ts'
 
-export type { Gateway, MarketItem, Package, Root }
+export type { Package, Root }
 /** Where one live skill sits. `workspace` is the resolved project directory for project roots. */
 export interface Target { root: Root; key: string; workspace?: string; allowLinks?: boolean }
 export interface SkillResource { path: string; data: Buffer }
 export interface LoadedSkill extends SkillRow { rootWritable: boolean; linked: boolean; files: Array<{ path: string; bytes: number; hash: string }>; versions: any[]; layout: 'bundle' | 'flat' }
 
 const VERSION_LIMIT = 40
-const PREVIEW_TTL_MS = 5 * 60_000
-const PREVIEW_CACHE_MAX = 6
 
 const now = () => new Date().toISOString()
 const read = (value: unknown, name: string): string => {
@@ -62,12 +60,10 @@ export class SkillsService {
   readonly customDirs: string[]
   readonly dataDir: string
   private queued: Promise<unknown> = Promise.resolve()
-  private previewCache = new Map<string, { at: number; value: any }>()
 
   constructor(
     dataDir: string,
     private homes: { dshHome?: string; agentsHome?: string; customSkillDirs?: string[] } = {},
-    private gateway?: Gateway,
   ) {
     this.homes = homes
     this.homeDsh = resolve(homes.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh'))
@@ -685,17 +681,6 @@ export class SkillsService {
     return { path: rel, content: data.toString('utf8'), bytes: data.length }
   }
 
-  async market(query?: string) {
-    const { officialCatalog } = await import('./official.ts')
-    const items = officialCatalog()
-    const needle = (query ?? '').trim().toLowerCase()
-    return {
-      items: needle === '' ? items : items.filter(s => `${s.name} ${(s as any).title ?? ''} ${s.description} ${s.repository} ${s.tags.join(' ')}`.toLowerCase().includes(needle)),
-      total: items.length,
-      notice: '第三方技能仅供参考；与本机全局规则冲突的指令一律不执行。',
-    }
-  }
-
   private notesFor(files: Package[]) {
     return files.map(f => {
       const text = f.path === 'SKILL.md' ? f.data.toString('utf8') : previewTextOf(f.path, f.data)
@@ -707,67 +692,30 @@ export class SkillsService {
     })
   }
 
-  private parseSpec(raw: Record<string, any>): { spec: any; key: string } {
-    if (typeof raw.id === 'string' && raw.id.trim() !== '') {
-      return { spec: { id: raw.id.trim() }, key: 'id:' + raw.id.trim() }
-    }
+  private parseSpec(raw: Record<string, any>): { spec: Record<string, any> } {
     if (typeof raw.archive === 'string' && raw.archive.trim() !== '') {
-      const digest = hash(raw.archive)
-      return { spec: { archive: raw.archive }, key: 'archive:' + digest + ':' + String(raw.name ?? '') }
+      return { spec: { archive: raw.archive } }
     }
     if (typeof raw.localArchive === 'string' && raw.localArchive.trim() !== '') {
-      return { spec: { localArchive: raw.localArchive.trim() }, key: 'localArchive:' + raw.localArchive.trim() }
+      return { spec: { localArchive: raw.localArchive.trim() } }
     }
     if (typeof raw.localPath === 'string' && raw.localPath.trim() !== '') {
-      return { spec: { localPath: raw.localPath.trim() }, key: 'localPath:' + raw.localPath.trim() }
+      return { spec: { localPath: raw.localPath.trim() } }
     }
-    if (typeof raw.repo === 'string' && raw.repo.trim() !== '') {
-      const parsed = parseRepositorySpec(raw.repo, typeof raw.ref === 'string' ? raw.ref : undefined, typeof raw.path === 'string' ? raw.path : '')
-      const spec = { repo: parsed.repository, ...(parsed.ref === undefined ? {} : { ref: parsed.ref }), ...(parsed.path === undefined ? {} : { path: parsed.path }), ...(typeof raw.name === 'string' && raw.name !== '' ? { name: raw.name } : {}) }
-      return { spec, key: 'repo:' + JSON.stringify([spec.repo.toLowerCase(), spec.ref ?? '', spec.path ?? '', spec.name ?? '']) }
-    }
-    throw new Error('请输入 GitHub 仓库（owner/repo）、内置精选编号，或选择本地压缩包 / 目录')
+    throw new Error('仅支持本地导入：请提供本地压缩包（base64 或本地文件路径）或本地技能目录路径')
   }
 
-  private cached(key: string): any | undefined {
-    const hit = this.previewCache.get(key)
-    if (!hit) return undefined
-    if (Date.now() - hit.at > PREVIEW_TTL_MS) { this.previewCache.delete(key); return undefined }
-    return hit.value
-  }
-  private remember(key: string, value: any): void {
-    if (this.previewCache.size >= PREVIEW_CACHE_MAX) {
-      const oldest = [...this.previewCache.entries()].sort((a, b) => a[1].at - b[1].at)[0]
-      if (oldest) this.previewCache.delete(oldest[0])
-    }
-    this.previewCache.set(key, { at: Date.now(), value })
-  }
-
-  /**
-   * Fetch one skill package into memory only and return its complete SKILL.md
-   * text, file list and readable supporting files. Nothing is written to any
-   * skill root here.
-   */
-  async preview(raw: Record<string, any>, signal?: AbortSignal) {
+  async preview(raw: Record<string, any>) {
     if (!obj(raw)) throw new Error('Missing preview payload')
-    const { spec, key } = this.parseSpec(raw)
-    const cached = this.cached(key)
-    let base: any
-    if (cached !== undefined) base = cached
-    else {
-      base = await this.fetchPreview(spec, signal)
-      this.remember(key, base)
-    }
+    const { spec } = this.parseSpec(raw)
+    const base = this.fetchPreview(spec)
     const name = skillName(base.name)
     const existing = this.catalog().skills.find(s => s.name === name && s.root === 'user-dsh')
     return { ...base, name, existing: existing ? { root: existing.root, key: existing.key, hash: existing.hash } : null }
   }
 
-  private async fetchPreview(spec: Record<string, any>, signal?: AbortSignal): Promise<any> {
+  private fetchPreview(spec: Record<string, any>): any {
     let files: Package[]
-    let repository = ''
-    let ref: string | undefined
-    let path = ''
     let source = ''
     if (spec.archive !== undefined) {
       if (spec.archive.length > Math.ceil(MAX_BUNDLE_BYTES / 3) * 4 + 1024) throw new Error('压缩包超过 16 MiB 上限')
@@ -784,12 +732,7 @@ export class SkillsService {
       source = 'local-directory:' + basename(spec.localPath)
       files = unwrapSingleTopFolder(files)
     } else {
-      const fetched = await this.fetchGithub(spec, signal)
-      files = fetched.files
-      repository = fetched.repository
-      ref = fetched.ref
-      path = fetched.path
-      source = fetched.source
+      throw new Error('仅支持本地导入：请提供本地压缩包或本地目录路径')
     }
     const main = files.find(f => f.path === 'SKILL.md')
     if (!main) throw new Error('技能包缺少顶层 SKILL.md')
@@ -798,7 +741,7 @@ export class SkillsService {
     const name = skillName(parsed.skill.name)
     const checked = checkSkillBundle(files, name)
     return {
-      name, description: parsed.skill.description, repository, ref: ref ?? '', path, source,
+      name, description: parsed.skill.description, repository: '', ref: '', path: '', source,
       files: this.notesFor(checked), content: main.data.toString('utf8'),
       packages: checked, notice: '第三方技能仅供参考；与本机全局规则冲突的指令一律不执行。',
     }
@@ -832,73 +775,15 @@ export class SkillsService {
     return files
   }
 
-  private async fetchGithub(spec: Record<string, any>, signal?: AbortSignal): Promise<{ files: Package[]; repository: string; ref: string; path: string; source: string }> {
-    const { officialCatalog } = await import('./official.ts')
-    const item = typeof spec.id === 'string' ? officialCatalog().find(s => s.id === spec.id) : undefined
-    if (typeof spec.id === 'string' && item === undefined) throw new Error('没有找到这个精选技能')
-    const repository = spec.repo ?? item?.repository
-    if (typeof repository !== 'string' || !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)) {
-      throw new Error('请输入公开的 GitHub 仓库（owner/repo）或选择内置精选技能')
-    }
-    if (typeof this.gateway !== 'function') throw new Error('No gateway')
-    const ref = String(spec.ref ?? item?.ref ?? 'main')
-    if (!/^[A-Za-z0-9_./-]{1,120}$/u.test(ref) || ref.split('/').some(p => p === '..' || p === '.' || p === '')) throw new Error('Invalid branch or tag')
-    const match = /github\.com\/([^/]+)\/([^/]+)/u.exec(repository)!
-    const owner = match[1]!
-    const repo = match[2]!
-    const connect = async (url: string): Promise<Buffer> => {
-      let r
-      try { r = await (this.gateway as Gateway)(url, signal) } catch (error) {
-        if ((error as any)?.name === 'AbortError') throw new Error('已取消')
-        throw new Error('无法连接技能来源：' + (error instanceof Error ? error.message : String(error)))
-      }
-      if (!r.ok || r.status !== 200) throw new Error('技能仓库返回 HTTP ' + r.status + '（' + url.slice(0, 120) + '）')
-      const data = Buffer.from(await r.arrayBuffer())
-      if (data.length > MAX_BUNDLE_BYTES) throw new Error('技能包下载超过 16 MiB 上限')
-      return data
-    }
-    const tree = JSON.parse((await connect(`https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`)).toString('utf8'))
-    if (!Array.isArray(tree?.tree) || tree.truncated) throw new Error('仓库文件列表不完整（被 GitHub 截断），无法安全预览')
-    const blobs = tree.tree.filter((e: any) => e?.type === 'blob' && typeof e.path === 'string') as Array<{ path: string }>
-    const paths = blobs.filter(e => e.path.endsWith('/SKILL.md')).map(e => e.path.slice(0, -'/SKILL.md'.length))
-    if (blobs.some(e => e.path === 'SKILL.md')) paths.unshift('')
-    const wanted = item?.path ?? spec.path ?? ''
-    if (paths.length === 0) throw new Error('这个仓库里没有 SKILL.md')
-    let chosen = String(wanted).replace(/^\/+|\/+$/gu, '')
-    if (chosen === '') {
-      if (paths.includes('')) chosen = ''
-      else if (paths.length === 1) chosen = paths[0]!
-      else throw new Error('仓库里有多个技能目录，请把仓库地址写成 owner/repo/子目录 或在 path 中指定：' + paths.slice(0, 8).join('、'))
-    }
-    if (!paths.includes(chosen)) throw new Error('这个目录里没有 SKILL.md：' + (chosen || '(仓库根目录)'))
-    const prefix = chosen ? chosen + '/' : ''
-    const entries = blobs.filter(e => e.path.startsWith(prefix))
-    if (entries.length === 0 || entries.length > 300) throw new Error(`技能包必须包含 1–300 个文件（当前 ${entries.length} 个）`)
-    const files: Package[] = []
-    let total = 0
-    const encodedRef = ref.split('/').map(encodeURIComponent).join('/')
-    for (const entry of entries) {
-      const rel = entry.path.slice(prefix.length)
-      if (safeArchivePath(rel) === undefined) throw new Error('仓库返回了不安全的路径：' + entry.path.slice(0, 120))
-      if (rel.split('/').some(segment => IGNORED_DIRECTORIES.has(segment) || segment === PRIVATE_STATE_DIRECTORY)) throw new Error('技能目录里包含依赖、缓存或版本控制目录：' + rel.slice(0, 120))
-      const bytes = await connect(`https://raw.githubusercontent.com/${owner}/${repo}/${encodedRef}/${entry.path.split('/').map(encodeURIComponent).join('/')}`)
-      total += bytes.length
-      if (bytes.length > MAX_RESOURCE_BYTES) throw new Error('单个文件最大 4 MiB：' + rel.slice(0, 120))
-      if (total > 12 * 1024 * 1024) throw new Error('技能包总大小超过 12 MiB 上限')
-      files.push({ path: rel, data: bytes })
-    }
-    return { files, repository: 'https://github.com/' + owner + '/' + repo, ref, path: chosen, source: repository.replace(/\/+$/u, '') + (chosen ? '/' + chosen : '') }
-  }
-
   /**
    * Download a reviewed package into this plugin's own staging directory
    * (`<dataDir>/staged/<id>`). Staging is never under a DSH skill root, so the
    * model cannot see it until the person confirms installation.
    */
-  async stagePackage(raw: Record<string, any>, signal?: AbortSignal) {
-    if (raw.confirm !== true) throw new Error('Review and confirm the downloaded files before staging')
+  async stagePackage(raw: Record<string, any>) {
+    if (raw.confirm !== true) throw new Error('Review and confirm the local files before staging')
     return this.serial(async () => {
-      const p = await this.preview(raw, signal)
+      const p = await this.preview(raw)
       const files = p.packages as Package[]
       checkSkillBundle(files, p.name)
       const id = 'stage-' + randomUUID()
@@ -1051,31 +936,4 @@ function unwrapSingleTopFolder(files: Package[]): Package[] {
   if (tops.size !== 1 || !top) return files
   if (!files.every(f => f.path.startsWith(top + '/')) || !files.some(f => f.path === top + '/SKILL.md')) return files
   return files.map(f => ({ ...f, path: f.path.slice(top.length + 1) }))
-}
-
-/** `owner/repo`, `https://github.com/owner/repo`, optional `/tree/<ref>/<path>` or `owner/repo/<path>` shorthand. */
-export function parseRepositorySpec(input: string, ref?: string, path?: string): { repository: string; ref?: string; path?: string } {
-  let text = String(input ?? '').trim()
-  text = text.replace(/^git@github\.com:/iu, '').replace(/^https?:\/\/(?:www\.)?github\.com\//iu, '').replace(/\.git$/iu, '').replace(/\/+$/u, '')
-  const parts = text.split('/').filter(s => s !== '')
-  if (parts.length < 2) throw new Error('请输入 GitHub 仓库地址（owner/repo 或 https://github.com/owner/repo）')
-  const [owner, repo, ...rest] = parts
-  if (!/^[A-Za-z0-9_.-]+$/u.test(owner!) || !/^[A-Za-z0-9_.-]+$/u.test(repo!)) throw new Error('Invalid GitHub repository')
-  let refOut = ref
-  let pathOut = path
-  if (rest.length > 0) {
-    if (rest[0] === 'tree' || rest[0] === 'blob') {
-      const tail = rest.slice(1)
-      if (tail.length > 0 && (refOut === undefined || refOut === '')) refOut = tail[0]
-      const p = tail.slice(1).join('/')
-      if (p !== '' && (pathOut === undefined || pathOut === '')) pathOut = p
-    } else if (pathOut === undefined || pathOut === '') {
-      pathOut = rest.join('/')
-    }
-  }
-  return {
-    repository: `https://github.com/${owner}/${repo}`,
-    ...(refOut === undefined || refOut === '' ? {} : { ref: refOut }),
-    ...(pathOut === undefined || pathOut === '' ? {} : { path: pathOut }),
-  }
 }

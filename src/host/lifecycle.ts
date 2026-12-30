@@ -941,10 +941,10 @@ export class MnemonLifecycle {
     private readonly runtimeSource?: AgentRuntimeSource,
   ) {}
 
-  /** Skill evolution observes the same root conversations; set it before `start`. */
+  /** Task Agent runner shared by background model tasks; set before `start`. */
 
 
-  /** Model work for skill evolution under a fresh task Agent, outside any conversation. */
+  /** Run model work under a fresh task Agent, outside any conversation. */
   runSkillTask<T>(workspaceRoot: string | undefined, signal: AbortSignal, operation: (agent: HostAgent) => Promise<T>, route?: RoutedPick): Promise<T> {
     return this.runTaskAgent('', workspaceRoot, signal, operation, route)
   }

@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  SkillsService, archiveFiles, checkSkillBundle, editableResourcePath, officialCatalog, parseRepositorySpec, readPackage, repairSkillFrontmatter, safeArchivePath, validateContent,
-  type Gateway, type Package,
+  SkillsService, archiveFiles, checkSkillBundle, editableResourcePath, readPackage, repairSkillFrontmatter, safeArchivePath, validateContent,
+  type Package,
 } from '../src/index.ts'
 
-function fixture(extra: { gateway?: Gateway; custom?: string[] } = {}) {
+function fixture(extra: { custom?: string[] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tf-skills-'))
   const dshHome = join(root, 'dsh'), agentsHome = join(root, 'agents'), dataDir = join(root, 'state'), workspace = join(root, 'project')
   directories.push(root)
   mkdirSync(join(dshHome, 'skills'), { recursive: true }); mkdirSync(join(agentsHome, 'skills'), { recursive: true }); mkdirSync(workspace, { recursive: true })
-  const service = new SkillsService(dataDir, { dshHome, agentsHome, ...(extra.custom ? { customSkillDirs: extra.custom } : {}) }, extra.gateway)
+  const service = new SkillsService(dataDir, { dshHome, agentsHome, ...(extra.custom ? { customSkillDirs: extra.custom } : {}) })
   return { root, dshHome, agentsHome, dataDir, workspace, service }
 }
 function writeSkill(root: string, key: string, description = 'Fixture skill', body = 'Body\n', extra = '') {
@@ -85,19 +85,6 @@ describe('skill path, frontmatter and package safety', () => {
     expect(() => readPackage([{ path: 'SKILL.md', data: Buffer.from('x') }, { path: 'Notes.txt', data: Buffer.from('a') }, { path: 'notes.txt', data: Buffer.from('b') }])).toThrow(/重复/)
     expect(() => checkSkillBundle([{ path: 'SKILL.md', data: Buffer.from('---\nname: demo\ndescription: x\n---\n') }, { path: 'big.bin', data: Buffer.alloc(4 * 1024 * 1024 + 1) }], 'demo')).toThrow(/4 MiB/)
     expect(checkSkillBundle(archiveFiles(good), 'demo').length).toBe(2)
-  })
-
-  it('keeps the featured catalog usable: every entry parses to a GitHub repository', () => {
-    const items = officialCatalog()
-    expect(items.length).toBeGreaterThan(10)
-    for (const item of items) {
-      expect(item.repository).toMatch(/^https:\/\/github\.com\/[^/]+\/[^/]+$/)
-      expect(item.name).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
-    }
-    expect(parseRepositorySpec('owner/repo')).toEqual({ repository: 'https://github.com/owner/repo' })
-    expect(parseRepositorySpec('https://github.com/owner/repo/tree/dev/skills/demo')).toEqual({ repository: 'https://github.com/owner/repo', ref: 'dev', path: 'skills/demo' })
-    expect(parseRepositorySpec('owner/repo/skills/demo')).toEqual({ repository: 'https://github.com/owner/repo', path: 'skills/demo' })
-    expect(() => parseRepositorySpec('just-a-word')).toThrow(/owner\/repo/)
   })
 })
 
@@ -338,72 +325,60 @@ describe('skill library: rename, trash and history keepsake', () => {
   })
 })
 
-describe('skill library: safe market, preview and isolated staging', () => {
-  const remoteSkill = '---\nname: remote-demo\ndescription: Remote demo\n---\n\n# Remote demo\n\nFollow the bundled guide.\n'
-  const remoteFiles: Record<string, string> = {
-    'SKILL.md': remoteSkill,
-    'scripts/run.sh': '#!/bin/sh\necho run\n',
-    'references/guide.md': '# Guide\n',
-    'assets/logo.bin': '\0binary',
-  }
-  function fakeGateway(log: { urls: string[] } = { urls: [] }): Gateway {
-    return async (url) => {
-      log.urls.push(url)
-      const ok = (data: string | Buffer) => { const buffer = Buffer.from(data); return { ok: true, status: 200, text: async () => buffer.toString('utf8'), arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer } }
-      if (url.startsWith('https://api.github.com/repos/owner/demo/git/trees/main')) {
-        return ok(JSON.stringify({ tree: [
-          { path: 'skills/demo/SKILL.md', type: 'blob' }, { path: 'skills/demo/scripts/run.sh', type: 'blob' },
-          { path: 'skills/demo/references/guide.md', type: 'blob' }, { path: 'skills/demo/assets/logo.bin', type: 'blob' }, { path: 'other/README.md', type: 'blob' },
-        ] }))
-      }
-      const m = /raw\.githubusercontent\.com\/owner\/demo\/main\/skills\/demo\/(.+)$/u.exec(url)
-      if (m) { const content = remoteFiles[decodeURIComponent(m[1]!)]; if (content !== undefined) return ok(content) }
-      return { ok: false, status: 404, text: async () => '', arrayBuffer: async () => new ArrayBuffer(0) }
-    }
+describe('skill library: local preview and isolated staging', () => {
+  const localSkill = '---\nname: remote-demo\ndescription: Local demo package\n---\n\n# Remote demo\n\nFollow the bundled guide.\n'
+  const archive = zip([
+    { name: 'demo/SKILL.md', data: localSkill },
+    { name: 'demo/scripts/run.sh', data: '#!/bin/sh\necho run\n' },
+    { name: 'demo/references/guide.md', data: '# Guide\n' },
+    { name: 'demo/assets/logo.bin', data: '\0binary' },
+  ])
+  function writeLocalArchive(f: ReturnType<typeof fixture>): string {
+    const archivePath = join(f.root, 'local-demo.zip')
+    writeFileSync(archivePath, archive)
+    return archivePath
   }
 
-  it('previews full remote SKILL.md text and file contents in memory only, without touching any skill root', async () => {
-    const log = { urls: [] as string[] }
-    const f = fixture({ gateway: fakeGateway(log) })
-    const p = await f.service.preview({ repo: 'owner/demo', path: 'skills/demo' })
+  it('previews full local archive SKILL.md text and file contents in memory only, without touching any skill root', async () => {
+    const f = fixture()
+    const archivePath = writeLocalArchive(f)
+    const p = await f.service.preview({ localArchive: archivePath })
     expect(p.name).toBe('remote-demo')
-    expect(p.content).toBe(remoteSkill)
-    expect(p.repository).toBe('https://github.com/owner/demo')
+    expect(p.content).toBe(localSkill)
     expect(p.notice).toBe('第三方技能仅供参考；与本机全局规则冲突的指令一律不执行。')
     const files = Object.fromEntries(p.files.map((x: any) => [x.path, x]))
-    expect(files['SKILL.md'].text).toBe(remoteSkill)
+    expect(files['SKILL.md'].text).toBe(localSkill)
     expect(files['scripts/run.sh'].text).toContain('echo run')
     expect(files['references/guide.md'].text).toContain('# Guide')
     expect(files['assets/logo.bin'].binary).toBe(true)
-    expect(log.urls.every(u => u.startsWith('https://api.github.com/') || u.startsWith('https://raw.githubusercontent.com/'))).toBe(true)
-    // Nothing was written under any skill or staging directory.
     expect(readdirSync(join(f.dshHome, 'skills'))).toEqual([])
     expect(existsSync(join(f.dataDir, 'staged'))).toBe(false)
-    // A cached preview does not refetch.
-    const calls = log.urls.length; await f.service.preview({ repo: 'https://github.com/owner/demo', path: 'skills/demo' })
-    expect(log.urls.length).toBe(calls)
+  })
+
+  it('no longer exposes a skill market or remote GitHub fetch path', async () => {
+    const f = fixture()
+    expect((f.service as any).market).toBeUndefined()
+    await expect(f.service.preview({ repo: 'owner/demo' })).rejects.toThrow(/本地/)
+    await expect(f.service.preview({ id: 'official-0' })).rejects.toThrow(/本地/)
   })
 
   it('stages only under the plugin data directory, outside every DSH scan root, and installs only after confirmation', async () => {
-    const f = fixture({ gateway: fakeGateway() })
-    const staged = await f.service.stagePackage({ repo: 'owner/demo', path: 'skills/demo', confirm: true })
+    const f = fixture()
+    const staged = await f.service.stagePackage({ localArchive: writeLocalArchive(f), confirm: true })
     expect(staged.id).toMatch(/^stage-/)
     const stageDir = join(f.dataDir, 'staged', staged.id)
     expect(existsSync(join(stageDir, 'skill', 'SKILL.md'))).toBe(true)
-    // The staging directory is not inside any root DSH scans.
     const scanRoots = [join(f.dshHome, 'skills'), join(f.agentsHome, 'skills'), join(f.workspace, '.dsh', 'skills'), join(f.workspace, '.agents', 'skills')]
     expect(scanRoots.some(root => resolve(stageDir).startsWith(resolve(root) + '\\') || resolve(stageDir).startsWith(resolve(root) + '/'))).toBe(false)
-    // DSH's catalog cannot see the staged skill before confirmation.
     expect(f.service.catalog(f.workspace).skills.some(s => s.name === 'remote-demo')).toBe(false)
     expect(existsSync(join(f.dshHome, 'skills', 'remote-demo'))).toBe(false)
     expect(await f.service.staged()).toHaveLength(1)
     expect((await f.service.stagedFile({ id: staged.id }, 'scripts/run.sh')).content).toContain('echo run')
     await expect(f.service.installStaged({ id: staged.id })).rejects.toThrow(/Confirm/)
-    // Unconfirmed install does nothing.
     expect(existsSync(join(f.dshHome, 'skills', 'remote-demo'))).toBe(false)
     const installed = await f.service.installStaged({ id: staged.id, confirm: true })
     expect(installed.name).toBe('remote-demo')
-    expect(readFileSync(join(f.dshHome, 'skills', 'remote-demo', 'SKILL.md'), 'utf8')).toBe(remoteSkill)
+    expect(readFileSync(join(f.dshHome, 'skills', 'remote-demo', 'SKILL.md'), 'utf8')).toBe(localSkill)
     for (const path of ['scripts/run.sh', 'references/guide.md', 'assets/logo.bin']) expect(existsSync(join(f.dshHome, 'skills', 'remote-demo', path))).toBe(true)
     expect(installed.installed.files).toBe(4)
     expect(await f.service.staged()).toHaveLength(0)
@@ -411,25 +386,23 @@ describe('skill library: safe market, preview and isolated staging', () => {
   })
 
   it('requires overwrite confirmation for an existing same-name skill and backs the old one up to history and Trash first', async () => {
-    const f = fixture({ gateway: fakeGateway() })
+    const f = fixture()
     const existing = writeSkill(join(f.dshHome, 'skills'), 'remote-demo', 'Local original')
-    const oldHash = (await f.service.detail({ root: 'user-dsh', key: 'remote-demo' })).hash
-    const staged = await f.service.stagePackage({ repo: 'owner/demo', path: 'skills/demo', confirm: true })
+    const staged = await f.service.stagePackage({ localArchive: writeLocalArchive(f), confirm: true })
     expect(staged.existing).toMatchObject({ root: 'user-dsh', key: 'remote-demo' })
     await expect(f.service.installStaged({ id: staged.id, confirm: true })).rejects.toThrow(/overwrite|覆盖|already exists/)
     expect(readFileSync(existing.file, 'utf8')).toContain('Local original')
     const installed = await f.service.installStaged({ id: staged.id, confirm: true, overwrite: true })
     expect(installed.installed.replacedTrashId).toBeTruthy()
-    expect(readFileSync(existing.file, 'utf8')).toBe(remoteSkill)
+    expect(readFileSync(existing.file, 'utf8')).toBe(localSkill)
     const trash = await f.service.trash()
     expect(trash.some(t => t.id === installed.installed.replacedTrashId && t.name === 'remote-demo')).toBe(true)
     expect(await f.service.staged()).toHaveLength(0)
-    void oldHash
   })
 
   it('discards a staged package on request without installing it', async () => {
-    const f = fixture({ gateway: fakeGateway() })
-    const staged = await f.service.stagePackage({ repo: 'owner/demo', path: 'skills/demo', confirm: true })
+    const f = fixture()
+    const staged = await f.service.stagePackage({ localArchive: writeLocalArchive(f), confirm: true })
     expect(await f.service.discardStaged({ id: staged.id })).toEqual({ discarded: staged.id })
     expect(await f.service.staged()).toHaveLength(0)
     expect(existsSync(join(f.dataDir, 'staged', staged.id))).toBe(false)
@@ -438,40 +411,30 @@ describe('skill library: safe market, preview and isolated staging', () => {
 
   it('previews and stages a local archive (base64) and a local directory through the same safety checks and text preview', async () => {
     const f = fixture()
-    const archive = zip([
-      { name: 'demo/SKILL.md', data: remoteSkill }, { name: 'demo/scripts/run.sh', data: 'echo run' }, { name: 'demo/notes.txt', data: 'notes' },
+    const zipArchive = zip([
+      { name: 'demo/SKILL.md', data: localSkill }, { name: 'demo/scripts/run.sh', data: 'echo run' }, { name: 'demo/notes.txt', data: 'notes' },
     ])
-    const p = await f.service.preview({ archive: pack([{ path: 'pkg.zip', data: archive }]) })
+    const p = await f.service.preview({ archive: pack([{ path: 'pkg.zip', data: zipArchive }]) })
     expect(p.name).toBe('remote-demo')
     expect(p.files.find((x: any) => x.path === 'scripts/run.sh').text).toContain('echo run')
     expect(p.files.find((x: any) => x.path === 'notes.txt').text).toBe('notes')
-    const staged = await f.service.stagePackage({ archive: pack([{ path: 'pkg.zip', data: archive }]), confirm: true })
+    const staged = await f.service.stagePackage({ archive: pack([{ path: 'pkg.zip', data: zipArchive }]), confirm: true })
     await f.service.installStaged({ id: staged.id, confirm: true })
     expect(readFileSync(join(f.dshHome, 'skills', 'remote-demo', 'notes.txt'), 'utf8')).toBe('notes')
 
     const local = join(f.root, 'local-skill'); mkdirSync(join(local, 'scripts'), { recursive: true })
-    writeFileSync(join(local, 'SKILL.md'), remoteSkill); writeFileSync(join(local, 'scripts', 'run.sh'), 'echo local')
+    writeFileSync(join(local, 'SKILL.md'), localSkill); writeFileSync(join(local, 'scripts', 'run.sh'), 'echo local')
     mkdirSync(join(local, 'node_modules', 'dep'), { recursive: true }); writeFileSync(join(local, 'node_modules', 'dep', 'junk.js'), 'junk')
     const lp = await f.service.preview({ localPath: local })
     expect(lp.name).toBe('remote-demo'); expect(lp.files.map((x: any) => x.path).sort()).toEqual(['SKILL.md', 'scripts/run.sh'])
     await expect(f.service.preview({ archive: pack([{ path: 'pkg.zip', data: zip([{ name: '../evil', data: 'x' }]) }]) })).rejects.toThrow(/unsafe|不安全的路径/)
   })
 
-  it('refuses a repository whose SKILL.md is malformed and reports the reason instead of staging broken packages', async () => {
-    const badGateway = async (url: string) => {
-      const data = url.includes('/git/trees/') ? JSON.stringify({ tree: [{ path: 'node_modules/x.js', type: 'blob' }, { path: 'SKILL.md', type: 'blob' }] }) : '---\nname: bad\ndescription x\n---\n'
-      const buffer = Buffer.from(data)
-      return { ok: true, status: 200, text: async () => data, arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer }
-    }
-    const f = fixture({ gateway: badGateway })
-    await expect(f.service.stagePackage({ repo: 'owner/bad', confirm: true })).rejects.toThrow(/依赖|dependency|cache/i)
-    const malformed = async (url: string) => {
-      const data = url.includes('/git/trees/') ? JSON.stringify({ tree: [{ path: 'SKILL.md', type: 'blob' }] }) : '---\nname: bad\ndescription x\n---\n'
-      const buffer = Buffer.from(data)
-      return { ok: true, status: 200, text: async () => data, arrayBuffer: async () => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer }
-    }
-    const g = fixture({ gateway: malformed })
-    await expect(g.service.stagePackage({ repo: 'owner/bad2', confirm: true })).rejects.toThrow(/frontmatter|YAML/i)
+  it('refuses local packages whose SKILL.md is malformed or containing dependency folders and reports the reason instead of staging', async () => {
+    const f = fixture()
+    const depArchive = zip([{ name: 'SKILL.md', data: localSkill }, { name: 'node_modules/x.js', data: 'x' }])
+    await expect(f.service.stagePackage({ archive: pack([{ path: 'dep.zip', data: depArchive }]), confirm: true })).rejects.toThrow(/依赖|dependency|node_modules|目录/i)
+    const malformedArchive = zip([{ name: 'SKILL.md', data: '---\nname: bad\ndescription x\n---\n' }])
+    await expect(f.service.stagePackage({ archive: pack([{ path: 'bad.zip', data: malformedArchive }]), confirm: true })).rejects.toThrow(/frontmatter|YAML/i)
   })
 })
-

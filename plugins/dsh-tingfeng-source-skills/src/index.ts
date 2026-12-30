@@ -2,17 +2,15 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SkillsService } from './library.ts'
-import type { Gateway } from './data.ts'
 
-export { SkillsService, parseRepositorySpec } from './library.ts'
+export { SkillsService } from './library.ts'
 export type { Target, SkillResource, LoadedSkill } from './library.ts'
 export {
   ROOTS, WRITABLE_ROOTS, IGNORED_DIRECTORIES, PRIVATE_STATE_DIRECTORY, MAX_SKILL_BYTES, MAX_RESOURCE_BYTES, MAX_BUNDLE_BYTES, MAX_BUNDLE_FILES, PACKAGE_LIMITS,
   archiveFiles, checkSkillBundle, editableResourcePath, previewText, readPackage, safeArchivePath, validateContent,
   withRepairedFrontmatter, repairSkillFrontmatter, setFrontmatterKey, withInvocation, withPreservedSwitchBytes, parseSkill, hash,
-  type Gateway, type MarketItem, type Package, type Root, type SkillRow,
+  type Package, type Root, type SkillRow,
 } from './data.ts'
-export { officialCatalog } from './official.ts'
 export { withPreservedSwitchBytes as withCompatibleSwitches } from './data.ts'
 
 export const name = 'dsh-tingfeng-source-skills'
@@ -24,19 +22,7 @@ export interface Config {
   /** Extra read-only roots that DSH's filesystem skill provider also scans (from that component's own config). */
   customSkillDirs?: string[]
   dataDir?: string
-  gateway?: Gateway
 }
-
-/**
- * Default network access for the market: only GitHub REST/raw GETs, through the
- * Host's fetch. No package manager and no install script is ever run; downloaded
- * files stay in memory until the person confirms staging.
- */
-const githubGateway: Gateway = async (url, signal) => fetch(url, {
-  method: 'GET',
-  ...(signal === undefined ? {} : { signal }),
-  headers: { accept: 'application/vnd.github+json, application/vnd.github.raw+json, */*', 'user-agent': 'dsh-tingfeng-source-skills' },
-})
 
 /**
  * Descriptor for the Starter's Tools group. It declares the `tools` role only:
@@ -64,6 +50,6 @@ export function apply(ctx: import('@deepseek-ai/cordis').Context, config: Config
     ...(config.dshHome === undefined ? {} : { dshHome: config.dshHome }),
     ...(config.agentsHome === undefined ? {} : { agentsHome: config.agentsHome }),
     ...(config.customSkillDirs === undefined ? {} : { customSkillDirs: config.customSkillDirs }),
-  }, config.gateway ?? githubGateway)
+  })
   ctx.provide('dshTingfengSkills', service)
 }

@@ -69,7 +69,7 @@ interface MnemonWorkbenchProps {
   focus?: { sourceTypeId: string; title: string }
   /** Source types whose pages live in an entry of their own, such as 技能管理's. */
   hiddenSourceTypes?: readonly string[]
-  /** 技能管理's settings, so its page can show and switch evolution. */
+  /** Settings passed to skill management views. */
 }
 
 /** 技能管理's Source type. */

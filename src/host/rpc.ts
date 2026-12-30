@@ -250,7 +250,6 @@ export interface SkillLibraryPort {
   detail(target: unknown, workspace?: string): Promise<unknown>
   file(target: unknown, path: string): Promise<unknown>
   restorePreview(input: Record<string, unknown>): Promise<unknown>
-  market(): Promise<{ items: unknown[] }>
   preview(input: Record<string, unknown>): Promise<unknown>
   staged(): Promise<unknown[]>
   stagedFile(input: Record<string, unknown>, path: string): Promise<unknown>
@@ -262,7 +261,7 @@ export interface SkillLibraryPort {
   restoreTrash(input: Record<string, unknown>): Promise<unknown>
   purgeTrash(input: Record<string, unknown>): Promise<unknown>
   emptyTrash(input: Record<string, unknown>): Promise<unknown>
-  stagePackage(input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown>
+  stagePackage(input: Record<string, unknown>): Promise<unknown>
   installStaged(input: Record<string, unknown>): Promise<unknown>
   discardStaged(input: Record<string, unknown>): Promise<unknown>
 }
@@ -570,7 +569,7 @@ export function createReviewHandler(input: LiveMnemonRuntime, lifecycle?: Mnemon
 }
 
 /** Management endpoints owned by each channel's skill-library dispatch. */
-const SKILL_READ_OPS = new Set(['overview', 'read', 'file', 'trash-preview', 'market', 'preview', 'staged', 'staged-file'])
+const SKILL_READ_OPS = new Set(['overview', 'read', 'file', 'trash-preview', 'preview', 'staged', 'staged-file'])
 const SKILL_WRITE_OPS = new Set(['save', 'invocation', 'rename', 'rollback', 'remove', 'restore', 'purge', 'empty-trash', 'stage', 'install', 'discard-staged'])
 /**
  * Dispatch one local skill-library management endpoint. The library is the
@@ -587,7 +586,6 @@ async function skillDispatch(skills: SkillLibraryPort | undefined, write: boolea
     if (op === 'read') return skills.detail(payload.target, workspace)
     if (op === 'file') return skills.file(payload.target, String(payload.path ?? 'SKILL.md'))
     if (op === 'trash-preview') return skills.restorePreview(payload)
-    if (op === 'market') return skills.market()
     if (op === 'preview') return publishSkillPreview(await skills.preview(payload))
     if (op === 'staged') return skills.staged()
     if (op === 'staged-file') return skills.stagedFile(payload, String(payload.path ?? 'SKILL.md'))
@@ -600,7 +598,7 @@ async function skillDispatch(skills: SkillLibraryPort | undefined, write: boolea
     if (op === 'restore') return skills.restoreTrash(payload)
     if (op === 'purge') return skills.purgeTrash(payload)
     if (op === 'empty-trash') return skills.emptyTrash(payload)
-    if (op === 'stage') return publishSkillPreview(await skills.stagePackage(payload, signal))
+    if (op === 'stage') return publishSkillPreview(await skills.stagePackage(payload))
     if (op === 'install') return skills.installStaged(payload)
     if (op === 'discard-staged') return skills.discardStaged(payload)
   }

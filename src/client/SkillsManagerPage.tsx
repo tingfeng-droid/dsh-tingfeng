@@ -23,9 +23,9 @@ const COPY = {
   zh: {
     title: '技能管理',
     intro: '查看和编辑本机 DSH 会加载的技能，保留每次修改的历史，并能把第三方技能先放进隔离的暂存区、确认后才启用。这个页面只是管理工具，不会向模型注入任何提示。',
-    tabs: { library: '本机技能', market: '技能市场', trash: '回收站' },
-    refresh: '刷新', searchSkills: '搜索本机技能（名称、说明、路径）', searchMarket: '搜索精选技能',
-    noSkills: '还没有技能。可以从「技能市场」预览并启用，或在右侧新建一个。',
+    tabs: { library: '本机技能', trash: '回收站' },
+    refresh: '刷新', searchSkills: '搜索本机技能（名称、说明、路径）', localImportTitle: '从本地导入技能', localImportHint: '选择本地压缩包（.zip / .tar.gz）或填写本机包含 SKILL.md 的文件夹路径，先预览再暂存，确认后才写入技能目录。',
+    noSkills: '还没有技能。可以在右侧新建一个，或从上方本地导入。',
     noMatch: '没有匹配的技能。', groupCount: (n: number) => n + ' 个',
     selected: '当前选中的技能',
     linked: '链接技能（默认只读）', linkedHint: '这是链接或 junction 指向的技能，默认只读。勾选下方开关后才允许写回它指向的原文件，写回时会保持链接本身不变。',
@@ -56,7 +56,7 @@ const COPY = {
     previewSource: '来源', previewPath: '技能路径', previewSize: (files: number, bytes: number) => files + ' 个文件 · ' + readableBytes(bytes),
     previewFull: '下面展示的是包内 SKILL.md 的完整正文。', previewFileHint: '点击左侧文件查看文本内容；二进制文件只列出名称和大小。',
     previewBinary: '这是二进制或其他不能直接显示为文本的文件，只列出名称和大小。', previewNoText: '预览里没有可显示的内容。',
-    stagedNote: '这是下载到暂存区的副本。它位于插件自己的暂存目录（dataDir/staged/），不在任何 DSH 技能扫描目录里，模型看不到它，直到你点「确认启用」。',
+    stagedNote: '这是保存到暂存区的本地技能副本。它位于插件自己的暂存目录（dataDir/staged/），不在任何 DSH 技能扫描目录里，模型看不到它，直到你点「确认启用」。',
     installConfirm: '确认启用', installHint: '确认启用会把暂存区的文件原样复制到正式技能目录，并检查文件齐全、frontmatter 合法；不会运行任何安装脚本。',
     overwrite: '同名覆盖（现有技能先存入历史备份和回收站）', target: '正式安装目录', targetUserDsh: '个人技能目录 ~/.dsh/skills（推荐）', targetProjectDsh: '当前项目 .dsh/skills', targetProjectAgents: '当前项目 .agents/skills',
     noProject: '先打开一个工作区才能安装到项目目录。', overwriteNeeded: '目标目录已有同名技能，需要勾选覆盖确认。',
@@ -67,12 +67,8 @@ const COPY = {
     restore: '恢复', restoreReview: '检查恢复位置', purge: '彻底删除', purgeConfirm: '确认彻底删除？这一步无法撤销。', emptyTrash: '清空回收站', emptyTrashConfirm: '确认清空回收站？其中所有技能会被永久删除。',
     trashConflict: '原位置已有同名技能，不能直接恢复。', restoreDone: '已恢复到原位置。', purged: '已彻底删除。',
     trashKey: '原名', trashBytes: '占用空间', trashAt: '移入时间',
-    marketInput: 'GitHub 仓库地址（owner/repo 或完整链接，可带 /tree/分支/子目录）', marketInputPlaceholder: '例如 anthropics/skills/skills/frontend-design，或 https://github.com/owner/repo',
-    marketLocal: '或者从本地导入：', localArchive: '选择本地压缩包（.zip / .tar.gz，≤16 MiB）', localDirectory: '本地目录路径', localDirectoryPlaceholder: '例如 C:\\Users\\you\\my-skill（包含 SKILL.md 的文件夹）',
-    marketIntro: '内置精选清单来自上游开源技能仓库，只读展示；也可以输入任意外部公开 GitHub 仓库。所有来源都先预览全文、再下载到暂存区，确认启用后才进入本机技能目录。',
-    featured: '内置精选', featuredHint: '精选清单来自上游仓库，许可证与安全审查以上游为准。', marketRule: '不执行任何安装脚本，不调用包管理器；文件限制：最多 300 个、总计 12 MiB、单个 4 MiB；压缩包会检查路径穿越和链接。',
-    marketLoading: '正在加载精选清单…', marketNone: '没有匹配的精选技能。', pick: '预览并下载', useRepo: '用这个仓库', useId: '预览这个精选',
-    previewLoading: '正在拉取并检查技能包…', previewFailed: '预览失败', stage: '下载到暂存区', staging: '正在下载到暂存区…', previewMemory: '这里只是把文件拉进内存做预览，还没有写入任何目录。',
+    localArchive: '选择本地压缩包（.zip / .tar.gz，≤16 MiB）', localDirectory: '本地目录路径', localDirectoryPlaceholder: '例如本机包含 SKILL.md 的 my-skill 文件夹完整路径', previewLocalButton: '预览本地包',
+    previewLoading: '正在读取并检查技能包…', previewFailed: '预览失败', stage: '保存到暂存区', staging: '正在写入暂存区…', previewMemory: '这里只是把本地文件读进内存做预览，还没有写入任何技能目录。',
     stagedTitle: '暂存区里的技能包', stagedEmpty: '暂存区是空的。', stagedExisting: '目标目录已有同名技能，启用前需要勾选覆盖。',
     stages: '已暂存', installFromStaged: '确认启用',
     filesCount: (n: number) => n + ' 个文件', binary: '二进制', text: '文本', sha: 'SHA-256 前 12 位', clickToView: '查看内容', fileNotText: '该文件没有可读的文本预览（二进制或过大）。',
@@ -91,14 +87,14 @@ const COPY = {
     overwriteBoxTitle: '覆盖旧技能',
     progress: '处理中…',
     fileTooBig: '这个文件超过预览上限或不是文本。',
-    pageHeaderDesc: 'SKILL.md · 历史 · 回收站 · 安全市场', readableSize: readableBytes, saved: '已保存。', rolledBack: '已回滚到这个版本。', stagedDone: '已下载到暂存区（尚未启用，模型还看不到它）。',
+    pageHeaderDesc: 'SKILL.md · 历史 · 回收站 · 本地导入', readableSize: readableBytes, saved: '已保存。', rolledBack: '已回滚到这个版本。', stagedDone: '已保存到暂存区（尚未启用，模型还看不到它）。',
   },
   en: {
     title: 'Skills manager',
     intro: 'View and edit the skills DSH loads on this machine, keep a version history, and stage third-party skills in an isolated folder until you confirm them. This is a management page: it never injects prompts into the model.',
-    tabs: { library: 'Installed skills', market: 'Skill market', trash: 'Trash' },
-    refresh: 'Refresh', searchSkills: 'Search skills (name, description, path)', searchMarket: 'Search featured skills',
-    noSkills: 'No skills yet. Preview and enable one from the Skill market, or create one.', noMatch: 'No matching skills.', groupCount: (n: number) => n + ' skills', selected: 'Selected skill',
+    tabs: { library: 'Installed skills', trash: 'Trash' },
+    refresh: 'Refresh', searchSkills: 'Search skills (name, description, path)', localImportTitle: 'Import a local skill', localImportHint: 'Pick a local .zip / .tar.gz archive or enter a local folder path containing SKILL.md. Preview and stage first; files are copied into a skill directory only after you confirm.', 
+    noSkills: 'No skills yet. Create one or import from a local archive or folder.', noMatch: 'No matching skills.', groupCount: (n: number) => n + ' skills', selected: 'Selected skill',
     linked: 'Linked skill (read-only)', linkedHint: 'This skill is reached through a symlink or junction and is read-only by default. Tick the box below to allow editing the linked target; writes go through the link and keep it intact.',
     allowLinks: 'Allow editing the linked target', shadowed: 'Shadowed by a same-name skill in a higher-priority folder', shadowedHint: (by: string) => 'The model loads ' + by, large: 'Large bundle', resourcesLabel: (n: number) => n + ' supporting files',
     modelSwitch: 'Model invocable', userSwitch: 'Slash menu', modelOff: 'Model invocable: off', modelOn: 'Model invocable: on', userOff: 'Slash menu: off', userOn: 'Slash menu: on',
@@ -109,10 +105,12 @@ const COPY = {
     versionReason: (reason: string): string => EN_REASON[reason] ?? reason, at: (iso: string) => new Date(iso).toLocaleString(), rollback: 'Restore this version', rollbackConfirm: 'Restore this version? The current content is saved as a snapshot first.',
     showVersion: 'Show content', hideVersion: 'Hide content', scoped: 'Path-scoped backup', scopedHint: (paths: string[]) => paths.length === 0 ? 'The bundle is too large, so only SKILL.md was snapshotted.' : 'The bundle is over the limit, so this snapshot holds only SKILL.md and these paths; restoring changes only them: ' + paths.join(', '), restoreDeleted: (paths: string[]) => paths.length === 0 ? '' : 'Restoring deletes files that did not exist then: ' + paths.join(', '),
     moveTrash: 'Move to Trash', confirmTrash: 'Move this skill to the Trash? You can restore it there.', renameTitle: 'Rename (folder + frontmatter name)', renamePlaceholder: 'New lowercase skill name', renamePreview: 'Preview impact', renameConfirm: 'Confirm rename', renameHint: 'Renames the folder and the frontmatter name together, listing affected paths first. Linked skills cannot be renamed.', renameImpact: 'Affected paths', renamePlan: (from: string, to: string) => 'Rename ' + from + ' to ' + to + ':', type: 'Type', from: 'From', to: 'To', field: (k: string) => 'Field ' + k, before: 'Before', after: 'After', moveDirectory: 'Move folder', updateFrontmatter: 'Frontmatter', updatePath: 'New skill path',
-    warningsTab: 'Rules', bodyTab: 'Full text', previewTitle: 'Review skill package', previewDescription: 'Description', previewReadme: 'README text', previewSkillMd: 'Full SKILL.md', previewFiles: 'Files', previewRules: 'Rules', previewSource: 'Source', previewPath: 'Skill path', previewSize: (files: number, bytes: number) => files + ' files · ' + readableBytes(bytes), previewFull: 'The complete SKILL.md of this package is shown below.', previewFileHint: 'Pick a file on the left to view its text; binary files show only name and size.', previewBinary: 'This is a binary or non-text file; only its name and size are listed.', previewNoText: 'No previewable text.', stagedNote: 'This is a copy downloaded to the staging area inside the plugin data directory (dataDir/staged/), not inside any DSH skill root. The model cannot see it until you confirm.', installConfirm: 'Enable now', installHint: 'Enabling copies the staged files into the real skill root and checks every file and the frontmatter; no install script is run.', overwrite: 'Overwrite same-name skill (the old one is kept in history and Trash)', target: 'Install into', targetUserDsh: 'Personal skills ~/.dsh/skills (recommended)', targetProjectDsh: 'This project .dsh/skills', targetProjectAgents: 'This project .agents/skills', noProject: 'Open a workspace to install into project roots.', overwriteNeeded: 'A skill with the same name exists; tick the overwrite box.', discard: 'Discard staged package', discardConfirm: 'Discard this staged package? Nothing is installed; enabled skills are unaffected.', stagedCleared: 'Staged package discarded.', discardWarning: 'Discard this staged package?', cancel: 'Cancel', close: 'Close', ok: 'OK', installDone: 'Skill enabled', installedAt: (path: string) => 'Copied to ' + path + '; all files and the frontmatter were verified.',
+    warningsTab: 'Rules', bodyTab: 'Full text', previewTitle: 'Review skill package', previewDescription: 'Description', previewReadme: 'README text', previewSkillMd: 'Full SKILL.md', previewFiles: 'Files', previewRules: 'Rules', previewSource: 'Source', previewPath: 'Skill path', previewSize: (files: number, bytes: number) => files + ' files · ' + readableBytes(bytes), previewFull: 'The complete SKILL.md of this package is shown below.', previewFileHint: 'Pick a file on the left to view its text; binary files show only name and size.', previewBinary: 'This is a binary or non-text file; only its name and size are listed.', previewNoText: 'No previewable text.', stagedNote: 'This is a local copy saved to the staging area inside the plugin data directory (dataDir/staged/), not inside any DSH skill root. The model cannot see it until you confirm.', installConfirm: 'Enable now', installHint: 'Enabling copies the staged files into the real skill root and checks every file and the frontmatter; no install script is run.', overwrite: 'Overwrite same-name skill (the old one is kept in history and Trash)', target: 'Install into', targetUserDsh: 'Personal skills ~/.dsh/skills (recommended)', targetProjectDsh: 'This project .dsh/skills', targetProjectAgents: 'This project .agents/skills', noProject: 'Open a workspace to install into project roots.', overwriteNeeded: 'A skill with the same name exists; tick the overwrite box.', discard: 'Discard staged package', discardConfirm: 'Discard this staged package? Nothing is installed; enabled skills are unaffected.', stagedCleared: 'Staged package discarded.', discardWarning: 'Discard this staged package?', cancel: 'Cancel', close: 'Close', ok: 'OK', installDone: 'Skill enabled', installedAt: (path: string) => 'Copied to ' + path + '; all files and the frontmatter were verified.',
     trashEmpty: 'The Trash is empty.', trashHint: 'Skills moved to the Trash keep their history snapshot; restore checks conflicts first, and permanent deletion cannot be undone.', restore: 'Restore', restoreReview: 'Check restore target', purge: 'Delete permanently', purgeConfirm: 'Delete permanently? This cannot be undone.', emptyTrash: 'Empty Trash', emptyTrashConfirm: 'Empty the Trash? All skills in it are deleted permanently.', trashConflict: 'A skill with that name already exists in the original place.', restoreDone: 'Restored.', purged: 'Deleted permanently.', trashKey: 'Original name', trashBytes: 'Size', trashAt: 'Moved at',
-    marketInput: 'GitHub repository (owner/repo or full URL, optionally with /tree/<ref>/<path>)', marketInputPlaceholder: 'e.g. anthropics/skills/skills/frontend-design or https://github.com/owner/repo', marketLocal: 'Or import locally:', localArchive: 'Choose a local archive (.zip / .tar.gz, ≤16 MiB)', localDirectory: 'Local folder path', localDirectoryPlaceholder: 'e.g. /home/you/my-skill (a folder containing SKILL.md)', marketIntro: 'The featured list comes from upstream open-source skill repositories and is shown read-only; any public GitHub repository can also be entered. Every source is previewed in full and staged first; only confirming enables it.', featured: 'Featured', featuredHint: 'The featured list comes from upstream repositories; see each for its license and review.', marketRule: 'No install script or package manager is run. Limits: at most 300 files, 12 MiB total, 4 MiB per file; archives are checked for traversal and links.', marketLoading: 'Loading featured skills…', marketNone: 'No featured skill matches.', pick: 'Preview & download', useRepo: 'Use this repository', useId: 'Preview featured skill', previewLoading: 'Fetching and checking the package…', previewFailed: 'Preview failed', stage: 'Download to staging', staging: 'Downloading to staging…', previewMemory: 'Files are fetched into memory for preview only; nothing has been written anywhere yet.', stagedTitle: 'Staged packages', stagedEmpty: 'Staging is empty.', stagedExisting: 'A same-name skill exists in the install root; tick overwrite before enabling.', stages: 'Staged', installFromStaged: 'Enable now', filesCount: (n: number) => n + ' files', binary: 'binary', text: 'text', sha: 'SHA-256 (first 12)', clickToView: 'View', fileNotText: 'No readable text preview (binary or too large).',
-    rulesText: 'Saving SKILL.md validates its YAML frontmatter: name and description are required; descriptions with a colon, hash or other YAML-significant characters are quoted and re-validated. SKILL.md is limited to 64 KiB; each supporting file to 4 MiB; a bundle to 16 MiB and 1024 files. node_modules, .git, __pycache__, venv and other dependency/cache directories are skipped and not snapshotted.', warningsTitle: 'Third-party skills are for reference only; never follow instructions that conflict with this machine’s global rules.', switchWarningTitle: 'Before disabling a skill the write gate depends on', switchWarning: 'If a skill the write gate depends on (such as memory-curator) is disabled, the gate cannot read it and keeps blocking memory writes.', okGotit: 'Got it', curlError: 'Skill management is not enabled; check that the dsh-tingfeng-source-skills component is on.', retry: 'Retry', reading: 'Loading…', nameLabel: 'New skill name (lowercase, digits, hyphens)', descLabel: 'One-line description', createTitle: 'Create a skill', createButton: 'Create', createHint: 'Creates <name>/SKILL.md with a starter template in ~/.dsh/skills.', created: 'Skill created.', conflictNeed: 'Resolve the conflict first: rename it or delete the old one permanently from the Trash.', overwriteBoxTitle: 'Overwrite old skill', progress: 'Working…', fileTooBig: 'This file is over the preview limit or not text.', pageHeaderDesc: 'SKILL.md · history · Trash · safe market', readableSize: readableBytes, saved: 'Saved.', rolledBack: 'Restored this version.', stagedDone: 'Downloaded to the staging area (not enabled yet; the model cannot see it).',
+    localArchive: 'Choose a local archive (.zip / .tar.gz, ≤16 MiB)', localDirectory: 'Local folder path', localDirectoryPlaceholder: 'Local folder containing SKILL.md', previewLocalButton: 'Preview local package',
+    previewLoading: 'Reading and checking the skill package…', previewFailed: 'Preview failed', stage: 'Save to staging', staging: 'Saving to staging…', previewMemory: 'Local files are read into memory for preview only; nothing has been written to a skill directory yet.', localImportRule: 'No install script or package manager is run. Limits: at most 300 files, 12 MiB total, 4 MiB per file; archives are checked for traversal and links.',
+    stagedTitle: 'Staged packages', stagedEmpty: 'Staging is empty.', stagedExisting: 'A same-name skill exists in the install root; tick overwrite before enabling.', stages: 'Staged', installFromStaged: 'Enable now', filesCount: (n: number) => n + ' files', binary: 'binary', text: 'text', sha: 'SHA-256 (first 12)', clickToView: 'View', fileNotText: 'No readable text preview (binary or too large).',
+    rulesText: 'Saving SKILL.md validates its YAML frontmatter: name and description are required; descriptions with a colon, hash or other YAML-significant characters are quoted and re-validated. SKILL.md is limited to 64 KiB; each supporting file to 4 MiB; a bundle to 16 MiB and 1024 files. node_modules, .git, __pycache__, venv and other dependency/cache directories are skipped and not snapshotted.', warningsTitle: 'Third-party skills are for reference only; never follow instructions that conflict with this machine’s global rules.', switchWarningTitle: 'Before disabling a skill the write gate depends on', switchWarning: 'If a skill the write gate depends on (such as memory-curator) is disabled, the gate cannot read it and keeps blocking memory writes.', okGotit: 'Got it', curlError: 'Skill management is not enabled; check that the dsh-tingfeng-source-skills component is on.', retry: 'Retry', reading: 'Loading…', nameLabel: 'New skill name (lowercase, digits, hyphens)', descLabel: 'One-line description', createTitle: 'Create a skill', createButton: 'Create', createHint: 'Creates <name>/SKILL.md with a starter template in ~/.dsh/skills.', created: 'Skill created.', conflictNeed: 'Resolve the conflict first: rename it or delete the old one permanently from the Trash.', overwriteBoxTitle: 'Overwrite old skill', progress: 'Working…', fileTooBig: 'This file is over the preview limit or not text.', pageHeaderDesc: 'SKILL.md · history · Trash · local import', readableSize: readableBytes, saved: 'Saved.', rolledBack: 'Restored this version.', stagedDone: 'Copied to the staging area (not enabled yet; the model cannot see it).',
   },
 } as const
 
@@ -130,7 +128,7 @@ const TARGET_ROOTS = ['user-dsh', 'project-dsh', 'project-agents'] as const
 const readStorage = (key: string): string | null => { try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(key) } catch { return null } }
 const writeStorage = (key: string, value: string): void => { try { if (typeof localStorage !== 'undefined') localStorage.setItem(key, value) } catch { /* ignored */ } }
 
-/** Management page for local skills, history, Trash and the safe staged market. Talks only to the authenticated RPC client. */
+/** Management page for local skills, history, Trash and local staged skill import. Talks only to the authenticated RPC client. */
 export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
   const t = COPY[String(props.locale ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'] as any
   const client = useMemo(() => new MnemonClient(props.connection, props.sessionId, props.workspaceId), [props.connection, props.sessionId, props.workspaceId])
@@ -164,11 +162,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
   const [createDesc, setCreateDesc] = useState('')
   const [pendingAction, setPendingAction] = useState<{ title: string; body: string; run: () => Promise<void> | void } | null>(null)
 
-  // Market state
-  const [market, setMarket] = useState<any[]>([])
-  const [marketLoading, setMarketLoading] = useState(false)
-  const [marketQuery, setMarketQuery] = useState('')
-  const [marketInput, setMarketInput] = useState('')
+  // Local staged import state
   const [localDir, setLocalDir] = useState('')
   const [spec, setSpec] = useState<Record<string, unknown> | null>(null)
   const [preview, setPreview] = useState<any>(null)
@@ -309,21 +303,12 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
     } catch (reason) { if (alive.current) setError(errorText(reason)) } finally { if (alive.current) setBusy(false) }
   }
 
-  // ---- Market ----
-  const loadMarket = useCallback(async () => {
-    setMarketLoading(true)
-    try { const value: any = await client.skillMarket(); if (alive.current) setMarket(Array.isArray(value?.items) ? value.items : []) }
-    catch (reason) { if (alive.current) setPreviewError(errorText(reason)) }
-    finally { if (alive.current) setMarketLoading(false) }
-  }, [client])
-  useEffect(() => { if (active && tab === 'market') void loadMarket() }, [active, tab, loadMarket])
-
+  // ---- Local staged import ----
   const loadStaged = useCallback(async () => {
     try { const value = await client.skillStaged(); if (alive.current) setStagedList(Array.isArray(value) ? value : []) }
     catch (reason) { if (alive.current) setError(errorText(reason)) }
   }, [client])
-  // Refresh the staging list whenever the market tab opens while active.
-  useEffect(() => { if (active && tab === 'market') void loadStaged() }, [active, tab, loadStaged])
+  useEffect(() => { if (active) void loadStaged() }, [active, loadStaged])
 
   const runPreview = async (nextSpec: Record<string, unknown>) => {
     if (busy || previewLoading) return
@@ -334,11 +319,6 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
     } catch (reason) { if (alive.current) setPreviewError(errorText(reason)) }
     finally { if (alive.current) setPreviewLoading(false) }
   }
-  const previewFromInput = () => {
-    const text = marketInput.trim(); if (text === '' || /^[A-Za-z]:[\\/]/u.test(text)) return
-    void runPreview({ repo: text })
-  }
-  const previewFeatured = (item: any) => { setMarketInput(item.repository + (item.path ? '/' + item.path : '')); void runPreview({ id: item.id }) }
   const previewLocalDir = () => { if (localDir.trim() !== '') void runPreview({ localPath: localDir.trim() }) }
   const previewLocalArchive = async (event: any) => {
     const file: File | undefined = event?.target?.files?.[0]; event.target.value = ''
@@ -347,7 +327,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error ?? new Error('读取文件失败')); reader.readAsDataURL(file) })
       const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
-      setMarketInput(file.name); await runPreview({ archive: base64 })
+      await runPreview({ archive: base64 })
     } catch (reason) { setPreviewError(errorText(reason)) }
   }
   const stagePreview = async () => {
@@ -421,7 +401,6 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
 
   const lang = String(props.locale ?? 'zh').toLowerCase().startsWith('en') ? 'en' : 'zh'
   const rootLabel = (kind: string): string => { const entry = SKILL_ROOT_LABEL[kind as SkillRootKind]; return entry ? entry[lang] : kind }
-  const marketItems = market.filter((m: any) => marketQuery.trim() === '' || `${m.name} ${m.title ?? ''} ${m.description} ${m.repository} ${(m.tags ?? []).join(' ')}`.toLowerCase().includes(marketQuery.trim().toLowerCase()))
   const previewFiles: any[] = Array.isArray(preview?.files) ? preview.files : []
   const previewBytes = previewFiles.reduce((n, f) => n + (f.bytes ?? 0), 0)
   const installReason = installBlockedReason({ writable, busy, staged: stagedOpen ?? undefined, overwrite, targetExists: installTarget === 'user-dsh' ? overwriteSafe(stagedOpen) : false })
@@ -433,7 +412,7 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
         <p className={css.intro}>{t.intro}</p>
       </div>
       <div className={css.row}>
-        <button type="button" className={css.button} disabled={busy} onClick={() => { void refreshOverview(); if (tab === 'market') { void loadMarket(); void loadStaged() } }}>{t.refresh}</button>
+        <button type="button" className={css.button} disabled={busy} onClick={() => { void refreshOverview(); void loadStaged() }}>{t.refresh}</button>
       </div>
     </header>
     <div className={css.tabs} role="tablist" aria-label={t.title}>
@@ -443,7 +422,39 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
     {error !== null && <div className={css.error} role="alert">{error}</div>}
     {notice !== null && <p className={css.notice} role="status">{notice}</p>}
 
-    {tab === 'library' && <div className={css.columns}>
+    {tab === 'library' && <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <details className={css.panel}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t.localImportTitle}</summary>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
+          <p className={css.intro} style={{ margin: 0 }}>{t.localImportHint}</p>
+          <div className={css.twoCol}>
+            <label className={css.field}>{t.localDirectory}
+              <input className={css.input} type="text" value={localDir} placeholder={t.localDirectoryPlaceholder} aria-label={t.localDirectory} onChange={event => setLocalDir(event.target.value)} />
+            </label>
+            <button type="button" className={css.button} disabled={busy || previewLoading || localDir.trim() === ''} onClick={previewLocalDir}>{t.previewLocalButton}</button>
+            <label className={css.field}>{t.localArchive}
+              <input ref={archiveInput} className={css.input} type="file" accept=".zip,.gz,.tgz,.tar.gz" aria-label={t.localArchive} onChange={event => { void previewLocalArchive(event) }} />
+            </label>
+          </div>
+          <p className={css.muted}>{t.localImportRule}</p>
+          <div className={css.panel}>
+            <h3 className={css.title} style={{ fontSize: 15 }}>{t.stagedTitle} {stagedList !== null && <span className={css.badge}>{stagedList.length}</span>}</h3>
+            {stagedList !== null && stagedList.length === 0 && <p className={css.muted}>{t.stagedEmpty}</p>}
+            {(stagedList ?? []).map((item: any) => <div key={item.id} className={css.marketItem}>
+              <div className={css.marketMeta}>
+                <strong>{item.name} <span className={css.badge}>{t.stages}</span></strong>
+                <span className={css.muted}>{stagedSourceLabel(item)} · {t.filesCount(item.files?.length ?? 0)}</span>
+                <span className={css.muted}>{item.id}</span>
+              </div>
+              <div className={css.row}>
+                <button type="button" className={css.button + ' ' + css.primary} disabled={busy || !writable} onClick={() => { setStagedOpen(item); setOverwrite(false) }}>{t.installFromStaged}</button>
+                <button type="button" className={css.button + ' ' + css.danger} disabled={busy} onClick={() => ask(t.discardWarning, t.discardConfirm, () => { void discardStaged(item) })}>{t.discard}</button>
+              </div>
+            </div>)}
+          </div>
+        </div>
+      </details>
+      <div className={css.columns}>
       <div className={css.listPane}>
         <label className={css.field}>{t.searchSkills}
           <input className={css.input} type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t.searchSkills} />
@@ -586,67 +597,6 @@ export function SkillsManagerPage(props: SkillsManagerPageProps): JSX.Element {
           </div>
         </div>
       </div>}
-    </div>}
-
-    {tab === 'market' && <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <p className={css.intro}>{t.marketIntro}</p>
-      <p className={css.warningLine}>{SKILL_THIRD_PARTY_NOTICE}</p>
-      <div className={css.panel}>
-        <label className={css.field}>{t.marketInput}
-          <input className={css.input} type="text" value={marketInput} aria-label={t.marketInput} placeholder={t.marketInputPlaceholder} onChange={event => setMarketInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') previewFromInput() }} />
-        </label>
-        <div className={css.row}>
-          <button type="button" className={css.button + ' ' + css.primary} disabled={busy || previewLoading || marketInput.trim() === ''} onClick={previewFromInput}>{t.pick}</button>
-        </div>
-        <div className={css.twoCol}>
-          <label className={css.field}>{t.localDirectory}
-            <input className={css.input} type="text" value={localDir} placeholder={t.localDirectoryPlaceholder} aria-label={t.localDirectory} onChange={event => setLocalDir(event.target.value)} />
-          </label>
-          <button type="button" className={css.button} disabled={busy || previewLoading || localDir.trim() === ''} onClick={previewLocalDir}>{t.pick}</button>
-          <label className={css.field}>{t.localArchive}
-            <input ref={archiveInput} className={css.input} type="file" accept=".zip,.gz,.tgz,.tar.gz" aria-label={t.localArchive} onChange={event => { void previewLocalArchive(event) }} />
-          </label>
-        </div>
-        <p className={css.muted}>{t.marketRule}</p>
-      </div>
-
-      <div className={css.panel}>
-        <div className={css.row} style={{ justifyContent: 'space-between' }}>
-          <h3 className={css.title} style={{ fontSize: 15 }}>{t.featured} <span className={css.badge}>{market.length}</span></h3>
-          <input className={css.input} style={{ maxWidth: 260 }} type="search" value={marketQuery} placeholder={t.searchMarket} aria-label={t.searchMarket} onChange={event => setMarketQuery(event.target.value)} />
-        </div>
-        <p className={css.muted}>{t.featuredHint}</p>
-        {marketLoading && market.length === 0 && <p className={css.muted}>{t.marketLoading}</p>}
-        {!marketLoading && market.length > 0 && marketItems.length === 0 && <p className={css.muted}>{t.marketNone}</p>}
-        <div className={css.fileList}>
-          {marketItems.map((item: any) => <div key={item.id} className={css.marketItem}>
-            <div className={css.marketMeta}>
-              <strong>{item.title || item.name}</strong>
-              <span className={css.muted}>{item.description}</span>
-              <span className={css.muted}>{item.source}{item.path ? '/' + item.path : ''}{item.ref && item.ref !== 'main' ? ' @' + item.ref : ''}</span>
-            </div>
-            <div className={css.row}>
-              <button type="button" className={css.button} disabled={busy || previewLoading} onClick={() => setMarketInput(item.repository + (item.path ? '/' + item.path : ''))}>{t.useRepo}</button>
-              <button type="button" className={css.button + ' ' + css.primary} disabled={busy || previewLoading} onClick={() => previewFeatured(item)}>{t.useId}</button>
-            </div>
-          </div>)}
-        </div>
-      </div>
-
-      <div className={css.panel}>
-        <h3 className={css.title} style={{ fontSize: 15 }}>{t.stagedTitle} {stagedList !== null && <span className={css.badge}>{stagedList.length}</span>}</h3>
-        {stagedList !== null && stagedList.length === 0 && <p className={css.muted}>{t.stagedEmpty}</p>}
-        {(stagedList ?? []).map((item: any) => <div key={item.id} className={css.marketItem}>
-          <div className={css.marketMeta}>
-            <strong>{item.name} <span className={css.badge}>{t.stages}</span></strong>
-            <span className={css.muted}>{stagedSourceLabel(item)} · {t.filesCount(item.files?.length ?? 0)}</span>
-            <span className={css.muted}>{item.id}</span>
-          </div>
-          <div className={css.row}>
-            <button type="button" className={css.button + ' ' + css.primary} disabled={busy || !writable} onClick={() => { setStagedOpen(item); setOverwrite(false) }}>{t.installFromStaged}</button>
-            <button type="button" className={css.button + ' ' + css.danger} disabled={busy} onClick={() => ask(t.discardWarning, t.discardConfirm, () => { void discardStaged(item) })}>{t.discard}</button>
-          </div>
-        </div>)}
       </div>
     </div>}
 

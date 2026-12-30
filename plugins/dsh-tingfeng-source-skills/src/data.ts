@@ -4,9 +4,7 @@ import { join } from 'node:path'
 import { gunzipSync, inflateRawSync } from 'node:zlib'
 import { parseSkill, setFrontmatterKey, repairSkillFrontmatter, withInvocation, withPreservedSwitchBytes } from './frontmatter.ts'
 
-export type Gateway = (url: string, signal?: AbortSignal) => Promise<{ ok: boolean; status: number; text(): Promise<string>; arrayBuffer(): Promise<ArrayBuffer>; headers?: { get(key: string): string | null } }>
 export interface Package { path: string; data: Buffer }
-export interface MarketItem { id: string; name: string; description: string; repository: string; path: string; ref: string; source: string; tags: string[] }
 export interface SkillRow {
   key: string
   name: string

@@ -22,7 +22,6 @@ export function skillRpc(host: { get(name: string): unknown }, _directory: strin
         if (op === 'read') return { ok: true, value: await library.detail(input.target, workspace) }
         if (op === 'file') return { ok: true, value: await library.file(input.target, String(input.path ?? 'SKILL.md')) }
         if (op === 'trash-preview') return { ok: true, value: await library.restorePreview(input) }
-        if (op === 'market') return { ok: true, value: await library.market() }
         if (op === 'preview') return { ok: true, value: publishPreview(await library.preview(input)) }
         if (op === 'staged') return { ok: true, value: await library.staged() }
         if (op === 'staged-file') return { ok: true, value: await library.stagedFile(input, String(input.path ?? 'SKILL.md')) }
@@ -36,7 +35,7 @@ export function skillRpc(host: { get(name: string): unknown }, _directory: strin
         else if (op === 'restore') opened = await library.restoreTrash(input) as any
         else if (op === 'purge') opened = await library.purgeTrash(input) as any
         else if (op === 'empty-trash') opened = await library.emptyTrash(input) as any
-        else if (op === 'stage') opened = publishPreview(await library.stagePackage(input.archive ? { ...input, confirm: true } : input)) as any
+        else if (op === 'stage') opened = publishPreview(await library.stagePackage(input)) as any
         else if (op === 'install') opened = await library.installStaged(input) as any
         if (opened !== undefined) return { ok: true, value: opened }
       }

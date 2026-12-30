@@ -127,8 +127,7 @@
     "plugins/dsh-tingfeng-source-skills/package.json",
     "plugins/dsh-tingfeng-source-skills/lib",
     "plugins/dsh-tingfeng-source-skills/README.md",
-    "plugins/dsh-tingfeng-source-skills/locale",
-    "plugins/dsh-tingfeng-source-skills/market"
+    "plugins/dsh-tingfeng-source-skills/locale"
   ],
   "dsh": {
     "bundle": {

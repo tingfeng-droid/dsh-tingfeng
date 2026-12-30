@@ -20,44 +20,51 @@ function transport(overrides: { call?: (channel: string, endpoint: string, paylo
   const call = vi.fn(async (channel: string, endpoint: string, payload: any = {}) => {
     if (overrides.call) { const custom = await overrides.call(channel, endpoint, payload); if (custom !== undefined) return custom }
     if (endpoint === 'skills-overview') return { ok: true, value: overview }
-    if (endpoint === 'skills-market') return { ok: true, value: { items: [{ id: 'official-0', name: 'demo', repository: 'https://github.com/owner/demo', description: 'Demo skill', tags: [], source: 'owner/demo', ref: 'main', path: '' }] } }
     if (endpoint === 'skills-staged') return { ok: true, value: [] }
-    if (endpoint === 'skills-preview') return { ok: true, value: { name: 'demo', description: 'Demo skill', source: 'owner/demo', path: '', files: [{ path: 'SKILL.md', bytes: 20, sha256: 'abc' }, { path: 'scripts/run.sh', bytes: 3, sha256: 'def', text: 'echo ok' }], content: '---\nname: demo\ndescription: Demo\n---\n\n# Demo body', repository: 'https://github.com/owner/demo', ref: 'main' } }
-    if (endpoint === 'skills-stage') return { ok: true, value: { id: 'stage-1', name: 'demo', source: 'owner/demo', at: '2026-12-25T00:00:00Z', files: [{ path: 'SKILL.md', bytes: 20, sha256: 'abc' }] } }
+    if (endpoint === 'skills-preview') return { ok: true, value: { name: 'demo', description: 'Local demo', source: 'local-directory:demo', path: '', files: [{ path: 'SKILL.md', bytes: 20, sha256: 'abc' }, { path: 'scripts/run.sh', bytes: 3, sha256: 'def', text: 'echo ok' }], content: '---\nname: demo\ndescription: Demo\n---\n\n# Demo body' } }
+    if (endpoint === 'skills-stage') return { ok: true, value: { id: 'stage-1', name: 'demo', source: 'local-directory:demo', at: '2026-12-25T00:00:00Z', files: [{ path: 'SKILL.md', bytes: 20, sha256: 'abc' }] } }
     return { ok: true, value: {} }
   })
   const connection = { rpc: { call }, isLoopback: true } as unknown as ClientConnectionHandle
   return { call, connection }
 }
 
-describe('SkillsManagerPage smoke', () => {
-  it('renders installed skills and exposes the three management views', async () => {
-    const { connection } = transport()
+async function previewLocalDir() {
+  fireEvent.click(screen.getByText('从本地导入技能'))
+  const input = screen.getByRole('textbox', { name: '本地目录路径' })
+  fireEvent.change(input, { target: { value: '/tmp/local/demo' } })
+  fireEvent.click(screen.getByRole('button', { name: '预览本地包' }))
+  return screen.findByTestId('skill-preview')
+}
+
+describe('SkillsManagerPage smoke (P1-3 B: local library only, no skill market)', () => {
+  it('renders installed skills with only the two local tabs and never calls skills-market', async () => {
+    const { connection, call } = transport()
     render(<SkillsManagerPage connection={connection} locale="zh" writable active />)
     expect(await screen.findByText('alpha')).toBeTruthy()
-    for (const name of ['本机技能', '技能市场', '回收站']) expect(screen.getByRole('tab', { name })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '本机技能' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: '回收站' })).toBeTruthy()
+    expect(screen.queryByRole('tab', { name: '技能市场' })).toBeNull()
+    expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-market')).toBe(false)
     const skillRow = screen.getByRole('button', { name: /alpha/ })
     fireEvent.click(skillRow)
     expect(await screen.findByRole('button', { name: '保存' })).toBeTruthy()
     expect(screen.getByRole('tab', { name: 'SKILL.md' })).toBeTruthy()
   })
 
-  it('previews full SKILL.md and file text with the fixed Chinese safety notice, and only stages after review', async () => {
+  it('previews a local package full SKILL.md and file text with the Chinese safety notice, and only stages after review', async () => {
     const { connection, call } = transport()
     render(<SkillsManagerPage connection={connection} locale="zh" writable active />)
     await screen.findByText('alpha')
-    fireEvent.click(screen.getByRole('tab', { name: '技能市场' }))
-    await screen.findByText('demo')
-    fireEvent.click(screen.getByRole('button', { name: '预览这个精选' }))
-    const preview = await screen.findByTestId('skill-preview')
+    const preview = await previewLocalDir()
+    expect(call.mock.calls.find(([, endpoint]) => endpoint === 'skills-preview')?.[2]).toMatchObject({ localPath: '/tmp/local/demo' })
     expect(within(preview).getByText('第三方技能仅供参考；与本机全局规则冲突的指令一律不执行。')).toBeTruthy()
     expect(within(preview).getByTestId('skill-preview-content').textContent).toContain('# Demo body')
     fireEvent.click(within(preview).getByRole('tab', { name: '附带文件' }))
     fireEvent.click(within(preview).getByRole('button', { name: 'scripts/run.sh' }))
     expect(within(preview).getByTestId('preview-file-content').textContent).toBe('echo ok')
     expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-save' || endpoint === 'skills-install')).toBe(false)
-    // Downloading to staging is the only write before the person confirms installation.
-    fireEvent.click(within(preview).getByRole('button', { name: '下载到暂存区' }))
+    fireEvent.click(within(preview).getByRole('button', { name: '保存到暂存区' }))
     await waitFor(() => expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-stage')).toBe(true))
     expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-install')).toBe(false)
   })
@@ -66,12 +73,9 @@ describe('SkillsManagerPage smoke', () => {
     const { connection, call } = transport()
     render(<SkillsManagerPage connection={connection} locale="zh" writable active />)
     await screen.findByText('alpha')
-    fireEvent.click(screen.getByRole('tab', { name: '技能市场' }))
-    await screen.findByRole('button', { name: '预览这个精选' })
-    fireEvent.click(screen.getByRole('button', { name: '预览这个精选' }))
-    await screen.findByTestId('skill-preview')
+    await previewLocalDir()
     expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-stage' || endpoint === 'skills-install')).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: '下载到暂存区' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存到暂存区' }))
     const install = await screen.findByRole('button', { name: '确认启用' })
     fireEvent.click(install)
     await waitFor(() => expect(call.mock.calls.some(([, endpoint]) => endpoint === 'skills-install')).toBe(true))

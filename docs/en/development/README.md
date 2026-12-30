@@ -142,9 +142,8 @@ To serve the WebUI on another DSH release, install it with `npm install -g --pre
 
 ### Fixture options
 
-`--evolution-scroll` seeds ten synthetic skill suggestions, one with a long detail, to check independent scrolling and selection on wide and narrow screens. It calls no model.
 
-`--skills-scroll` seeds 24 synthetic skills, including two long documents, for the Skills tab's list/detail scrolling regression. Check independent wheel scrolling, scroll containment at each column's boundary, and detail reset on selection at desktop width; at narrow width, check that the list stays bounded and the entire document remains reachable. It calls no model and can be combined with `--evolution-scroll`.
+`--skills-scroll` seeds 24 synthetic skills, including two long documents, for the Skills tab's list/detail scrolling regression. Check independent wheel scrolling, scroll containment at each column's boundary, and detail reset on selection at desktop width; at narrow width, check that the list stays bounded and the entire document remains reachable. It calls no model.
 
 `pnpm e2e:serve` takes the options below, of two kinds:
 

@@ -75,7 +75,7 @@ function harness() {
       roots: [{ kind: 'user-dsh', path: '/u/skills', exists: true, writable: true, readonly: false, skills: [] }],
       problems: [], trash: [],
     } }
-    if (endpoint === 'skills-market' || endpoint === 'skills-staged') return { ok: true, value: endpoint === 'skills-market' ? { items: [] } : [] }
+    if (endpoint === 'skills-staged') return { ok: true, value: [] }
     if (endpoint === 'status') return { ok: true, value: { healthy: true, dshMnemonVersion: '2.1.0', writeEnabled: true, memorySystem: { configuration: { layers: {} } } } }
     if (endpoint === 'source-management-catalog') return { ok: true, value: { generationId: 'g1', sources: [] } }
     if (endpoint === 'dashboard') return { ok: true, value: { revision: 'r1', writable: true, entries: [], sources: [], diagnostics: [] } }

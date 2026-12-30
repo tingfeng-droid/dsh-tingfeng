@@ -1,8 +1,7 @@
-export type SkillTab = 'library' | 'market' | 'trash'
+export type SkillTab = 'library' | 'trash'
 export type SkillEditTab = 'skill' | 'files' | 'history'
 export const SKILL_TABS: ReadonlyArray<{ id: SkillTab; zh: string; en: string }> = [
   { id: 'library', zh: '本机技能', en: 'Installed skills' },
-  { id: 'market', zh: '技能市场', en: 'Skill market' },
   { id: 'trash', zh: '回收站', en: 'Trash' },
 ]
 export type SkillRootKind = 'project-dsh' | 'project-agents' | 'custom' | 'user-dsh' | 'user-agents'

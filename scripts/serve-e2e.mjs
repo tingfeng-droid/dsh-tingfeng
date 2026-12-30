@@ -33,7 +33,6 @@ import { recallBudgetModel } from './fixtures/recall-budget-model.mjs'
 import { archiveCopiesLimitBytes, archiveCopiesPending, seedArchiveCopies } from './fixtures/archive-copies.mjs'
 import { fakeEmbeddingServer } from './fixtures/fake-embeddings.mjs'
 import { describeModelRequest } from './fixtures/model-request-log.mjs'
-import { seedEvolutionScroll } from './fixtures/evolution-scroll.mjs'
 import { seedSkillsScroll } from './fixtures/skills-scroll.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -62,7 +61,6 @@ for (const flag of flags) {
   if (flag === '--strict-template') continue
   if (flag === '--general-strategy') continue
   if (flag === '--second-runtime') continue
-  if (flag === '--evolution-scroll') continue
   if (flag === '--skills-scroll') continue
   if (flag === '--exact-id') continue
   if (flag === '--archive-copies') continue
@@ -359,8 +357,7 @@ ${docsDemo === undefined ? '' : docsDemoTools}    - id: e2e-directory-picker
     + (flags.has('--runtime-write-scope') ? '- id: mnemon\n  config:\n    persistenceStrategy:\n      mode: manual\n      providerId: mnemon-native\n    runtimeMemory:\n      memoryLimitBytes: 512\n' : '')
     + (reviewModel === undefined ? '' : '- insert:\n    - id: review-evidence-fixture\n      name: ' + JSON.stringify(reviewFixture) + '\n')
     + (extensionsEnabled ? extensionNames.map(name => `- id: ${name.slice(4)}\n  disabled: false\n`).join('') : '')
-    // The docs demo shows Skills with self-evolution on, as a user who turned it on sees it.
-    + (docsDemo === undefined ? '' : '- id: mnemon\n  config:\n    skills:\n      evolution: true\n'))
+    )
   await writeFile(join(workspace, 'README.md'), '# Mnemon isolated browser test\n\nNo production memory or credentials are used.\n')
   if (slowEmbedder !== undefined) {
     const memoryBodyId = await seedArchiveCopies({ dataDir, workspace })
@@ -384,7 +381,6 @@ ${docsDemo === undefined ? '' : docsDemoTools}    - id: e2e-directory-picker
     await seedDocsDemo({ dataDir, workspace, language: 'zh-CN' })
     console.log('Recall budget seeded; send recall-budget-check.')
   }
-  if (flags.has('--evolution-scroll')) await seedEvolutionScroll({ dataDir, workspace, dshHome, agentsHome })
   if (flags.has('--skills-scroll')) await seedSkillsScroll({ dshHome })
   console.log('Fixture: ' + fixture)
   console.log('Workspace: ' + workspace)

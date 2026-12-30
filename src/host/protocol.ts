@@ -78,7 +78,7 @@ export const MNEMON_RPC_ENDPOINTS = {
     'status', 'status-summary', 'memory-system', 'versions', 'task-agent-models', 'runtime-memory', 'documents', 'document', 'document-search',
     'graph', 'bodies', 'body-directory', 'body-reconnect', 'provider-services', 'embedding-status', 'list', 'entities', 'search', 'agent-search', 'related',
     'turn-activities', 'turn-activity', 'assistant-message', 'source-management-catalog', 'source-management-read', 'source-assistance',
-    'skills-overview', 'skills-read', 'skills-file', 'skills-trash-preview', 'skills-market', 'skills-preview', 'skills-staged', 'skills-staged-file',
+    'skills-overview', 'skills-read', 'skills-file', 'skills-trash-preview', 'skills-preview', 'skills-staged', 'skills-staged-file',
   ],
   [MNEMON_ACTIVATION_CHANNEL]: ['body', 'source-assistance'],
   [MNEMON_WRITE_CHANNEL]: [

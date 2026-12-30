@@ -226,7 +226,6 @@ export class MnemonClient {
   skillRead(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-read' as never, this.scoped(input)) }
   skillFile(input: Record<string, unknown>, path: string): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-file' as never, this.scoped({ ...input, path })) }
   skillTrashPreview(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-trash-preview' as never, this.scoped(input)) }
-  skillMarket(): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-market' as never, this.scoped()) }
   skillPreview(input: Record<string, unknown>): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-preview' as never, this.scoped(input)) }
   skillStaged(): Promise<any[]> { return this.call(MNEMON_READ_CHANNEL, 'skills-staged' as never, this.scoped()) }
   skillStagedFile(input: Record<string, unknown>, path = 'SKILL.md'): Promise<any> { return this.call(MNEMON_READ_CHANNEL, 'skills-staged-file' as never, this.scoped({ ...input, path })) }

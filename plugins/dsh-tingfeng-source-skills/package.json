@@ -19,8 +19,7 @@
     "lib",
     "locale",
     "README.md",
-    "presentation",
-    "market"
+    "presentation"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
