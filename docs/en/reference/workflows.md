@@ -111,32 +111,28 @@ The Entities and Content pages also use deterministic Source management reads, w
 
 ## Explicit Long-Term Writes
 
-The long-term write flow for the root Agent or `/mnemon remember` is:
+In 3.0 the long-term write for the root Agent or `/mnemon remember` is a Host mechanical direct write:
 
 ```text
 durable candidate
        |
        v
-spawn write worker
+resolve the target space: a named Memory Space, or `default` when omitted
        |
-       +-- list Memory Spaces
-       +-- the named space, or the narrowest suitable active scope
-       +-- recall when duplicate/conflict checking is useful
-       +-- create a new scope only for a recurring distinct domain
-       +-- remember / link / forget / merge as requested
        v
-structured receipt
+call remember with the verbatim body (fenced by writeEnabled, length limits and the replay map)
+       |
+       v
+structured receipt naming the target space, ID and handle status
 ```
 
 The first Memory Space created in an empty storage root uses Mnemon's native `default` ID; the Host generates later IDs. A successful write to an inactive target activates it. This activation affects only DSH routing, and merging a source database is non-destructive.
 
-In 3.0 `mnemon_remember` is a mechanical direct write: it spawns no writer task Agent and stores the body verbatim, targeting `default` when `memoryBodyId` is omitted. A missing or switched-off target space fails without being reopened automatically; switch the space on in the WebUI Memory Spaces page first, and confirm any rewording in chat before saving.
+In 3.0 `mnemon_remember` and **Save to memory** spawn no writer task Agent and store the body byte-for-byte, targeting `default` when `memoryBodyId` is omitted. Only writes to `default` assign a Z short handle and trigger the index callback; non-default spaces assign no handle, matching e435185. A missing or switched-off target space fails without being reopened automatically; switch the space on in the WebUI Memory Spaces page first. Replaying the same message and content through the idempotent replay map does not write a duplicate row.
 
-Without a named space, the worker chooses among active spaces and those it creates; the guard refuses a write or a link into a space that was switched off when the run started, and switching such a space on. Saving a memory never merges spaces. Save to memory follows the same rules, so with every space switched off it saves nothing unless the worker creates a space. The result's `memoryBodyIds` are the spaces the Source receipts name, including a write inside a Code Mode program that failed afterwards; a worker that reports a write no receipt shows ends as `unknown`. `activatedMemoryBodyIds` lists a switched-off space the write switched on. A worker from a provider that runs no local child runs unguarded, as before; a local worker DSH publishes out of the guard's sight fails the write instead. Once its run has ended, a delegated worker is refused memory tools: DSH 0.2.1 resumes a finished worker from its saved state when another Agent sends it a message, and that worker cannot write again.
+When embedding does not succeed, the service is down or its model is missing, Mnemon Native saves the memory without a vector and says so in its receipt (`embedded: false`): semantic matching misses them until their vectors are filled from **Test status** in the Mnemon Native embedding settings, while keyword, link and recency recall still reach them. `/mnemon remember` and **Save to memory** receipts follow the same rule: the note appears only when the write stored a memory, and its wording depends only on the `embedding` setting.
 
-Mnemon Native saves a memory without a vector when embedding does not succeed, the service down or its model missing, and says so in its receipt (`embedded: false`). A write through the task Agent lists such memories in `unembedded`, with a `hint`: semantic matching misses them until their vectors are filled in, from **Test status** in the Mnemon Native embedding settings once the embedding service answers, while keyword, link and recency recall still reach them. That runs through the storage root and embedding settings DSH uses, which a terminal `mnemon` command may not share. `/mnemon remember` adds a line that says so, and so does the receipt of **Save to memory**, in a conversation or on the Memory Spaces page, whether the task Agent wrote the memory or the text went straight to a space; the line appears only when the write put a memory somewhere. Its wording follows the `embedding` setting alone. While DSH does not manage it (`enabled: false`, the default), DSH sets up no embedding service, and the line is a neutral note that adds that keyword search still finds the memory. The note is the same when a service that DSH does not manage produced no vector, such as one set up only in the environment the Mnemon CLI inherits, or an Ollama at Mnemon's default endpoint that is down or lacks the model. While DSH manages it, the line says embedding did not succeed, in the receipt's caution colour. The `hint` the model reads is the same either way.
-
-Runtime `add` / `replace` / `remove` and Document `create` / `update` do not need a model to perform storage I/O; they enter the deterministic control layer through the coordinator. Only capacity maintenance and archiving start dedicated workers.
+Runtime `add` / `replace` / `remove` and Document `create` / `update` need no model for storage I/O; they enter the deterministic control layer through the coordinator. Only capacity maintenance, archiving, Provider selection and manual tidy tasks start dedicated workers.
 
 ## Runtime add: Normal Path
 
@@ -296,8 +292,10 @@ Document archive no longer asks the worker to number remember/recall receipts. I
 
 The background idle review engine (deterministic activity scoring, `idleReviewMs` timer, `idleReview.*` settings, persisted watermark and review delegation) was removed in 3.0. Legacy `idleReview` keys in old Profiles remain accepted for compatibility but start no timer or model call. To write a Project Document, the model calls `mnemon_document_manage` (`action: 'create'`) in the turn or creates one manually on the Documents page; Save to memory and Memory Spaces writes use mechanical direct writes with no task Agent.
 
+## Configuration switches
+
 - `recallMode=off`: stops injecting recall cues; explicit `mnemon_recall` remains available.
-- `writebackMode=off`: disables writeback cues and scored idle review; explicit writes are still governed by `writeEnabled`.
-- `lifecycleEnabled=false`: disables lifecycle reminders and review without removing explicit tools or Web entry points.
+- `writebackMode=off`: disables writeback cues; explicit writes are still governed by `writeEnabled`.
+- `lifecycleEnabled=false`: disables lifecycle reminders and cues without removing explicit tools or Web entry points.
 - `routingGuidance=false`: removes only the additional routing section; the Runtime Memory context remains registered.
 - `writeEnabled=false`: removes semantic write tools and write RPC, and rejects write commands; it does not guarantee a read-only file-system mount.

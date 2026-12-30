@@ -111,32 +111,28 @@ Agent 查询
 
 ## 显式长期写入
 
-根 Agent 或 `/mnemon remember` 的长期写入流程：
+根 Agent 或 `/mnemon remember` 的长期写入在 3.0 由 Host 机械直写：
 
 ```text
 长期记忆候选
        |
        v
-派发写入任务 Agent
+解析目标空间：显式指定的 Memory Space，或未指定时的 `default`
        |
-       +-- 列出记忆空间
-       +-- 指定的空间，或最小的适用已激活范围
-       +-- 需要查重或检查冲突时召回
-       +-- 只有反复出现的独立领域才创建新范围
-       +-- 按请求执行 remember / link / forget / merge
        v
-结构化回执
+按原文字节调用 remember（保留 writeEnabled、长度上限与幂等重放 Map）
+       |
+       v
+结构化回执（写明目标空间、ID 与短号状态）
 ```
 
 空存储根首次创建 Memory Space 时使用 Mnemon 原生 `default` ID，后续 ID 由 Host 生成。向 inactive 目标写入成功后会激活它。这里的激活只影响 DSH 路由；来源数据库的合并是非破坏性的。
 
-在 3.0 中，`mnemon_remember` 改为机械直写：不派写入任务 Agent，正文逐字节原样保存，未指定 `memoryBodyId` 时固定写 `default`。目标空间不存在或已停用时写入直接失败、不自动重新开启，请在网页「记忆空间」页先启用目标空间；需要改写整理文字时请先在对话中确认措辞再调用。
+在 3.0 中，`mnemon_remember` 与「存入记忆」不派写入任务 Agent，正文逐字节原样保存，未指定 `memoryBodyId` 时固定写 `default`。只有写入 `default` 空间才分配 Z 短号并触发索引回调；非默认空间按 e435185 规律不分配短号。目标空间不存在或已停用时写入直接失败、不自动重新开启，请在网页「记忆空间」页先启用目标空间；需要改写整理文字时请先在对话中确认措辞再调用。同一消息与内容的机械写入经幂等重放 Map 重发时不会重复落库。
 
-没有指定空间时，任务 Agent 在已激活的空间和它自己新建的空间中选择；守卫会拒绝写入或关联运行开始时就处于停用状态的空间，也拒绝把它打开。存入记忆从不合并空间。「存入记忆」遵循同样的规则，所以所有空间都停用时，除非任务 Agent 新建一个空间，否则不会保存任何内容。结果中的 `memoryBodyIds` 取自 Source 回执实际写入的空间，包括 Code Mode 程序中写入成功、之后程序才失败的那次写入；任务 Agent 报告了写入、却没有任何回执能证明时，结果为 `unknown`。写入打开了停用的空间时，`activatedMemoryBodyIds` 会列出它。来自不在本地运行子 Agent 的 provider 的任务 Agent，像以前一样不受守卫地运行；DSH 在守卫看不到的地方发布本地任务 Agent 时，写入会失败。运行结束后，委派的任务 Agent 不能再使用记忆工具：在 DSH 0.2.1 上，其他 Agent 给已结束的任务 Agent 发消息会让它从保存的状态恢复运行，这时它也无法再写入。
+嵌入没有成功时（服务不可用或缺少模型），Mnemon Native 会在没有向量的情况下保存记忆，并在回执中说明（`embedded: false`）：补齐向量之前，它们不参与语义匹配，关键词、关联与时间召回仍能找到它们；嵌入服务可用后，可在 Mnemon Native 嵌入设置的 **测试状态** 中补齐。补齐使用 DSH 的存储根目录和嵌入设置，在终端运行的 `mnemon` 命令未必一致。`/mnemon remember` 与 **存入记忆** 回执遵循同一规则：只有写入确实存入了记忆时才显示未嵌入说明，措辞只取决于 `embedding` 设置。
 
-嵌入没有成功时（服务不可用或缺少模型），Mnemon Native 会在没有向量的情况下保存记忆，并在回执中说明（`embedded: false`）。经由任务 Agent 的写入会在 `unembedded` 中列出这些记忆，并附上 `hint`：补齐向量之前，它们不参与语义匹配，关键词、关联与时间召回仍能找到它们；嵌入服务可用后，可在 Mnemon Native 嵌入设置的 **测试状态** 中补齐。补齐使用 DSH 的存储根目录和嵌入设置，在终端运行的 `mnemon` 命令未必一致。`/mnemon remember` 会加一行说明；对话中和记忆空间页上的 **存入记忆** 回执也一样，无论记忆由任务 Agent 写入，还是直接写入某个空间；只有写入确实存入了记忆时才显示这一行。这一行的措辞只取决于 `embedding` 设置。DSH 不管理嵌入配置时（`enabled: false`，默认值），DSH 不设置任何嵌入服务，这一行是中性的说明，并指出关键词检索不受影响；不由 DSH 管理的服务没有生成向量时也是如此，例如只在 Mnemon CLI 继承的环境中配置的服务，或 Mnemon 默认地址上没有运行或缺少模型的 Ollama。DSH 管理嵌入配置时，这一行说明嵌入没有成功，回执中以提醒的颜色显示。模型读到的 `hint` 在两种情况下相同。
-
-运行时 `add` / `replace` / `remove` 和 Document `create` / `update` 不需要模型做存储 I/O；它们通过 coordinator 进入确定性控制层。容量维护和归档才启动专用 worker。
+运行时 `add` / `replace` / `remove` 和 Document `create` / `update` 不需要模型做存储 I/O；它们通过 coordinator 进入确定性控制层。只有容量维护、归档、Provider 选择和手动整理等限定任务启动专用 worker。
 
 ## Runtime add：正常路径
 
@@ -298,7 +294,7 @@ planner 没有数据面工具，不能创建 Memory Space。每次写入都由 H
 ## 配置开关的关系
 
 - `recallMode=off`：不再注入 recall cue，显式 `mnemon_recall` 仍可用。
-- `writebackMode=off`：关闭写回 cue 和评分空闲审查，显式写入仍由 `writeEnabled` 决定。
-- `lifecycleEnabled=false`：关闭生命周期提醒和审查，不移除显式工具或 Web 入口。
+- `writebackMode=off`：关闭写回 cue；显式写入仍由 `writeEnabled` 决定。
+- `lifecycleEnabled=false`：关闭生命周期提醒与 cue，不移除显式工具或 Web 入口。
 - `routingGuidance=false`：只移除额外路由 section；Runtime Memory context 仍注册。
 - `writeEnabled=false`：移除语义写工具和写 RPC，拒绝写命令；它不是文件系统只读挂载保证。
