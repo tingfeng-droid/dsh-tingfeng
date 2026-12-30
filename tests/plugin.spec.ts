@@ -188,7 +188,7 @@ describe('dsh-tingfeng plugin composition', () => {
 
     expect(baseline).toMatch(/^\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?$/)
     expect(new Set(directDshDependencies.map(([, version]) => version))).toEqual(new Set([baseline]))
-    expect(manifest.engines.node).toBe('>=20')
+    expect(manifest.engines.node).toBe('>=22.13.0')
     // DSH 0.2.1 checks engines.dsh, DSH 0.2.0 the DSH peers: both name the same hosts, prereleases included.
     expect(evaluatePluginCompatibility(manifest as never, {}, baseline)).toBeUndefined()
     for (const name of ['@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-typert-protocol']) {
