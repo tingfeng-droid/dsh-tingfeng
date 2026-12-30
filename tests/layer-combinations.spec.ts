@@ -104,7 +104,7 @@ describe('memory layer combinations at their capacity limits (issue 336)', () =>
     const offers = turn.view.actionOffers.filter(offer => offer.sourceInstanceKey === spacesKey).map(offer => offer.sourceActionId)
     const system = turn.view.guidance?.system ?? ''
     if (state === 'ready') {
-      expect(system).toContain('call mnemon_recall')
+      expect(system).toMatch(/use mnemon_recall/i)
       expect(offers).toEqual(expect.arrayContaining(['remember', 'manage-spaces']))
     } else {
       // No recall to call and no Memory Space to archive into: the protocol says so.

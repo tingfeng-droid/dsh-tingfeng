@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { defineMemoryPlugin, defineMemoryStrategy, installMemory, defineMemoryStrategyConfiguration } from 'dsh-tingfeng/extension-sdk'
 import type { MemoryStrategyDefinition } from 'dsh-tingfeng/contracts'
 import { DEFAULT_THREE_TIER_VIEW_STRATEGY } from './strategy.ts'
+import { DEFAULT_RUNTIME_INSTRUCTIONS_STYLE, resolveRuntimeInstructionsStyle, type RuntimeInstructionsStyle } from './guidance.ts'
 
 export const name = 'dsh-tingfeng-strategy-default-three-tier'
 export const inject = ['mnemonMemory']
@@ -19,6 +20,8 @@ export const DEFAULT_MAX_PROJECTION_CHARACTERS = 16_384
 export interface Config {
   /** Upper bound on characters in the composed View projection; never exceeds the Host request budget. */
   maxProjectionCharacters?: number
+  /** Runtime guidance style; concise is the default and both styles name only the seven retained tools. */
+  runtimeInstructionsStyle?: RuntimeInstructionsStyle
 }
 
 function validatedLimit(value: unknown): number {
@@ -29,14 +32,16 @@ function validatedLimit(value: unknown): number {
   return limit
 }
 
-/** Default three-tier Strategy with its own configurable projection character cap folded in. */
-export function createThreeTierStrategy(maxProjectionCharacters?: number): MemoryStrategyDefinition {
+/** Default three-tier Strategy with its own configurable projection character cap and guidance style. */
+export function createThreeTierStrategy(maxProjectionCharacters?: number, runtimeInstructionsStyle: RuntimeInstructionsStyle = DEFAULT_RUNTIME_INSTRUCTIONS_STYLE): MemoryStrategyDefinition {
   const limit = validatedLimit(maxProjectionCharacters)
+  const style = resolveRuntimeInstructionsStyle(runtimeInstructionsStyle)
   return defineMemoryStrategy({
     ...DEFAULT_THREE_TIER_VIEW_STRATEGY,
     compose(request, sources, contributions = []) {
       const boundedRequest = {
         ...request,
+        runtimeInstructionsStyle: style,
         budget: { ...request.budget, maxProjectionCharacters: Math.min(request.budget.maxProjectionCharacters, limit) },
       }
       return DEFAULT_THREE_TIER_VIEW_STRATEGY.compose(boundedRequest, sources, contributions)
@@ -47,7 +52,7 @@ export function createThreeTierStrategy(maxProjectionCharacters?: number): Memor
 export const THREE_TIER_VIEW_STRATEGY = createThreeTierStrategy()
 
 export function apply(ctx: Context, config: Config = {}): void {
-  installMemory(ctx, { plugin: memoryPlugin, strategies: [createThreeTierStrategy(config.maxProjectionCharacters)] })
+  installMemory(ctx, { plugin: memoryPlugin, strategies: [createThreeTierStrategy(config.maxProjectionCharacters, config.runtimeInstructionsStyle)] })
 }
 
 export const memoryStrategyConfiguration = defineMemoryStrategyConfiguration({
@@ -67,8 +72,24 @@ export const memoryStrategyConfiguration = defineMemoryStrategyConfiguration({
       minimum: 1_024,
       maximum: 10_000_000,
     },
+    {
+      key: 'runtimeInstructionsStyle',
+      label: { en: 'Runtime instructions style', 'zh-CN': '运行时记忆指令风格' },
+      description: {
+        en: "Choose 'concise' (default) or 'full' Runtime memory instructions; both name only the seven retained tools.",
+        'zh-CN': "选择 'concise'（默认）或 'full' 运行时记忆指令；两种风格都只提及保留的 7 个工具。",
+      },
+      input: 'text',
+      defaultValue: DEFAULT_RUNTIME_INSTRUCTIONS_STYLE,
+    },
   ],
-  create: config => ({ plugin: memoryPlugin, strategies: [createThreeTierStrategy(typeof config.maxProjectionCharacters === 'number' ? config.maxProjectionCharacters : undefined)] }),
+  create: config => ({
+    plugin: memoryPlugin,
+    strategies: [createThreeTierStrategy(
+      typeof config.maxProjectionCharacters === 'number' ? config.maxProjectionCharacters : undefined,
+      resolveRuntimeInstructionsStyle(config.runtimeInstructionsStyle),
+    )],
+  }),
 })
 
 export { DEFAULT_THREE_TIER_VIEW_STRATEGY }

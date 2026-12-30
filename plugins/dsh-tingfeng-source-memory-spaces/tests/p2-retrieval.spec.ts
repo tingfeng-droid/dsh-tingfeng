@@ -413,8 +413,59 @@ describe('P2-E large-store exact deduplication stays targeted', () => {
     const cliCalls = process.mock.calls.map(([, args]) => args)
     expect(cliCalls.some(args => args.includes('recall') || args.includes('100000'))).toBe(false)
   }, 60_000)
+  it('uses optional cloud embeddings only when enabled and configured, and falls back to local fusion order on failure', async () => {
+    let requests = 0
+    let fail = false
+    const server = createServer((request, response) => {
+      requests += 1
+      const chunks: Buffer[] = []
+      request.on('data', chunk => chunks.push(chunk as Buffer))
+      request.on('end', () => {
+        if (fail) {
+          response.writeHead(503)
+          response.end('down')
+          return
+        }
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { input?: string[] }
+        const vectors = (body.input ?? []).map(text => text === '门店 复盘' || text.includes('云端首选') ? [1, 0] : [0, 1])
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end(JSON.stringify({ data: vectors.map(embedding => ({ embedding })) }))
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    const port = typeof address === 'object' && address !== null ? address.port : 0
+    try {
+      const dataDir = tempDir()
+      mkdirSync(join(dataDir, 'data', 'work'), { recursive: true })
+      bodiesRegistry(dataDir, ['work'])
+      writeSpace(join(dataDir, 'data', 'work', 'mnemon.db'), {
+        insights: [
+          { id: 'm1', content: '门店复盘纠偏流程第一版，复盘执行标准。' },
+          { id: 'm2', content: '门店复盘归档制度云端首选记录。' },
+        ],
+      })
+      const { service } = nativeService(dataDir, async (_command, args) => ({
+        stdout: args.includes('--version') ? 'mnemon version 0.2.13' : JSON.stringify({ results: [] }), stderr: '', exitCode: 0,
+      }), {
+        embedding: { enabled: true, endpoint: `http://127.0.0.1:${port}`, model: 'embed-test', protocol: 'openai', apiKey: 'sk-test-secret' },
+      })
+      try {
+        const first = await service.search({ query: '门店 复盘', mode: 'smart', limit: 2, memoryBodyIds: ['work'] })
+        expect(requests).toBeGreaterThan(0)
+        expect(first.results[0]?.id).toBe('m2')
+        fail = true
+        const second = await service.search({ query: '门店 复盘', mode: 'smart', limit: 2, memoryBodyIds: ['work'] })
+        expect(second.results.map(row => row.id)).toContain('m1')
+        expect(second.results.map(row => row.id)).toContain('m2')
+      } finally {
+        await service.dispose()
+      }
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  }, 30_000)
 })
-
 
 function beforeEachFileDigest(path: string): void {
   // Remember bytes via a module-local map so the foreign file can be checked after the search.

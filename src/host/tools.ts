@@ -131,17 +131,9 @@ function toolHelpers(runtimeSource: MnemonAgentRuntimeSource) {
     return graph
   }
   const config = runtimeSource.config
-  const composableTurn = (exec: ToolExecution) => {
-    const agent = requireAgent(exec)
-    const graph = runtimeFor(exec)
-    const manager = graph.composableTurns
-    const turn = manager.activeTurn(agentScope(agent, graph.config).agentId!)
-    if (turn === undefined) throw new Error('Composable Memory View is not pinned to the current turn')
-    return { manager, turn }
-  }
   const sourceAction = async (exec: ToolExecution, typeId: string, actionId: string, input: unknown) =>
     runViewSourceAction(sourceFor(exec, typeId), actionId, input, runtimeSource.config.writeEnabled, exec.signal)
-  return { runtimeFor, sourceFor, requireSource, config, composableTurn, sourceAction }
+  return { runtimeFor, sourceFor, requireSource, config, sourceAction }
 }
 
 type ToolHelpers = ReturnType<typeof toolHelpers>
@@ -309,7 +301,7 @@ function assertRuntimeToolRequiredFields(args: {
   }
 }
 
-function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, composableTurn }: ToolHelpers, coordinator: MnemonSubagentCoordinator): void {
+function registerRuntimeTools(ctx: HostContextShape, { requireSource, config }: ToolHelpers, coordinator: MnemonSubagentCoordinator): void {
   ctx.tools.register(definition({
     name: 'mnemon_runtime_memory',
     description: 'Maintain compact hot memory injected into future turns. Write only new reusable facts supplied or corrected by the user, or information the user explicitly asks to save. Never copy, promote, or summarize evidence returned by Documents, Recall, or Related unless the user explicitly asks to save that exact evidence; answering a read question must stay read-only. add creates one independent fact; replace corrects or consolidates one uniquely matched entry; remove is only for an explicitly withdrawn, obsolete, or wrong entry. target=user is only for who the user is; target=memory is for project/environment/decisions/lessons. Skip questions, guesses, assistant-authored claims, temporary progress, completed-work logs, raw dumps, secrets, rediscoverable facts, and skill-covered guidance. This tool exclusively writes runtime MEMORY.md and USER.md; capacity archival and compaction are automatic. Optional branches (git branch names, target=memory only) project an entry only in sessions on those branches: use them for branch-specific decisions and experiments, tag new branch-scoped entries with the git branch reported in the snapshot header, omit for cross-branch facts; on replace an empty list clears the scope, and an omitted list keeps the current scope.',
@@ -331,7 +323,10 @@ function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, co
     execute: (args: { action: 'add' | 'replace' | 'remove'; target: RuntimeMemoryTarget; content?: string; old_text?: string; importance?: RuntimeMemoryImportance; branches?: string[]; pinned?: boolean }, exec: ToolExecution) => {
       if (!config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
       requireSource(exec, 'runtime', 'write')
-      composableTurn(exec)
+      // Hot-memory writes are intentionally decoupled from the current turn's
+      // retrieval View: an unpinned turn still writes MEMORY.md/USER.md through
+      // the coordinator's generation-local runtime path. writeEnabled,
+      // requireSource, skillGate, write approval and required fields stay enforced.
       assertRuntimeToolRequiredFields(args)
       const request = {
         action: args.action,

@@ -446,6 +446,15 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(value.disposedTaskAgents).toHaveLength(1)
   })
 
+  it('uses rules-only placement for a single eligible Provider without creating a blank task session', async () => {
+    const value = fixture()
+    const decision = { mode: 'automatic' as const, providerId: 'mnemon-native', decidedBy: 'rules' as const, reason: 'Only provider.', confidence: 'high' as const, candidateProviderIds: ['mnemon-native'], appliedRules: [], decidedAt: '2026-12-30T00:00:00.000Z' }
+    ;(value.coordinator as unknown as { rulePlacement: ReturnType<typeof vi.fn> }).rulePlacement = vi.fn(async () => decision)
+    const result = await value.lifecycle.placeProviderTask('', { name: 'Release', description: 'Decisions.' }, { prompt: '', candidates: [{ id: 'mnemon-native', label: 'Mnemon Native' } as never], appliedRules: [], selectorBrief: '' }, workspaceTwo)
+    expect(result).toBe(decision)
+    expect(value.createTaskAgent).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])('runs Runtime maintenance with clean workspace ownership and disposes it on failure=%s', async failed => {
     const value = fixture()
     const operation = vi.fn(async (agent: HostAgent) => {

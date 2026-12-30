@@ -1,6 +1,6 @@
 import native from 'dsh-tingfeng-provider-mnemon-native'
 import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as scoped from './fixtures/scoped-extension.ts'
 import * as lightContext from './fixtures/light-context-extension.ts'
@@ -339,10 +339,26 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
   })
 
-  it('requires model tools to retain their own View instead of using operator management authority', async () => {
+  it('writes hot memory add, replace, and remove without a pinned View and updates the projection files', async () => {
     const f = await fixture()
-    expect(() => f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }, f.child)).toThrow('View is not pinned')
-    expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
+    await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: 'Unpinned hot fact.' }, f.child))
+      .resolves.toMatchObject({ added: 'Unpinned hot fact.' })
+    let snapshot = await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
+    expect(snapshot.entries.map(entry => entry.content)).toEqual([saved, 'Unpinned hot fact.'])
+    expect(readFileSync(snapshot.targets.memory.markdownPath, 'utf8')).toContain('Unpinned hot fact.')
+
+    await expect(f.execute('mnemon_runtime_memory', { action: 'replace', target: 'memory', old_text: 'Unpinned hot fact.', content: 'Replaced hot fact.' }, f.child))
+      .resolves.toMatchObject({ replaced: { from: 'Unpinned hot fact.', to: 'Replaced hot fact.' } })
+    snapshot = await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
+    expect(snapshot.entries.map(entry => entry.content)).toEqual([saved, 'Replaced hot fact.'])
+    expect(readFileSync(snapshot.targets.memory.markdownPath, 'utf8')).toContain('Replaced hot fact.')
+    expect(readFileSync(snapshot.targets.memory.markdownPath, 'utf8')).not.toContain('Unpinned hot fact.')
+
+    await expect(f.execute('mnemon_runtime_memory', { action: 'remove', target: 'memory', old_text: 'Replaced hot fact.' }, f.child))
+      .resolves.toMatchObject({ success: true, entryCount: 1 })
+    snapshot = await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
+    expect(snapshot.entries.map(entry => entry.content)).toEqual([saved])
+    expect(readFileSync(snapshot.targets.memory.markdownPath, 'utf8')).not.toContain('Replaced hot fact.')
   })
 
   it('serializes concurrent child writes without losing either hot or archived facts', async () => {

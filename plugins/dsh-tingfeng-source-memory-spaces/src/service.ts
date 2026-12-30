@@ -14,6 +14,7 @@ import { type MemoryProviderAdapter, type ProviderSpaceStatus, type ProviderSear
 import { MemoryProviderAdapterRegistry } from './providers/registry.ts'
 import { lexicalRequiredMatchCount, lexicalSearchTokens, lexicalTokenMatchCount } from './search-tokens.ts'
 import { LocalFusionWorker } from './local-fusion/worker-client.ts'
+import { CloudEmbeddingClient } from './cloud-embedding.ts'
 import { nativeReadContents } from './native-sqlite.ts'
 import { LOCAL_FUSION_DATABASE_FILE, YUANJI_SEARCH_TOOL_NAME } from './defaults.ts'
 import { ENTITY_INDEX_LIST_LIMIT, ENTITY_RAIL_LIMIT, buildSpaceEntityIndex, memoriesWithEntity, mergeEntityCounts, type SpaceEntityIndex } from './entity-index.ts'
@@ -427,6 +428,8 @@ export class MemorySpacesService {
   private providersDisposed = false
   /** Local FTS5 sidecar opened on first eligible native search. */
   private localFusionIndex: LocalFusionWorker | undefined
+  /** Optional cloud embeddings, created only when enabled with a configured model. */
+  private cloudEmbeddingClient: CloudEmbeddingClient | undefined
   /** The CLI version a full status last read, and the binary it read it from. */
   private cliVersion: { binary: string; version: string } | undefined
 
@@ -683,7 +686,13 @@ export class MemorySpacesService {
     } catch (error) {
       throw new Error(cliReason(error), { cause: error })
     } finally {
-      rmSync(directory, { recursive: true, force: true })
+      // On Windows a just-terminated CLI may briefly hold a file. Retry cleanup
+      // without ever masking the timeout's original command/reason.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try { rmSync(directory, { recursive: true, force: true }); break } catch {
+          if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 50))
+        }
+      }
     }
   }
 
@@ -846,6 +855,13 @@ export class MemorySpacesService {
     }
   }
 
+  /** Cloud embeddings are created lazily only when enabled and a model is configured. */
+  private cloudEmbedding(): CloudEmbeddingClient | undefined {
+    if (!this.config.embedding.enabled || this.config.embedding.model.trim() === '') return undefined
+    this.cloudEmbeddingClient ??= new CloudEmbeddingClient({ config: this.config.embedding })
+    return this.cloudEmbeddingClient
+  }
+
   private localFusion(): LocalFusionWorker {
     if (this.localFusionIndex === undefined) {
       const configured = this.config.retrieval.localFusion.dbPath
@@ -959,7 +975,13 @@ export class MemorySpacesService {
       if (fusionIndex === undefined || !fusionSynced.has(body.id)) return undefined
       try {
         const found = await fusionIndex.searchSpace(body.id, query, { limit: searchLimit })
-        return { results: found.hits.map(hit => hit.insight), topScore: found.diagnostics.topScore }
+        let results = found.hits.map(hit => hit.insight)
+        const cloud = this.cloudEmbedding()
+        if (cloud !== undefined) {
+          const reranked = await cloud.rerank(query, results, entry => entry.content)
+          if (reranked !== undefined) results = reranked
+        }
+        return { results, topScore: found.diagnostics.topScore }
       } catch (error) {
         fusionSynced.delete(body.id)
         fusionFailures.set(body.id, error instanceof Error ? error.message : String(error))

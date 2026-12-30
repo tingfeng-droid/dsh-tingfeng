@@ -46,7 +46,9 @@ mnemon:
   embedding:
     enabled: false
     endpoint: http://localhost:11434
-    model: nomic-embed-text
+    model: ''
+    timeoutMs: 3000
+    circuitCooldownMs: 60000
   memoryTopology:
     layers:
       runtime: { enabled: true }
@@ -102,7 +104,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 bytes | UTF-8 byte limit for the complete `MEMORY.md` projection |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 bytes | UTF-8 byte limit for the complete `USER.md` projection |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Completion-token budget for Runtime migration and compaction workers; does not change the metadata-maintenance budget |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) | When enabled, the Host injects the saved endpoint, model, API key, and protocol override into every Mnemon CLI child process; an endpoint ending in `/v1` makes Mnemon use the OpenAI-compatible protocol with the API key as a Bearer token, and `protocol: openai` forces it for non-`/v1` endpoints; when disabled, the Host strips inherited `MNEMON_EMBED_*` variables and injects a fail-fast local embedding endpoint so Mnemon CLI children make no embedding HTTP request |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) + timeoutMs/circuitCooldownMs | When enabled with a non-empty model, the Host injects endpoint/model/key/protocol into Mnemon CLI children and may rerank local-fusion candidates through the same endpoint; an empty model fails open to the local P2 fusion order. Timeout/HTTP/dimension failures open a cooldown circuit and return the fusion order unchanged; API keys are redacted from diagnostics and outbound text. When disabled (default), inherited `MNEMON_EMBED_*` variables are stripped, a fail-fast endpoint is injected, and no cloud HTTP request or vector sidecar file is created. Example models such as `granite-embedding:278m` or `nomic-embed-text` are user-supplied choices, never hardcoded defaults |
 | `memoryTopology.layers.<id>.enabled` | `true` for the three defaults | boolean | Legacy layer flag. A Source's switch on the board turns its DSH Entry on or off and turns this flag back on with it; the flag is used when the components cannot be read. Turning a Source off never deletes or migrates data |
 | `memoryTopology.layers.<id>.participation` | per layer | `off` / `manual` / `automatic` for `recall`, `write`, `projection`, `maintenance` | How a layer takes part in each kind of work under the Layered strategy |
 | `memoryView.strategyTypeId` | unset | Strategy type id, for example `default-three-tier` | The selected main strategy, written by the **Main strategy** selector; overrides `memoryTopology.strategyId` |

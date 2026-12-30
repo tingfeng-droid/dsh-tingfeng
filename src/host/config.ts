@@ -10,6 +10,8 @@ import {
   DEFAULT_EMBEDDING_ENDPOINT,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROTOCOL,
+  DEFAULT_EMBEDDING_TIMEOUT_MS,
+  DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS,
   DEFAULT_LOCAL_FUSION_ENABLED,
   DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT,
   DEFAULT_LOCAL_FUSION_LINK_DISCOUNT,
@@ -61,6 +63,8 @@ export {
   DEFAULT_EMBEDDING_ENDPOINT,
   DEFAULT_EMBEDDING_MODEL,
   DEFAULT_EMBEDDING_PROTOCOL,
+  DEFAULT_EMBEDDING_TIMEOUT_MS,
+  DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS,
   DEFAULT_RECALL_CANDIDATE_MULTIPLIER,
   DEFAULT_RECALL_HIGH_SCORE_THRESHOLD,
   DEFAULT_RECALL_LIMIT,
@@ -115,6 +119,8 @@ const MnemonEmbeddingSchema = z.object({
   model: z.string().default(DEFAULT_EMBEDDING_MODEL),
   apiKey: z.string().default(''),
   protocol: z.union(MNEMON_EMBEDDING_PROTOCOLS).default(DEFAULT_EMBEDDING_PROTOCOL),
+  timeoutMs: z.number().step(1).min(1).max(120_000).default(DEFAULT_EMBEDDING_TIMEOUT_MS),
+  circuitCooldownMs: z.number().step(1).min(0).max(3_600_000).default(DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS),
 })
 
 const RecallQualitySchema: z<RecallQualityConfig> = z.object({
@@ -248,6 +254,8 @@ export const Config: z<Config> = z.object({
     model: DEFAULT_EMBEDDING_MODEL,
     apiKey: '',
     protocol: DEFAULT_EMBEDDING_PROTOCOL,
+    timeoutMs: DEFAULT_EMBEDDING_TIMEOUT_MS,
+    circuitCooldownMs: DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS,
   }),
   memoryTopology: MemoryTopologySchema.default({ id: 'default-three-tier', strategyId: 'default-three-tier', layers: {} }),
   memoryView: MemoryViewConfig.default({ strategyTypeId: 'default-three-tier', entries: {} }),

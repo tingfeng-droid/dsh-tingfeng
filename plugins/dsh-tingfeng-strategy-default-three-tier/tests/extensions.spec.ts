@@ -58,14 +58,14 @@ describe('three-tier owned extension contracts', () => {
   it('keeps runtime semantics without claiming default, narrowed or multi-Source projections are the entire store', () => {
     const facts = sources().map((source, index) => ({ ...source, sourceTypeId: ['runtime', 'documents', 'memory-spaces'][index]! }))
     const original = strategy.compose(request, facts)
-    expect(original.guidance?.system).toContain('budget-limited projection')
+    expect(original.guidance?.system).toContain('Snapshots are partial and Source-specific')
     expect(original.guidance?.system).not.toContain('complete projection')
     const limited = strategy.compose(request, facts, [contribution('projection', { maxProjectionCharacters: 100 })])
-    expect(limited.guidance?.system).toContain('budget-limited projection')
+    expect(limited.guidance?.system).toContain('Snapshots are partial and Source-specific')
     expect(limited.guidance?.system).not.toContain('complete projection')
     const scoped = strategy.compose(request, facts, [contribution('selection', { sourceKeys: facts.map(source => source.sourceInstanceKey) })])
-    expect(scoped.guidance?.system).toContain('only that Source')
-    expect(scoped.guidance?.system).toContain('Read-only Sources stay read-only')
+    expect(scoped.guidance?.system).toContain('Source-specific')
+    expect(scoped.guidance?.system).toContain('quoted, fallible data')
   })
 
   it('keeps all allocation sums finite and bounded, including tiny budgets and 32 Sources', () => {

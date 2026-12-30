@@ -33,7 +33,9 @@ describe('Mnemon config and resolution', () => {
       embedding: {
         enabled: false,
         endpoint: 'http://localhost:11434',
-        model: 'nomic-embed-text',
+        model: '',
+        timeoutMs: 3_000,
+        circuitCooldownMs: 60_000,
       },
       memoryTopology: {
         id: 'default-three-tier',

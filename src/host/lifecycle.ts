@@ -858,8 +858,15 @@ export class MnemonLifecycle {
   }
 
   /** Choose a new Memory Space's Provider under a fresh task Agent, as Ask Agent does without a loaded conversation Agent. */
-  placeProviderTask(sessionId: string, body: { name: string; description: string }, prepared: PreparedMemoryPlacement, workspaceRoot?: string, signal = new AbortController().signal) {
+  async placeProviderTask(sessionId: string, body: { name: string; description: string }, prepared: PreparedMemoryPlacement, workspaceRoot?: string, signal = new AbortController().signal) {
     const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
+    const rulePlacement = (this.coordinator as unknown as {
+      rulePlacement?: (agent: HostAgent, prepared: PreparedMemoryPlacement, signal: AbortSignal) => Promise<import('dsh-tingfeng-source-memory-spaces/contracts').MemoryPlacementDecision | null>
+    }).rulePlacement
+    if (rulePlacement !== undefined) {
+      const decision = await rulePlacement.call(this.coordinator, this.mechanicalScopeAgent(sessionId.trim() || 'place-provider', root), prepared, signal)
+      if (decision !== null) return decision
+    }
     return this.runTaskAgent(sessionId, root, signal, agent => this.coordinator.placeProvider(agent, body, prepared, signal))
   }
 

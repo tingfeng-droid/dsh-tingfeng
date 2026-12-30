@@ -85,6 +85,29 @@ describe('subprocess failure reasons', () => {
     expect((await result).stdout).toHaveLength(big.length)
   })
 
+  it('waits for a timed-out CLI to exit before callers clean its scratch directory', async () => {
+    vi.useFakeTimers()
+    try {
+      const child = subprocess()
+      const timed = runProcess('slow-cli', [], { timeoutMs: 50 })
+      const timedOut = timed.catch((error: unknown) => error) as Promise<ProcessError>
+      await vi.advanceTimersByTimeAsync(60)
+      const error = await timedOut
+      expect(error).toBeInstanceOf(ProcessError)
+      expect(error.reason).toBe('timeout')
+      expect(error.exited).toBeInstanceOf(Promise)
+      let exited = false
+      void error.exited!.then(() => { exited = true })
+      await Promise.resolve()
+      expect(exited).toBe(false)
+      child.emit('close', null)
+      await error.exited
+      expect(exited).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('names launch failures, timeouts and cancellations', async () => {
     const launch = subprocess()
     const launched = runProcess('missing-cli', [], { timeoutMs: 1000 })

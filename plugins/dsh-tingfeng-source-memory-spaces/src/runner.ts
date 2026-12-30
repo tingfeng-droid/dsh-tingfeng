@@ -174,6 +174,20 @@ function formatCliIdentity(command: string, version?: string): string {
   return version === undefined ? `CLI: ${JSON.stringify(command)}` : `CLI: ${JSON.stringify(command)}, version ${version}`
 }
 
+const VALUE_FLAGS = new Set(['--data-dir', '--store'])
+
+function cliCommandName(args: readonly string[]): string | undefined {
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!
+    if (VALUE_FLAGS.has(arg)) {
+      index += 1
+      continue
+    }
+    if (!arg.startsWith('-')) return arg
+  }
+  return undefined
+}
+
 /**
  * Explain a CLI call that produced no result. Only a failed launch means the
  * executable is missing or unusable, so only that case carries the install
@@ -182,7 +196,7 @@ function formatCliIdentity(command: string, version?: string): string {
 function processFailureMessage(error: unknown, args: readonly string[]): string {
   const detail = error instanceof Error ? error.message : String(error)
   const reason = error instanceof ProcessError ? error.reason : 'launch'
-  const command = args.find(arg => !arg.startsWith('-'))
+  const command = cliCommandName(args)
   if (reason === 'output-limit') return `mnemon ${command ?? 'command'} stopped: ${detail.replace(/^mnemon /u, '')}`
   // A timeout names the command that ran out of time, such as an archive's import or a recall (#339).
   if (reason === 'timeout' && command !== undefined) return detail.replace(/^mnemon /u, `mnemon ${command} `)
@@ -201,7 +215,7 @@ function processFailureMessage(error: unknown, args: readonly string[]): string 
  */
 function processEnvironment(config: ResolvedConfig): NodeJS.ProcessEnv {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !EMBEDDING_ENVIRONMENT_KEYS.has(key.toUpperCase())))
-  if (!config.embedding.enabled) return { ...inherited, MNEMON_EMBED_ENDPOINT: DISABLED_EMBEDDING_ENDPOINT }
+  if (!config.embedding.enabled || config.embedding.model.trim() === '') return { ...inherited, MNEMON_EMBED_ENDPOINT: DISABLED_EMBEDDING_ENDPOINT }
   return {
     ...inherited,
     MNEMON_EMBED_ENDPOINT: config.embedding.endpoint,
@@ -245,7 +259,7 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
     options: MnemonRunOptions = {},
   ): Promise<string> => {
     throwIfAborted(options.signal)
-    if (options.database !== undefined && !existsSync(options.database)) throw new MnemonCliError(`mnemon ${args.find(arg => !arg.startsWith('-')) ?? 'command'}: no database at ${options.database}`, 'no-database')
+    if (options.database !== undefined && !existsSync(options.database)) throw new MnemonCliError(`mnemon ${cliCommandName(args) ?? 'command'}: no database at ${options.database}`, 'no-database')
     const argv = options.globalFlags === false ? withReadonlyFlag(args) : [...globalArgs(options.store), ...withReadonlyFlag(args)]
     const environment = processEnvironment(config)
     const embeddingKey = config.embedding.apiKey
@@ -289,6 +303,7 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
       result = await processRunner(invocation.command, invocation.args,
         { ...processOptions, ...(invocation.env === undefined ? {} : { env: invocation.env }) })
     } catch (error) {
+      if (error instanceof ProcessError && error.exited !== undefined) await error.exited
       throw new MnemonCliError(safeError(processFailureMessage(error, args)), error instanceof ProcessError ? error.reason : 'launch')
     }
     if (result.exitCode !== 0) {
@@ -303,7 +318,7 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
       throwIfAborted(options.signal)
       const version = probe.version ?? parseCliVersion(mnemonNpmPackageVersion(resolvedCommand) ?? '')
       const identity = formatCliIdentity(resolvedCommand, version)
-      const command = args[0] === 'store' ? args.join(' ') : args.find(arg => !arg.startsWith('-')) ?? args[0]
+      const command = args[0] === 'store' ? args.join(' ') : cliCommandName(args) ?? args[0]
       if (crashed) {
         const detail = output === '' ? '' : `: ${singleLineExcerpt(output)}`
         const message = !probe.ok
@@ -368,7 +383,7 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
       return persistedStore()
     },
     embeddingEnabled() {
-      return config.embedding.enabled
+      return config.embedding.enabled && config.embedding.model.trim() !== ''
     },
     async exactContentMatches(store, contents, signal) {
       throwIfAborted(signal)

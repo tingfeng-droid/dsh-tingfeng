@@ -34,8 +34,12 @@ describe('Memory Spaces configuration rules', () => {
       model: 'qwen3-embedding:0.6b',
       apiKey: 'sk-secret',
       protocol: 'auto',
+      timeoutMs: 3_000,
+      circuitCooldownMs: 60_000,
     })
-    expect(resolveConfig({}).embedding).toMatchObject({ enabled: false, endpoint: 'http://localhost:11434', model: 'nomic-embed-text', apiKey: '', protocol: 'auto' })
+    expect(resolveConfig({}).embedding).toMatchObject({ enabled: false, endpoint: 'http://localhost:11434', model: '', apiKey: '', protocol: 'auto', timeoutMs: 3_000, circuitCooldownMs: 60_000 })
+    expect(() => resolveConfig({ embedding: { timeoutMs: 0 } })).toThrow('timeoutMs')
+    expect(() => resolveConfig({ embedding: { circuitCooldownMs: -1 } })).toThrow('circuitCooldownMs')
     expect(() => resolveConfig({ embedding: { enabled: true, endpoint: 'ftp://ollama.example.test' } })).toThrow('HTTP or HTTPS')
     expect(() => resolveConfig({ embedding: { enabled: true, endpoint: 'http://user:secret@localhost:11434' } })).toThrow('without credentials')
     expect(() => resolveConfig({ embedding: { enabled: true, endpoint: 'http://localhost:11434?tenant=one' } })).toThrow('without credentials')

@@ -336,6 +336,22 @@ export class MnemonSubagentCoordinator {
   }
 
   /** 网页新建空间时选择自动 placement 才会进入的 LLM 选择委派（未获批砍除，保留并盘点）。 */
+  /** Resolve rules-only placement before creating a task session (no blank conversation). */
+  async rulePlacement(
+    parent: HostAgent,
+    prepared: PreparedMemoryPlacement,
+    signal: AbortSignal,
+  ): Promise<MemoryPlacementDecision | null> {
+    const source = this.sourceFor(parent, 'memory-spaces')
+    const deterministic = await source.read<MemoryPlacementDecision | null>('finalize-placement', { prepared }, signal)
+    if (deterministic !== null) {
+      this.counters.placements += 1
+      this.counters.lastOperation = 'placement'
+      this.counters.lastAt = new Date().toISOString()
+    }
+    return deterministic
+  }
+
   async placeProvider(
     parent: HostAgent,
     body: { name: string; description: string },

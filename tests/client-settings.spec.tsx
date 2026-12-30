@@ -101,7 +101,7 @@ describe('MnemonSettingsCard', () => {
     expect(screen.queryByRole('textbox', { name: '嵌入 Endpoint' })).toBeNull()
     fireEvent.click(managed)
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([{
-      op: 'set', path: ['embedding'], value: { enabled: true, endpoint: 'http://localhost:11434', model: 'nomic-embed-text', apiKey: '', protocol: 'auto' },
+      op: 'set', path: ['embedding'], value: { enabled: true, endpoint: 'http://localhost:11434', model: '', apiKey: '', protocol: 'auto' },
     }]))
     const endpoint = await screen.findByRole('textbox', { name: '嵌入 Endpoint' }) as HTMLInputElement
     const model = screen.getByRole('textbox', { name: '嵌入模型' }) as HTMLInputElement
@@ -109,7 +109,7 @@ describe('MnemonSettingsCard', () => {
     const protocol = screen.getByRole('button', { name: /^协议/ })
     expect(checked(screen.getByRole('switch', { name: '由 DSH 管理嵌入配置' }))).toBe(true)
     expect(endpoint.value).toBe('http://localhost:11434')
-    expect(model.value).toBe('nomic-embed-text')
+    expect(model.value).toBe('')
     expect(apiKey.value).toBe('')
     expect(apiKey.type).toBe('password')
     expect(protocol.textContent).toBe('自动（按 /v1 探测）')

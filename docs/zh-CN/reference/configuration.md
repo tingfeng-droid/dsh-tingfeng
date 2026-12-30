@@ -46,7 +46,9 @@ mnemon:
   embedding:
     enabled: false
     endpoint: http://localhost:11434
-    model: nomic-embed-text
+    model: ''
+    timeoutMs: 3000
+    circuitCooldownMs: 60000
   memoryTopology:
     layers:
       runtime: { enabled: true }
@@ -102,7 +104,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 字节 | 完整 `MEMORY.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 字节 | 完整 `USER.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Runtime 迁移与压缩 worker 的完成 token 预算；不改变元信息维护预算 |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: nomic-embed-text, apiKey: '', protocol: auto }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai） | 开启后，Host 为每个 Mnemon CLI 子进程注入保存的 endpoint、模型、API Key 与协议覆盖；endpoint 以 `/v1` 结尾时 Mnemon 自动使用 OpenAI 兼容协议并以 Bearer 头携带 apiKey，`protocol: openai` 可对非 `/v1` 端点显式指定；关闭后剥离继承的 `MNEMON_EMBED_*` 环境变量并注入本地快速失败的向量端点，Mnemon CLI 子进程不会发起向量 HTTP 请求 |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai）+ timeoutMs/circuitCooldownMs | 开启且 model 非空时，Host 向 Mnemon CLI 子进程注入 endpoint/模型/密钥/协议，并可经同一端点对 P2 本地融合候选重排；model 为空视为未配置并 fail-open 回本地融合顺序。超时、HTTP 失败或维度不一致会打开冷却熔断并原样返回本地融合结果；apiKey 不出现在诊断信息中，外发文本会脱敏。关闭（默认）时剥离继承的 `MNEMON_EMBED_*` 并注入快速失败端点，不发起云端 HTTP 请求也不创建向量 sidecar 文件。`granite-embedding:278m`、`nomic-embed-text` 仅作用户示例，不是硬编码默认值 |
 | `memoryTopology.layers.<id>.enabled` | 三个默认层为 `true` | boolean | 旧版记忆层标记。记忆组合中 Source 的开关会打开或关闭它的 DSH Entry，并同时恢复这个标记；读不到组件时才使用它。关闭 Source 不会删除或迁移数据 |
 | `memoryTopology.layers.<id>.participation` | 每层各自的默认值 | `recall`、`write`、`projection`、`maintenance` 分别取 `off` / `manual` / `automatic` | 分层策略下每一层如何参与各类工作 |
 | `memoryView.strategyTypeId` | 未设置 | Strategy type id，例如 `default-three-tier` | 当前选择的主策略，由**主策略**选择器写入，优先于 `memoryTopology.strategyId` |

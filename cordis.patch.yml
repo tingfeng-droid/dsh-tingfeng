@@ -34,7 +34,7 @@
             embedding:
               enabled: false
               endpoint: http://localhost:11434
-              model: nomic-embed-text
+              model: ''
             recallQuality:
               policy: strict-v1
               lowScoreThreshold: 0.25

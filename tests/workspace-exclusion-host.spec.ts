@@ -71,10 +71,9 @@ describe('workspace exclusion on a host runtime (#639/#831)', () => {
     live.swap(createRuntimeGraph({ ...f.config, excludedWorkspaces: [] }, f.workspace, f.extensions))
     expect(live.memoryParticipation(root).excluded).toBe(false)
     expect(live.memoryParticipation(child).excluded).toBe(false)
-    // The tool is no longer refused by the exclusion gate (it still needs a pinned turn like any normal write).
+    // Removing the exclusion lets the tool write without a pinned View (P3 decoupled runtime writes).
     await expect(executeTool({ action: 'add', target: 'memory', content: 'Restored fact.' }, { agent: root, signal: new AbortController().signal }))
-      .rejects.not.toThrow(/excludedWorkspaces/u)
-    await live.snapshot().source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: 'Restored fact.' })
+      .resolves.toMatchObject({ success: true })
     const snapshot = JSON.stringify(await live.forAgent(root).source('runtime').read('snapshot'))
     expect(snapshot).toContain('Synthetic retained workspace fact.')
     expect(snapshot).toContain('Restored fact.')

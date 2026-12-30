@@ -386,4 +386,40 @@ describe('View configuration with the real pinned DSH Cordis Loader', () => {
     expect(response).toMatchObject({ ok: true, value: { current: { id: current.id, turn: 7 }, activity } })
     expect(current).not.toHaveProperty('activity')
   })
+
+  it('keeps runtime generation and memory snapshot bytes stable across effort-only profile reconciliations', async () => {
+    const f = await fixture()
+    await f.management.apply(f.config, scope(f), await request(f, {
+      'mnemon-strategy-default-three-tier': { enabled: true, config: { runtimeInstructionsStyle: 'full' } },
+    }))
+    const capture = async (turnId: string) => {
+      const turn = await f.graph.composableTurns.beginTurn(turnId, scope(f))
+      try {
+        return {
+          generation: turn.view.runtimeGeneration,
+          snapshot: JSON.stringify(turn.view.sourcePresentations ?? null),
+          guidance: JSON.stringify(turn.view.guidance ?? null),
+        }
+      } finally {
+        f.graph.composableTurns.endTurn(turn.turnId)
+      }
+    }
+    const first = await capture('effort-1')
+    const revision = f.engine.contributionSnapshot().revision
+    await f.reconcileProfile()
+    await f.reconcileProfile()
+    await f.management.catalog()
+    const second = await capture('effort-2')
+    expect(second).toEqual(first)
+    expect(f.engine.contributionSnapshot().revision).toBe(revision)
+    expect((await f.management.catalog()).entries.find(entry => entry.entryId === 'mnemon-strategy-default-three-tier'))
+      .toMatchObject({ enabled: true, active: true, config: { runtimeInstructionsStyle: 'full' } })
+
+    // A real config change still invalidates the generation and changes the projected snapshot.
+    await f.management.apply(f.config, scope(f), await request(f, {
+      'mnemon-strategy-default-three-tier': { enabled: true, config: { runtimeInstructionsStyle: 'concise' } },
+    }))
+    const third = await capture('effort-3')
+    expect(third.generation).not.toBe(first.generation)
+  })
 })

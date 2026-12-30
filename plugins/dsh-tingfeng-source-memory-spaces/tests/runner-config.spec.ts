@@ -61,6 +61,20 @@ describe('Source-owned CLI configuration and serialization', () => {
     }))
   })
 
+  it('treats an enabled embedding with an empty model as unconfigured and fails open without an endpoint probe', async () => {
+    vi.stubEnv('MNEMON_EMBED_ENDPOINT', 'http://launchctl.example:11434')
+    vi.stubEnv('MNEMON_EMBED_MODEL', 'inherited-model')
+    const processRunner = vi.fn<ProcessRunner>(async () => ({ stdout: '{}', stderr: '', exitCode: 0 }))
+    const runner = createRunner(resolveMemorySpacesConfig({
+      cliPath: '/fake/mnemon',
+      embedding: { enabled: true, endpoint: 'http://configured.invalid', model: '' },
+    }), processRunner)
+    await runner.runText(['status'])
+    const options = processRunner.mock.calls[0]![2] as ProcessOptions
+    expect(options.env?.MNEMON_EMBED_ENDPOINT).toBe(DISABLED_EMBEDDING_ENDPOINT)
+    expect(options.env?.MNEMON_EMBED_MODEL).toBeUndefined()
+  })
+
   it('injects an explicit fail-fast endpoint and strips inherited embedding keys when the DSH override is disabled', async () => {
     vi.stubEnv('MNEMON_EMBED_ENDPOINT', 'http://launchctl.example:11434')
     vi.stubEnv('MNEMON_EMBED_MODEL', 'launchctl-model')

@@ -2,7 +2,7 @@ import z from '@deepseek-ai/schemastery'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { MemoryPersistenceStrategy, ResolvedMemoryPersistenceStrategy, MemoryPlacementCapability, MemoryPlacementPreference, MemoryProviderId, MemoryProviderConnection, MnemonEmbeddingConfig, ResolvedMnemonEmbeddingConfig, RecallQualityConfig, ResolvedRecallQualityConfig, RetrievalConfig, ResolvedRetrievalConfig } from './contracts.ts'
-import { DEFAULT_EMBEDDING_ENDPOINT, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_PROTOCOL, MEMORY_PLACEMENT_CAPABILITIES, MEMORY_SPACE_ID_PATTERN, MNEMON_EMBEDDING_PROTOCOLS, NATIVE_PROVIDER_ID } from './contracts.ts'
+import { DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS, DEFAULT_EMBEDDING_ENDPOINT, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_PROTOCOL, DEFAULT_EMBEDDING_TIMEOUT_MS, MEMORY_PLACEMENT_CAPABILITIES, MEMORY_SPACE_ID_PATTERN, MNEMON_EMBEDDING_PROTOCOLS, NATIVE_PROVIDER_ID } from './contracts.ts'
 import { DEFAULT_TIMEOUT_MS, DEFAULT_RECALL_LIMIT, DEFAULT_RECALL_QUALITY_POLICY, DEFAULT_RECALL_LOW_SCORE_THRESHOLD, DEFAULT_RECALL_HIGH_SCORE_THRESHOLD, DEFAULT_RECALL_CANDIDATE_MULTIPLIER, DEFAULT_RECALL_MAX_MEDIUM_RESULTS, DEFAULT_RECALL_MAX_RANKED_RESULTS, DEFAULT_RECALL_MAX_UNKNOWN_RESULTS, DEFAULT_RETRIEVAL_MAX_CONCURRENT_READS, DEFAULT_RETRIEVAL_BRIEF_EXCERPT_CHARS, DEFAULT_RETRIEVAL_YUANJI_HINT_MIN_SCORE, DEFAULT_LOCAL_FUSION_SYNC_INTERVAL_MS, DEFAULT_LOCAL_FUSION_TOP_K, DEFAULT_LOCAL_FUSION_RRF_K, DEFAULT_LOCAL_FUSION_LINK_DISCOUNT, DEFAULT_LOCAL_FUSION_MMR_THRESHOLD, DEFAULT_LOCAL_FUSION_IMPORTANCE_WEIGHT, DEFAULT_LOCAL_FUSION_WEIGHTS } from './defaults.ts'
 
 export interface MemorySpacesConfig {
@@ -98,12 +98,16 @@ export function resolveEmbedding(value: MemorySpacesConfig['embedding']): Resolv
   }
   const normalizedEndpoint = endpoint.replace(/\/+$/u, '')
   const model = optionalText(value?.model) ?? DEFAULT_EMBEDDING_MODEL
-  if (model.length > 200 || /[\u0000-\u001f\u007f]/u.test(model)) throw new Error('dsh-tingfeng: embedding model must contain 1..200 characters without control characters')
+  if (model.length > 200 || /[\u0000-\u001f\u007f]/u.test(model)) throw new Error('dsh-tingfeng: embedding model must contain 0..200 characters without control characters')
   const apiKey = optionalText(value?.apiKey) ?? ''
   if (apiKey.length > 2048 || /[\u0000-\u001f\u007f]/u.test(apiKey)) throw new Error('dsh-tingfeng: embedding API key must contain 0..2048 characters without control characters')
   const protocol = value?.protocol ?? DEFAULT_EMBEDDING_PROTOCOL
   if (!MNEMON_EMBEDDING_PROTOCOLS.includes(protocol)) throw new Error(`dsh-tingfeng: unsupported embedding protocol: ${String(protocol)}`)
-  return { enabled: value?.enabled === true, endpoint: normalizedEndpoint, model, apiKey, protocol }
+  const timeoutMs = value?.timeoutMs ?? DEFAULT_EMBEDDING_TIMEOUT_MS
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) throw new Error('dsh-tingfeng: embedding timeoutMs must be an integer within 1..120000')
+  const circuitCooldownMs = value?.circuitCooldownMs ?? DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS
+  if (!Number.isInteger(circuitCooldownMs) || circuitCooldownMs < 0 || circuitCooldownMs > 3_600_000) throw new Error('dsh-tingfeng: embedding circuitCooldownMs must be an integer within 0..3600000')
+  return { enabled: value?.enabled === true, endpoint: normalizedEndpoint, model, apiKey, protocol, timeoutMs, circuitCooldownMs }
 }
 
 export function resolveRecallQuality(value: RecallQualityConfig | undefined): ResolvedMemorySpacesConfig['recallQuality'] {

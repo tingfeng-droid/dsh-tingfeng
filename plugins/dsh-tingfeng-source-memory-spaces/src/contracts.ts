@@ -542,7 +542,10 @@ export interface LlmMemoryPlacementSelection {
 }
 
 export const DEFAULT_EMBEDDING_ENDPOINT = 'http://localhost:11434'
-export const DEFAULT_EMBEDDING_MODEL = 'nomic-embed-text'
+/** No model is hardcoded: an empty value means embeddings are unconfigured and fail open to lexical fusion. */
+export const DEFAULT_EMBEDDING_MODEL = ''
+export const DEFAULT_EMBEDDING_TIMEOUT_MS = 3_000
+export const DEFAULT_EMBEDDING_CIRCUIT_COOLDOWN_MS = 60_000
 export const EMBEDDING_PROTOCOL_AUTO = 'auto'
 export const EMBEDDING_PROTOCOL_OLLAMA = 'ollama'
 export const EMBEDDING_PROTOCOL_OPENAI = 'openai'
@@ -648,6 +651,10 @@ export interface MnemonEmbeddingConfig {
   apiKey?: string
   /** Explicit wire-protocol override; 'auto' keeps Mnemon's /v1 auto-detection. */
   protocol?: MnemonEmbeddingProtocol
+  /** Per-request timeout for optional cloud embeddings, in milliseconds. */
+  timeoutMs?: number
+  /** Cooldown after a failed cloud embedding request before retrying, in milliseconds. */
+  circuitCooldownMs?: number
 }
 
 export interface ResolvedMnemonEmbeddingConfig {
@@ -656,6 +663,8 @@ export interface ResolvedMnemonEmbeddingConfig {
   model: string
   apiKey: string
   protocol: MnemonEmbeddingProtocol
+  timeoutMs: number
+  circuitCooldownMs: number
 }
 
 

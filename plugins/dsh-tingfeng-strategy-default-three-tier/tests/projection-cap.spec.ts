@@ -14,10 +14,12 @@ function fact(role: string, key: string): MemoryAvailableSource {
 describe('P1-3 default-three-tier own maxProjectionCharacters config', () => {
   it('exposes one clear field with default 16384 and validates bounds', () => {
     expect(DEFAULT_MAX_PROJECTION_CHARACTERS).toBe(16_384)
-    expect(memoryStrategyConfiguration.fields.map(field => field.key)).toEqual(['maxProjectionCharacters'])
+    expect(memoryStrategyConfiguration.fields.map(field => field.key)).toEqual(['maxProjectionCharacters', 'runtimeInstructionsStyle'])
     expect(memoryStrategyConfiguration.fields[0]!).toMatchObject({ input: 'number', defaultValue: 16_384, minimum: 1_024, maximum: 10_000_000 })
+    expect(memoryStrategyConfiguration.fields[1]!).toMatchObject({ input: 'text', defaultValue: 'concise' })
     expect(() => createThreeTierStrategy(100)).toThrow(/maxProjectionCharacters/)
     expect(() => createThreeTierStrategy(2.5)).toThrow(/maxProjectionCharacters/)
+    expect(() => createThreeTierStrategy(undefined, 'verbose' as never)).toThrow(/runtimeInstructionsStyle/)
   })
 
   it('caps projection budget by the smaller of configured cap and Host budget', () => {
