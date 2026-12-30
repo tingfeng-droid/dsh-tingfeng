@@ -73,6 +73,7 @@ function fixture(options: { writable?: boolean; failApply?: boolean; failRefresh
     if (channel === '/dsh-tingfeng-read' && endpoint === 'provider-services') return { ok: true as const, value: { providers: [], items: [], generatedAt: '' } }
     if (channel === '/dsh-tingfeng-pack' && endpoint === 'target') return { ok: true as const, value: { root: '/root/.mnemon', scope: 'global' as const } }
     // The review card lives on the storage page and reads the ledger on mount.
+    if (channel === '/dsh-tingfeng-review' && endpoint === 'view') return { ok: true as const, value: { path: '/root/.mnemon/review-ledger.json', entries: [], pending: 0 } }
     return { ok: false as const, error: { code: 'internal' as const, message: `unsupported ${channel} ${endpoint}`, details: {} } }
   })
   return { call, connection: { rpc: { call }, isLoopback: true } as ClientConnectionHandle }

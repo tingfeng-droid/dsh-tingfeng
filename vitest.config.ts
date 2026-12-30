@@ -29,6 +29,7 @@ export default defineConfig({
       'dsh-tingfeng-source-skills/contracts': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-skills/src/contracts.ts', import.meta.url)),
       'dsh-tingfeng-source-skills': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-skills/src/index.ts', import.meta.url)),
       '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-slots/client': fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh-client-ui-slots/src/client/index.ts', import.meta.url)),
       'dsh-tingfeng-source-memory-spaces': fileURLToPath(new URL('./plugins/dsh-tingfeng-source-memory-spaces/src/index.ts', import.meta.url)),
       'dsh-tingfeng-strategy-default-three-tier/extension-sdk': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-default-three-tier/src/extension-sdk.ts', import.meta.url)),
       'dsh-tingfeng-strategy-default-three-tier': fileURLToPath(new URL('./plugins/dsh-tingfeng-strategy-default-three-tier/src/index.ts', import.meta.url)),

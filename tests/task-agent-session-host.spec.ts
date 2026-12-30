@@ -173,25 +173,45 @@ async function host(reply?: (project: string) => Record<string, unknown>) {
   return { f, ctx, dsh, lifecycle, project, sessions, listed, expectOnlyConversationsAndTasks }
 }
 
-it("keeps a Save to memory task Agent out of any lineage, and its writer still saves", async () => {
-  const h = await host()
-  expect(await h.listed()).toEqual(['plain'])
-
-  const result = await h.lifecycle.superviseTask('', CANDIDATE, undefined, h.f.workspace)
-
-  expect(result).toMatchObject({ delegated: true, action: 'stored', memoryBodyIds: [h.project] })
-  await h.expectOnlyConversationsAndTasks()
-  const sessions = await h.sessions()
-  // With no conversation, the receipt names the task Agent: a session of its own, outside any lineage.
-  // DSH 0.3.0 records `side` for it: `subagent` there means a delegation the subagent manager must own.
-  const task = sessions.get(result.sessionId)
-  expect(task).toMatchObject({ origin: 'side', cwd: h.f.workspace })
-  expect(task?.parentSession).toBeUndefined()
-  expect(task?.delegationDepth ?? 0).toBe(0)
-  // Its writer is its child, one level deep, as before.
-  expect([...sessions.values()].filter(header => header.parentSession === result.sessionId))
-    .toEqual([expect.objectContaining({ id: result.runId, origin: 'subagent', delegationDepth: 1 })])
-  expect(h.ctx.agents.list()).toEqual([])
+it("Save to memory without a conversation writes the default space mechanically and opens no task session", async () => {
+  // 3.0 removed the Save-to-memory task Agent: superviseTask writes the default space directly.
+  // A native default space needs the bundled CLI, so build a native-backed host for this case.
+  const f = await compositionFixture({ cliPath: '', writeEnabled: true })
+  const spaces = f.graph.source('memory-spaces')
+  const directory = await spaces.read<{ items: Array<{ id: string; provider: { id: string } }> }>('body-directory', null)
+  if (!directory.items.some(item => item.id === 'default')) {
+    await spaces.mutate('body-create', { name: 'Default', description: 'Main default memory space', providerId: 'mnemon-native', active: true })
+  }
+  const ctx = new Context()
+  let stop: (() => void) | undefined
+  const dispose = async () => { stop?.(); await ctx.fiber.dispose(); await f.dispose() }
+  try {
+    await ctx.plugin(LlmRuntime)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
+    await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(SystemPrompt)
+    await loadTools(ctx)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(AgentLoop)
+    await loadWorkingDirectory(ctx)
+    await ctx.plugin(SubagentRuntime)
+    const dsh = ctx as unknown as HostContextShape
+    const coordinator = new MnemonSubagentCoordinator(dsh.subagents, f.live, dsh)
+    const lifecycle = new MnemonLifecycle(dsh, coordinator, f.config, f.live)
+    registerTools(dsh, f.live, coordinator, f.extensions)
+    stop = lifecycle.start()
+    const before = await ctx.tools.getAll().filter(tool => tool.name.startsWith('mnemon_')).map(tool => tool.name)
+    const result = await lifecycle.superviseTask('', CANDIDATE, undefined, f.workspace)
+    // Mechanical direct write: no delegated task Agent, no hidden session, and the default space receives the bytes.
+    expect(result).toMatchObject({ delegated: false, provider: 'host', memoryBodyIds: ['default'] })
+    expect(result.writtenIds).toHaveLength(1)
+    const stored = await spaces.read<{ items: Array<{ id: string; content: string }> }>('list', { memoryBodyIds: ['default'], limit: 20 })
+    expect(stored.items.find(item => item.id === result.writtenIds![0]!.id)?.content).toContain(CANDIDATE)
+    expect(ctx.tools.getAll().filter(tool => tool.name.startsWith('mnemon_')).map(tool => tool.name)).toEqual(before)
+    expect(ctx.agents.list()).toEqual([])
+  } finally { await dispose() }
 }, 30_000)
 
 it.each(['runtime', 'skills'] as const)("runs a standalone %s task with a child under it, outside any lineage", async kind => {
@@ -239,7 +259,7 @@ it('proposes Memory Space metadata without a conversation or a visible task sess
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)
 
-it('creates and archives a Document without a conversation, retaining its content and memory index', async () => {
+it('creates and archives a Document without a conversation, retaining its content and leaving no cold index memory', async () => {
   const h = await host(project => ({ action: 'planned', summary: 'Release checklist archive.', memoryBodyId: project }))
   const created = await h.lifecycle.mutateDocumentTask('', { action: 'create', title: 'Release checklist', content: CANDIDATE }, h.f.workspace)
   expect(created.success).toBe(true)
@@ -249,10 +269,12 @@ it('creates and archives a Document without a conversation, retaining its conten
   const scope = { storage: 'workspace' as const, workspaceId: h.f.workspace }
   const stored = await h.f.graph.source('documents', scope).read<DocumentView>('document', { id })
   expect(stored.content).toBe(CANDIDATE)
+  // 3.0 archives the Document locally by mechanical direct write: no task Agent writes a cold
+  // index memory anymore, so the Memory Space search returns nothing for the archived hash.
   const recalled = await h.f.graph.source('memory-spaces', scope).read<{ results: Insight[] }>('search', {
     query: stored.contentHash, mode: 'keyword', memoryBodyIds: [h.project], limit: 10,
   })
-  expect(recalled.results.some(item => item.content.includes(stored.contentHash) && item.content.includes('.mnemon/documents/archived/'))).toBe(true)
+  expect(recalled.results.some(item => item.content.includes(stored.contentHash) && item.content.includes('.mnemon/documents/archived/'))).toBe(false)
   await h.expectOnlyConversationsAndTasks()
   expect(h.ctx.agents.list()).toEqual([])
 }, 30_000)

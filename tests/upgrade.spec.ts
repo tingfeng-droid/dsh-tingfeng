@@ -48,7 +48,9 @@ describe('copied pre-extraction storage and user configuration', () => {
       fixture = await compositionFixture(options)
       const { displayMode, ...preservedOptions } = options
       expect(displayMode).toBe('buildin')
-      expect(fixture.config).toMatchObject(preservedOptions)
+      // 3.0 folds every storage scope into one global memory library: the legacy
+      // `storageScope: 'custom'` value is accepted and normalized to 'global'.
+      expect(fixture.config).toMatchObject({ ...preservedOptions, storageScope: 'global' })
       expect(fixture.config).toHaveProperty('displayMode', 'builtin')
       const { graph, workspace } = fixture
       const turn = await graph.composableTurns.beginTurn('upgrade:1', { storage: 'custom', workspaceId: workspace, agentId: 'upgrade' })

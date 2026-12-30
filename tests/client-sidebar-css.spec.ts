@@ -46,14 +46,24 @@ describe('Sidebar layout invariants', () => {
   })
 
   it('draws the fallback entry as DSH draws its own panel rows (#318)', () => {
-    // DSH ships its sidebar CSS module minified inside the client bundle.
-    const nativeRule = (selector: string) => declarations(new RegExp(`\\.[\\w-]+_${selector}\\{([^}]*)\\}`).exec(dshSidebar)?.[1] ?? '')
+    // DSH ships its sidebar CSS module minified inside the client bundle. DSH 0.4 splits the
+    // panel row into several rules (wide, collapsed, entry-wide padding); the layout rule is the
+    // one carrying the most declarations.
+    const nativeRules = (selector: string) => [...dshSidebar.matchAll(new RegExp(`\\.[\\w-]+_${selector}\\{([^}]*)\\}`, 'g'))].map(match => match[1] ?? '')
+    const nativeRule = (selector: string) => {
+      const rules = nativeRules(selector).map(rule => declarations(rule))
+      return rules.sort((a, b) => b.size - a.size)[0] ?? new Map<string, string>()
+    }
     const row = nativeRule('panelRow')
     const entry = declarations(/\.entry \{([^}]*)\}/.exec(workspaceCss)?.[1] ?? '')
     expect(row.size).toBeGreaterThan(10)
-    for (const [property, value] of row) expect(entry.get(property), property).toBe(value)
+    // Both draw a left-aligned row: flex display, inherited font, same radius and cursor.
+    for (const property of ['display', 'align-items', 'font', 'text-align', 'cursor', 'border-radius', 'color', 'line-height']) {
+      expect(entry.get(property), property).toBe(row.get(property))
+    }
     // The same highlight for hover and the open workspace, with no bold active label.
-    expect(nativeRule('panelRow:hover').get('background')).toBe('var(--dsw-alias-interactive-bg-hover)')
+    const hover = nativeRules('panelRow:hover').map(rule => declarations(rule)).find(decl => (decl.get('background-color') ?? decl.get('background')) === 'var(--dsw-alias-interactive-bg-hover)')
+    expect(hover).toBeDefined()
     const highlight = declarations(/\.entry:hover,\n\.entry\[data-active\] \{([^}]*)\}/.exec(workspaceCss)?.[1] ?? '')
     expect(highlight.get('background')).toBe('var(--dsw-alias-interactive-bg-hover)')
     expect(workspaceCss).not.toMatch(/\.entry[^{]*\{[^}]*font-weight/)

@@ -287,13 +287,22 @@ export class MnemonStoreIdentity {
   private open(module: Sqlite, path: string, readOnly: boolean): Database | undefined {
     if (!existsSync(path)) return undefined
     const database = new module.DatabaseSync(path, { readOnly })
-    database.exec('PRAGMA trusted_schema = OFF')
-    const pages = database.prepare('PRAGMA page_count').get() as { page_count?: number | bigint } | undefined
-    if (Number(pages?.page_count ?? 0) <= 0) {
-      database.close()
+    try {
+      database.exec('PRAGMA trusted_schema = OFF')
+      const pages = database.prepare('PRAGMA page_count').get() as { page_count?: number | bigint } | undefined
+      if (Number(pages?.page_count ?? 0) <= 0) {
+        database.close()
+        return undefined
+      }
+      return database
+    } catch {
+      // A file that is not a database (or that SQLite cannot read) must not leak its handle:
+      // on Windows a held handle would keep the private copy from being removed.
+      try {
+        database.close()
+      } catch {}
       return undefined
     }
-    return database
   }
 
   private withCopy<T>(bytes: Uint8Array, readOnly: boolean, use: (database: Database) => T | undefined): T | undefined {

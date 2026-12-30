@@ -15,11 +15,11 @@ const env = { ...process.env, NODE_PATH: undefined }
  * Each fixture run composes a real DSH and, for the `--isolated` variants,
  * computes a complete runtime resolution over the installation — which on DSH
  * 0.3.0 scans more packages than 0.2.x did. Measured on this machine: 21 s at
- * 0.2.1-rc.5 and 28 s at 0.3.0-rc.1 for the isolated case, so the former 30 s
- * cap left almost no margin and killed runs under a loaded machine. The cap only
- * bounds a hang; it is not a performance assertion.
+ * 0.2.1-rc.5 and 28 s at 0.3.0-rc.1 for the isolated case. Under a full parallel suite on a
+ * loaded machine the cold start has been seen to pass 60 s, so the cap matches the 120 s test
+ * budget. The cap only bounds a hang; it is not a performance assertion.
  */
-const FIXTURE_TIMEOUT_MS = 60_000
+const FIXTURE_TIMEOUT_MS = 120_000
 
 describe('published Starter activation contracts', () => {
   it('saves settings after removing a duplicate manual bundle insertion (#470)', async () => {

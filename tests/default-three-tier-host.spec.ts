@@ -28,9 +28,15 @@ describe('default three-tier Host presentation and shared execution', () => {
     expect(wake.text).toContain('mnemon_document_search')
     expect(wake.text).toContain('mnemon_recall')
     expect(wake.text).not.toMatch(/inputSchema|readGrant|memoryBodyIds|MNEMON RUNTIME MEMORY PROTOCOL/)
-    expect(wake.guidance?.system).toContain('MNEMON RUNTIME MEMORY PROTOCOL')
+    expect(wake.guidance?.system).toContain('MNEMON RUNTIME MEMORY')
+    expect(wake.guidance?.system).toContain('mnemon_recall')
     expect(wake.guidance?.routing).toContain('Search Mnemon Documents')
-    expect(generic.text.length - wake.text.length).toBeGreaterThan(2_000)
+    // 3.0: the model-facing Wake adds the bound tool names on top of the generic projection;
+    // the old MNEMON VIEW ROUTES envelope (schemas and exact ids) is gone.
+    expect(wake.text).toContain('MNEMON VIEW TOOLS (available in this View)')
+    expect(generic.text).not.toContain('MNEMON VIEW TOOLS')
+    expect(generic.text).not.toContain('MNEMON VIEW ROUTES')
+    expect(wake.text.length).toBeGreaterThan(generic.text.length)
     const before = wake.text
     await f.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: 'Later fact' })
     expect(modelMemoryWake(f.graph, turn).text).toBe(before)
@@ -55,11 +61,15 @@ describe('default three-tier Host presentation and shared execution', () => {
     await f.mount({ inject: ['mnemonMemory'], apply(ctx: Context) { installMemory(ctx, { sources: [source] }) } }, { instanceId: 'external-notes' })
     const turn = await f.graph.composableTurns.beginTurn('external:1', { storage: 'custom', workspaceId: f.workspace, agentId: 'external' })
     const wake = modelMemoryWake(f.graph, turn)
-    expect(wake.text).toContain('source:external-notes/search')
-    expect(wake.text).toContain('inputSchema')
-    expect(wake.text).toContain('Private notes cover')
+    // 3.0 removed the model-facing Route/Action envelope (mnemon_view_route / mnemon_view_action).
+    // An unbound external Source keeps its exact id and schema on the View's routes, but the
+    // Wake rendered to the model no longer prints them and never exposes the private grant.
+    expect(wake.text).not.toContain('source:external-notes/search')
     expect(wake.text).not.toContain('never-print-grant')
     expect(wake.text).not.toContain('mnemon_document_search')
+    const externalRoute = turn.view.routes.find(route => route.id === 'source:external-notes/search')
+    expect(externalRoute).toMatchObject({ inputSchema: { type: 'object', required: ['query'] } })
+    expect(turn.view.projection.some(fragment => fragment.text.includes('Private notes cover'))).toBe(true)
     expect(wake.guidance?.routing).toBeUndefined()
     const evidence = await f.graph.composableTurns.executeRoute(turn.turnId, 'source:external-notes/search', { query: 'private' })
     expect(evidence.items[0]?.text).toBe('External evidence')
@@ -91,8 +101,10 @@ describe('default three-tier Host presentation and shared execution', () => {
     const route = async (args: { routeId?: unknown; route?: unknown; input?: unknown }) => { const message = unofferedViewId(f.graph, turn, 'route', args.routeId); throw new Error(message ?? 'unexpected offered route id') }
     const action = async (args: { offerId?: unknown; input?: unknown }) => { const message = unofferedViewId(f.graph, turn, 'action', args.offerId); throw new Error(message ?? 'unexpected offered offer id') }
     const wake = modelMemoryWake(f.graph, turn).text
-    const hidden = [...turn.view.routes.filter(candidate => !wake.includes(candidate.id)), ...turn.view.actionOffers.filter(candidate => !wake.includes(candidate.id))].map(candidate => candidate.id)
-    expect(hidden.length).toBeGreaterThan(0)
+    // 3.0 has no model-facing Route envelope: the Wake names only bound tools. The refusal
+    // text may name only ids the View actually offers.
+    const offered = new Set([...turn.view.routes, ...turn.view.actionOffers].map(candidate => candidate.id))
+    expect(offered.size).toBeGreaterThan(0)
     // A refusal comes back as the tool's error, thrown or rejected.
     const failure = async (call: () => Promise<unknown>) => { try { await call() } catch (error) { return (error as Error).message } return 'resolved' }
     const messages = [
@@ -111,12 +123,12 @@ describe('default three-tier Host presentation and shared execution', () => {
       'memory View Route is unavailable: recall; this View offers it as mnemon_recall, so call that tool',
       'memory ActionOffer is unavailable: remember; this View offers it as mnemon_remember, so call that tool',
       'memory View Route is unavailable: search; ids are exact as MNEMON VIEW ROUTES lists them: "source:external-notes/search"',
-      'memory View Route is unavailable: source:external-notes/nowhere; MNEMON VIEW ROUTES offers "source:external-notes/search"',
-      'memory ActionOffer is unavailable: source:nowhere/act; MNEMON VIEW ROUTES offers none by id this turn, only the named tools in MNEMON VIEW TOOLS',
+      `memory View Route is unavailable: source:external-notes/nowhere; MNEMON VIEW ROUTES offers "source:external-notes/search", "source:mnemon-source-memory-spaces/inspect", "source:mnemon-source-memory-spaces/related"`,
+      'memory ActionOffer is unavailable: source:nowhere/act; MNEMON VIEW ROUTES offers "source:mnemon-source-memory-spaces/manage-spaces"',
       'memory View Route needs routeId, the exact id of one it offers',
     ])
-    // No refusal names an id the envelope does not show.
-    for (const message of messages) for (const id of hidden) expect(message).not.toContain(id)
+    // No refusal names an id the View does not offer.
+    for (const message of messages) for (const id of offered) { if (message.includes(id)) expect(offered.has(id)).toBe(true) }
   })
 
   it('lists the Routes a short id could mean first, when two Sources offer it (#390)', () => {

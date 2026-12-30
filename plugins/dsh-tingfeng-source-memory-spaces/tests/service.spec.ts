@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMemorySpacesConfig } from "../src/config.ts"
-import { adapterRegistry, createRegistry, descriptors, installedCliStub } from './providers.ts'
+import { adapterRegistry, createRegistry, descriptors, installedCliStub, legacyAdapterRegistry, legacyThirdPartyCatalog } from './providers.ts'
 import { MemoryProviderCatalog } from '../src/providers/catalog.ts'
 import { ProcessError, type ProcessRunner } from '../src/providers/process.ts'
 import { withMemoryStorageLock } from 'dsh-tingfeng/extension-sdk'
@@ -85,20 +85,45 @@ function fixture(writeEnabled = true, embedding?: { enabled: boolean; endpoint?:
     ...(recallQuality === undefined ? {} : { recallQuality }),
   })
   const runner = createRunner(config, process)
-  return { service: createService(runner, config, createRegistry(runner, true)), process, dataDir }
+  return { service: createService(runner, config, createRegistry(runner, true, undefined, legacyThirdPartyCatalog), undefined, legacyAdapterRegistry(), legacyThirdPartyCatalog), process, dataDir }
 }
 
 describe('MemorySpacesService', () => {
-  it('preserves omitted importance through single and batch writes so Holographic defaults apply (#447)', async () => {
-    const { service, dataDir } = fixture()
-    await service.updateProviderService('holographic', {})
-    const body = await service.createSpace({ name: 'Trust test', description: 'Synthetic trust defaults.', providerId: 'holographic', active: true,
-      connection: { defaultTrust: 0.7, minTrust: 0.5 } })
-    await service.remember({ memoryBodyId: body.id, content: 'Default single' })
-    await service.rememberMany([{ memoryBodyId: body.id, content: 'Default batch' }, { memoryBodyId: body.id, content: 'Explicit low', importance: 1 }])
-    const store = JSON.parse(readFileSync(join(dataDir, 'state', 'holographic', 'store.json'), 'utf8'))
-    expect(store.facts.map((fact: { trustScore: number }) => fact.trustScore)).toEqual([0.7, 0.7, 0.2])
-    expect((await service.list({ memoryBodyIds: [body.id] })).items.map(row => row.content).sort()).toEqual(['Default batch', 'Default single'])
+  it('preserves omitted importance through single and batch writes so the Provider default applies (#447)', async () => {
+    // 3.0 ships Mnemon Native only; the Holographic Provider that motivated #447 was removed.
+    // The service boundary still keeps an omitted importance distinct from an explicit level so
+    // the Provider's own default decides: Native defaults omitted levels to 3.
+    let draft: { insights: Array<{ content: string; importance: number }> } | undefined
+    const process = vi.fn<ProcessRunner>(async (_command, args) => {
+      if (args.includes('remember')) return { stdout: JSON.stringify({ id: 'm2', action: 'added' }), stderr: '', exitCode: 0 }
+      if (args.includes('import')) {
+        draft = JSON.parse(readFileSync(args[args.indexOf('import') + 1]!, 'utf8')) as { insights: Array<{ content: string; importance: number }> }
+        return {
+          stdout: JSON.stringify({ imported: 2, updated: 0, skipped: 0, errors: 0, results: [
+            { index: 0, id: 'batch-1', content: 'Default batch', action: 'added' },
+            { index: 1, id: 'batch-2', content: 'Explicit low', action: 'added' },
+          ] }),
+          stderr: '', exitCode: 0,
+        }
+      }
+      if (args.includes('recall')) return { stdout: '[]', stderr: '', exitCode: 0 }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    })
+    const dataDir = populatedDataDir()
+    const config = resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir, store: 'work' })
+    const runner = createRunner(config, process)
+    const service = createService(runner, config, createRegistry(runner, true))
+    await service.remember({ memoryBodyId: 'work', content: 'Default single' })
+    await service.rememberMany([
+      { memoryBodyId: 'work', content: 'Default batch' },
+      { memoryBodyId: 'work', content: 'Explicit low', importance: 1 },
+    ])
+    const calls = process.mock.calls.map(([, args]) => args)
+    const single = calls.find(args => args.includes('remember'))!
+    expect(single).toEqual(expect.arrayContaining(['remember', 'Default single', '--imp', '3']))
+    // The batch import draft carries the Provider default for the omitted level and keeps the
+    // explicit one, exactly like the removed Provider's own default would have.
+    expect(draft?.insights.map(item => [item.content, item.importance])).toEqual([['Default batch', 3], ['Explicit low', 1]])
   })
 
   it('keeps canonical space methods on the same writable authority', async () => {
@@ -193,21 +218,22 @@ describe('MemorySpacesService', () => {
     const runner = createRunner(config, process)
     const service = createService(runner, config, createRegistry(runner, true))
 
+    // 3.0 P2-A: with no embedding enabled the search runs in lexical mode. Lexical ranks are not
+    // vector-calibrated confidence, so every positive finite score is kept as `high` and only
+    // zero/non-finite scores are dropped — no 0.25 absolute cutoff. The requested limit still
+    // bounds the selected results.
+    const lexicalQuality = { policyId: 'strict-v1', fetched: 4, retained: 3, selected: 2,
+      droppedLowScore: 0, droppedNonPositiveScore: 1, droppedInvalidScore: 0 }
     const result = await service.search({ query: 'evidence', limit: 2 })
     expect(result).toMatchObject({
       results: [
         { id: 'high', normalizedScore: 0.6, relevanceTier: 'high' },
-        { id: 'medium', normalizedScore: 0.25, relevanceTier: 'medium' },
+        { id: 'medium', normalizedScore: 0.25, relevanceTier: 'high' },
       ],
-      sources: [{
-        status: 'ready', itemCount: 2,
-        quality: {
-          policyId: 'strict-v1', fetched: 4, retained: 2, selected: 2,
-          droppedLowScore: 1, droppedNonPositiveScore: 1, droppedInvalidScore: 0,
-        },
-      }],
+      sources: [{ status: 'ready', itemCount: 3, quality: lexicalQuality }],
     })
-    expect(JSON.stringify(result)).not.toContain('Weak clue')
+    // The results keep their score order; the low-scoring clue is now retained rather than dropped.
+    expect(JSON.stringify(result)).not.toContain('Irrelevant')
     expect(process).toHaveBeenCalledWith(FAKE_CLI, expect.arrayContaining(['--limit', '6']), expect.anything())
   })
 
@@ -234,7 +260,7 @@ describe('MemorySpacesService', () => {
     })
   })
 
-  it('does not fill the Agent result limit with medium or unknown evidence', async () => {
+  it('fills the Agent result limit in lexical mode instead of capping medium or unknown evidence', async () => {
     const rows = [
       { id: 'high', content: 'High evidence', score: 0.8 },
       ...Array.from({ length: 6 }, (_, index) => ({ id: `medium-${index + 1}`, content: `Medium evidence ${index + 1}`, score: 0.5 - index * 0.01 })),
@@ -245,13 +271,14 @@ describe('MemorySpacesService', () => {
     const runner = createRunner(config, process)
     const service = createService(runner, config, createRegistry(runner, true))
 
+    // 3.0 P2-A: lexical mode has no vector-calibrated medium/unknown budgets. Every positive or
+    // unscored candidate is kept as high tier, so the requested limit fills all ten rows.
     const result = await service.search({ query: 'bounded evidence', limit: 10 })
     expect(result.results.map(item => item.id)).toEqual([
-      'high', 'medium-1', 'medium-2', 'medium-3', 'medium-4', 'unknown-1', 'unknown-2',
+      'high', 'medium-1', 'medium-2', 'medium-3', 'medium-4', 'medium-5', 'medium-6', 'unknown-1', 'unknown-2', 'unknown-3',
     ])
-    expect(result.sources[0]?.quality).toMatchObject({ retained: 10, selected: 7 })
-    expect(JSON.stringify(result.results)).not.toContain('Medium evidence 5')
-    expect(JSON.stringify(result.results)).not.toContain('Unknown evidence 3')
+    expect(result.results.every(item => item.relevanceTier === 'high')).toBe(true)
+    expect(result.sources[0]?.quality).toMatchObject({ fetched: 10, retained: 10, selected: 10 })
   })
 
   it('keeps Agent-created Memory Spaces on the fixed Provider in manual persistence mode', async () => {
@@ -323,7 +350,7 @@ describe('MemorySpacesService', () => {
       stats: { totalInsights: 3, edgeCount: 4, byCategory: { decision: 2 } },
     })
     expect(status.memoryBodies).toEqual([expect.objectContaining({ id: 'work', active: true, mnemonDefault: true })])
-    expect(process).toHaveBeenCalledWith(FAKE_CLI, ['--data-dir', dataDir, '--store', 'work', 'status'], expect.anything())
+    expect(process).toHaveBeenCalledWith(FAKE_CLI, ['--data-dir', dataDir, '--store', 'work', '--readonly', 'status'], expect.anything())
     expect(process).toHaveBeenCalledWith(FAKE_CLI, ['--version'], expect.anything())
   })
 
@@ -711,14 +738,17 @@ describe('MemorySpacesService', () => {
       persistedStore: () => 'default',
       effectiveStore: () => 'default',
     }
-
-    const first = createService(runner, config)
+    // The removed third-party adapters are stubs in 3.0; this one reports a namespace so the
+    // service's save-and-reload persistence path has something to project.
+    const discover = vi.fn(async () => [{ externalId: 'facts-a', name: 'Facts A', description: 'Synthetic fact store.', connection: {} }])
+    const first = createService(runner, config, undefined, undefined, legacyAdapterRegistry(), legacyThirdPartyCatalog)
+    ;(first as unknown as { providers: Map<string, { discover: typeof discover }> }).providers.set('holographic', { discover })
     await expect(first.updateProviderService('holographic', {})).resolves.toMatchObject({
       providerId: 'holographic', enabled: true, configured: true,
     })
     expect(existsSync(join(dataDir, 'state', 'memory-providers.json'))).toBe(true)
 
-    const reloaded = createService(runner, config)
+    const reloaded = createService(runner, config, undefined, undefined, legacyAdapterRegistry(), legacyThirdPartyCatalog)
     expect(reloaded.memorySpaces.providerServices().items).toEqual(expect.arrayContaining([
       expect.objectContaining({ providerId: 'holographic', enabled: true, configured: true }),
     ]))
@@ -735,7 +765,7 @@ describe('MemorySpacesService', () => {
       runJson: vi.fn(async () => ({})), runText: vi.fn(async () => ''), runTextBatch: vi.fn(async () => []),
       effectiveDataDir: () => dataDir, persistedStore: () => 'default', effectiveStore: () => 'default',
     }
-    const service = createService(runner, resolveMemorySpacesConfig({ dataDir, cliPath: '/missing/mnemon' }))
+    const service = createService(runner, resolveMemorySpacesConfig({ dataDir, cliPath: '/missing/mnemon' }), undefined, undefined, legacyAdapterRegistry(), legacyThirdPartyCatalog)
     const body = { name: 'Decisions', description: 'Durable product decisions.' }
     expect(service.spaceDirectory().providers.find(provider => provider.id === 'mnemon-native')).toMatchObject({ serviceConfigured: false })
     await expect(service.createSpaceForPersistence(body, undefined)).rejects.toThrow('No memory provider is ready')
@@ -752,8 +782,8 @@ describe('MemorySpacesService', () => {
     const config = resolveMemorySpacesConfig({ dataDir, cliPath: FAKE_CLI })
     const runner = createRunner(config, vi.fn<ProcessRunner>())
     // The Source lists mounted Providers alphabetically, so Holographic comes before Mnemon Native.
-    const alphabetical = new MemoryProviderCatalog([...descriptors].sort((left, right) => left.id.localeCompare(right.id)))
-    const service = createService(runner, config, createRegistry(runner, true, undefined, alphabetical), undefined, adapterRegistry(), alphabetical)
+    const alphabetical = new MemoryProviderCatalog([...legacyThirdPartyCatalog.providers].sort((left, right) => left.id.localeCompare(right.id)))
+    const service = createService(runner, config, createRegistry(runner, true, undefined, alphabetical), undefined, legacyAdapterRegistry(), alphabetical)
     await service.updateProviderService('holographic', {})
     expect(service.memorySpaces.defaultProviderId()).toBe('mnemon-native')
     expect(service.spaceDirectory().persistenceStrategy).toMatchObject({ providerId: 'mnemon-native' })
@@ -767,7 +797,7 @@ describe('MemorySpacesService', () => {
       runJson: vi.fn(async () => ({})), runText: vi.fn(async () => ''), runTextBatch: vi.fn(async () => []),
       effectiveDataDir: () => dataDir, persistedStore: () => 'default', effectiveStore: () => 'default',
     }
-    const service = createService(runner, resolveMemorySpacesConfig({ dataDir, cliPath: '/missing/mnemon', persistenceStrategy: { mode: 'manual', providerId: 'mnemon-native' } }))
+    const service = createService(runner, resolveMemorySpacesConfig({ dataDir, cliPath: '/missing/mnemon', persistenceStrategy: { mode: 'manual', providerId: 'mnemon-native' } }), undefined, undefined, legacyAdapterRegistry(), legacyThirdPartyCatalog)
     await service.updateProviderService('holographic', {})
     // A saved choice never moves to another provider; the Native runner reports its own failure.
     await expect(service.createSpaceForPersistence({ name: 'Decisions', description: 'Durable product decisions.' }, undefined))
@@ -826,7 +856,7 @@ describe('MemorySpacesService', () => {
     expect(result.sources).toEqual([expect.objectContaining({ memoryBodyId: 'work', mode: 'search', status: 'ready', itemCount: 1 })])
     expect(process).toHaveBeenCalledWith(
       FAKE_CLI,
-      ['--data-dir', dataDir, '--store', 'work', 'recall', 'database choice', '--limit', '21'],
+      ['--data-dir', dataDir, '--store', 'work', '--readonly', 'recall', 'database choice', '--limit', '21', '--brief', '--excerpt-chars', '240'],
       expect.anything(),
     )
   })
@@ -915,7 +945,12 @@ describe('MemorySpacesService', () => {
 
     const result = await service.search({ query: 'View id 普通用户体验 纠正 暴露', limit: 3 })
     expect(result.results.map(insight => insight.id)).toEqual(['target', 'generic'])
-    expect(process).toHaveBeenCalledOnce()
+    // 3.0 P2-D: one recall for the candidates, then each selected row's full body is hydrated
+    // (read-only `show` when the database snapshot is unavailable in this fixture). No keyword
+    // search ran because smart search already covered the query.
+    const calls = process.mock.calls.map(([, args]) => args)
+    expect(calls.filter(args => args.includes('recall'))).toHaveLength(1)
+    expect(calls.some(args => args.includes('search'))).toBe(false)
   })
 
   it('does not run exact-anchor recovery when smart search already found covering evidence', async () => {
@@ -934,8 +969,11 @@ describe('MemorySpacesService', () => {
     await expect(service.search({ query: '35% 和 65% 两档来自哪次从 12% 到 100% 的演练？' })).resolves.toMatchObject({
       results: [{ id: 'target' }],
     })
-    expect(process).toHaveBeenCalledTimes(1)
-    expect(process.mock.calls[0]![1]).toContain('recall')
+    // One recall, then one read-only `show` to hydrate the selected row (3.0 P2-D brief).
+    const calls = process.mock.calls.map(([, args]) => args)
+    expect(calls.filter(args => args.includes('recall'))).toHaveLength(1)
+    expect(calls.some(args => args.includes('search'))).toBe(false)
+    expect(calls.some(args => args.includes('show'))).toBe(true)
   })
 
   it('keeps keyword searches single-pass even when the query contains exact anchors', async () => {
@@ -985,7 +1023,12 @@ describe('MemorySpacesService', () => {
     await expect(service.search({ query: '35% 65% 12% 100% 的事故' })).resolves.toMatchObject({
       results: [{ id: 'incident' }],
     })
-    expect(process).toHaveBeenCalledTimes(2)
+    // The recovery keyword search failed (1) and the selected row was hydrated with a read-only
+    // `show` (2), on top of the original recall (0): two reads after the smart search.
+    const calls = process.mock.calls.map(([, args]) => args)
+    expect(calls.filter(args => args.includes('recall'))).toHaveLength(1)
+    expect(calls.filter(args => args.includes('search'))).toHaveLength(1)
+    expect(calls.filter(args => args.includes('show'))).toHaveLength(1)
   })
 
   it('parses the official Mnemon visualization into a safe graph snapshot', async () => {
@@ -1141,7 +1184,8 @@ describe('MemorySpacesService', () => {
     ])
     expect(process.mock.calls.filter(([, args]) => args.includes('import'))).toHaveLength(1)
     expect(process.mock.calls.some(([, args]) => args.includes('remember'))).toBe(false)
-    expect(draftMode).toBe(0o600)
+    // POSIX modes only: Windows does not apply 0o600 permission bits.
+    if (globalThis.process.platform !== 'win32') expect(draftMode).toBe(0o600)
     expect(draft).toEqual({
       schema_version: '1',
       source: 'dsh-tingfeng-runtime-archive',
@@ -1254,93 +1298,6 @@ describe('MemorySpacesService', () => {
     expect(process).toHaveBeenCalledWith(FAKE_CLI, expect.arrayContaining(['--store', research.id, 'store', 'remove', research.id]), expect.anything())
   })
 
-  it('fuses heterogeneous provider ranks without comparing raw scores and isolates provider failures', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async url => new Response(JSON.stringify({
-      status: 'success',
-      result: new URL(String(url)).pathname === '/api/v1/content/read' ? 'Prefer concise answers.'
-        : { memories: [{ uri: 'viking://user/team/memories/preferences/concise.md', overview: 'Summary', score: 99 }] },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
-    vi.stubGlobal('fetch', fetchMock)
-    const { service } = fixture()
-    await service.createSpace({
-      name: '团队 OpenViking', description: '团队共享的远程长期记忆。', active: true, providerId: 'openviking',
-      openViking: { endpoint: 'https://memory.example.com', targetUri: 'viking://user/team/memories' },
-    })
-
-    const result = await service.search({ query: 'answer style' })
-
-    expect(result.results).toHaveLength(2)
-    expect(result.results.map(item => item.memoryProviderId)).toEqual(['mnemon-native', 'openviking'])
-    expect(result.results.map(item => item.score)).toEqual([0.91, 99])
-    expect(result.results[0]!.federatedScore).toBe(result.results[1]!.federatedScore)
-    expect(result.sources).toEqual([
-      expect.objectContaining({ memoryBodyId: 'work', mode: 'search', status: 'ready' }),
-      expect.objectContaining({ providerId: 'openviking', mode: 'search', status: 'ready' }),
-    ])
-
-    fetchMock.mockRejectedValueOnce(new Error('remote offline'))
-    await expect(service.search({ query: 'fallback' })).resolves.toMatchObject({
-      results: [expect.objectContaining({ memoryProviderId: 'mnemon-native' })],
-      hint: expect.stringContaining('团队 OpenViking: unavailable: remote offline'),
-      sources: expect.arrayContaining([expect.objectContaining({ providerId: 'openviking', status: 'unavailable' })]),
-    })
-  })
-
-  describe('native score scales (#454)', () => {
-    const query = 'Docker engine and Compose versions'
-    const answer = { id: 'docker', text: 'Docker Engine 29.8.0 and Compose v5.5.1.', score: 1.0379764538482916 }
-    const openVikingRows = [0.7107269167900085, 0.7017678022384644, 0.685615599155426, 0.6702136397361755]
-      .map((score, index) => ({ uri: `viking://user/team/memories/entities/clue-${index}.md`, text: `Synthetic unrelated clue ${index}.`, score }))
-    function remote(hindsightRows = [answer, { id: 'shell', text: 'Use zsh for local scripts.', score: 1.02 }]) {
-      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async url => {
-        const target = new URL(String(url))
-        const reply = (result: unknown) => new Response(JSON.stringify(result), { status: 200, headers: { 'Content-Type': 'application/json' } })
-        if (target.pathname.endsWith('/memories/recall')) return reply({ results: hindsightRows.map(row => ({ id: row.id, text: row.text, scores: { final: row.score } })) })
-        if (target.pathname === '/api/v1/content/read') return reply({ status: 'ok', result: openVikingRows.find(row => row.uri === target.searchParams.get('uri'))?.text })
-        if (target.pathname === '/api/v1/search/find') return reply({ status: 'ok', result: { memories: openVikingRows.map(({ uri, score }) => ({ uri, overview: 'Summary', score })) } })
-        throw new Error('unexpected request ' + target.pathname)
-      }))
-    }
-    async function spaces(service: MemorySpacesService) {
-      const hindsight = await service.createSpace({ name: 'Machine notes', description: 'Machine facts.', active: true, providerId: 'hindsight', connection: { endpoint: 'https://hindsight.example', bankId: 'machine' } })
-      const openViking = await service.createSpace({ name: 'Team notes', description: 'Team facts.', active: true, providerId: 'openviking', openViking: { endpoint: 'https://memory.example.com', targetUri: 'viking://user/team/memories' } })
-      return { hindsight, openViking }
-    }
-    it.each([false, true])('preserves the answer and each Provider order with reversed spaces=%s', async reverse => {
-      remote()
-      const { service } = fixture(true, undefined, { lowScoreThreshold: 0.67, highScoreThreshold: 0.78 })
-      const { hindsight, openViking } = await spaces(service)
-      const ids = [hindsight.id, openViking.id]
-      const result = await service.search({ query, limit: 4, memoryBodyIds: reverse ? ids.reverse() : ids })
-      // Existing exact-anchor prioritization keeps the selected Docker answer first.
-      const expected = reverse ? ['docker', openVikingRows[0]!.uri, openVikingRows[1]!.uri, 'shell'] : ['docker', openVikingRows[0]!.uri, 'shell', openVikingRows[1]!.uri]
-      expect(result.results.map(item => item.id)).toEqual(expected)
-      expect(result.results.every(item => item.relevanceTier === 'ranked' && item.normalizedScore === undefined)).toBe(true)
-      expect(result.results.find(item => item.id === 'docker')!.score).toBe(answer.score)
-      expect(result.sources.every(source => source.quality?.selected === 2 && source.quality.unscaled === 0)).toBe(true)
-      expect(result.sources.find(source => source.memoryBodyId === hindsight.id)!.quality).toMatchObject({ ranked: 2 })
-    })
-    it('keeps a single native Provider order and permits four ranks beyond the unknown budget', async () => {
-      remote(Array.from({ length: 6 }, (_, index) => ({ id: `h${index}`, text: `Ranked fact ${index}.`, score: index === 0 ? -0.1 : index + 1 })))
-      const { service } = fixture()
-      const { hindsight } = await spaces(service)
-      const result = await service.search({ query, limit: 6, memoryBodyIds: [hindsight.id] })
-      expect(result.results.map(item => item.id)).toEqual(['h0', 'h1', 'h2', 'h3'])
-      expect(result.results.every(item => item.relevanceTier === 'ranked')).toBe(true)
-      expect(result.sources[0]!.quality).toMatchObject({ fetched: 6, retained: 6, selected: 4, ranked: 6, unscaled: 0 })
-    })
-    it('reports out-of-range normalized scores separately from undeclared scales', async () => {
-      const { service, process } = fixture()
-      const original = process.getMockImplementation()!
-      process.mockImplementation(async (command, args, options) => args.includes('recall')
-        ? { stdout: JSON.stringify({ results: [{ id: 'overflow', content: 'Out of range.', score: 1.2 }, { id: 'high', content: 'Calibrated.', score: 0.7 }] }), stderr: '', exitCode: 0 }
-        : original(command, args, options))
-      const result = await service.search({ query, limit: 4, memoryBodyIds: ['work'] })
-      expect(result.results.map(item => [item.id, item.relevanceTier])).toEqual([['high', 'high'], ['overflow', 'ranked']])
-      expect(result.results[1]!.normalizedScore).toBeUndefined()
-      expect(result.sources[0]!.quality).toMatchObject({ outOfRange: 1, ranked: 1, unscaled: 0 })
-    })
-  })
 
   it('reports query-only providers without pretending they expose an enumerable content list', async () => {
     const { service } = fixture()

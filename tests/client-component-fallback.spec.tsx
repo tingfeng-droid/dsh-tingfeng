@@ -179,7 +179,8 @@ describe('turning Memory Spaces on from its page', () => {
     const region = () => <>{renderComponentRegion({ slots }, MNEMON_COMPONENT_SETTINGS_SLOT, MEMORY_SPACES_PACKAGE, props)}</>
     installShippedComponentSettings(ctx as never, { scope, t: translateEn })
     const view = render(region())
-    const card = () => within(view.container).queryByRole('group', { name: `OpenViking ${translateEn('config.providerServiceTitle' as MnemonKey)}` })
+    // 3.0 ships only the Native Provider: the fallback draws its card (data-native) and no third-party Provider panels.
+    const card = () => within(view.container).queryByRole('group', { name: `Mnemon Native ${translateEn('config.providerServiceTitle' as MnemonKey)}` }) ?? (view.container.querySelector('[data-provider="mnemon-native"][data-native]') as HTMLElement | null)
     const native = () => within(view.container).queryByText(translateEn('config.nativeCliMissing' as MnemonKey))
     return { ctx, view, region, card, native, endpoints, release, replace: async () => {
       const client = await spacesClient(true)
@@ -233,7 +234,8 @@ describe('the built Memory Spaces client beside dsh-tingfeng 0.5.31', () => {
 
   async function load() {
     const react = { react: await import('react'), 'react/jsx-runtime': await import('react/jsx-runtime'), 'react-dom': await import('react-dom'),
-      '@deepseek-ai/dsh-client-ui-primitives': await import('@deepseek-ai/dsh-client-ui-primitives') }
+      '@deepseek-ai/dsh-client-ui-primitives': await import('@deepseek-ai/dsh-client-ui-primitives'),
+      '@deepseek-ai/dsh-client-ui-primitives/client': await import('@deepseek-ai/dsh-client-ui-primitives/client') }
     const current = loadMemoryClientArtifact<Record<string, unknown>>(bundle('dsh-tingfeng/client'), react)
     // A dsh-tingfeng/client with exactly the names 0.5.31 exports: every newer one reads as undefined, as it would there.
     // Those names carry this branch's implementations, not 0.5.31's, so this checks which exports the bundle needs,
@@ -267,10 +269,11 @@ describe('the built Memory Spaces client beside dsh-tingfeng 0.5.31', () => {
     render(<Page page="spaces" sourceTypeId="memory-spaces" sourceInstanceKey="source:spaces" sourceInstances={[]} locale="en" writable management={{ sourceInstanceKey: 'source:spaces', revision: 'r1', read, mutate: vi.fn() }} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Create Memory Space' }))
     const dialog = screen.getByRole('dialog', { name: 'Create Memory Space' })
-    // Each Provider's own fields: Mem0 a switch and text, Hindsight a choice and text, Holographic numbers.
-    for (const [descriptor,control] of [[native, 'button']] as const) {
-      fireEvent.click(within(dialog).getByRole('radio', { name: new RegExp(descriptor.label, 'u') }))
-      expect(dialog.querySelector(`[data-provider="${descriptor.id}"] ${control}`)).not.toBeNull()
-    }
+    // 3.0 ships only the Native Provider. Its choice is a radio, and Native carries no
+    // per-Provider connection fields (ProviderMemoryFields is only drawn for non-native providers).
+    const choice = within(dialog).getByRole('radio', { name: new RegExp(native.label, 'u') })
+    fireEvent.click(choice)
+    expect((choice as HTMLInputElement).checked).toBe(true)
+    expect(dialog.querySelector(`[data-provider="${native.id}"]`)).toBeNull()
   })
 })

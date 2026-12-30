@@ -128,20 +128,26 @@ describe('memory layer combinations at their capacity limits (issue 336)', () =>
     await f.begin()
     const documents = f.graph.source('documents')
     const created = await documents.mutate<{ document: DocumentView }>('mutate', { action: 'create', title: 'Release checklist', content: 'Run the full verify, then tag the release.' })
+    // 3.0: the Host archives mechanically and writes no cold index (no maintenance metadata).
     await expect(f.execute('mnemon_document_manage', { action: 'archive', id: created.document.id }))
-      .resolves.toMatchObject({ action: 'archived', maintenance: { provider: 'host', memoryBodyIds: [], archivedDocumentIds: [created.document.id] } })
+      .resolves.toMatchObject({ action: 'archived', document: { id: created.document.id, status: 'archived' } })
     const archived = await documents.read<DocumentView>('document', { id: created.document.id })
     expect(archived).toMatchObject({ status: 'archived', content: expect.stringContaining('Run the full verify') })
     expect(f.start).not.toHaveBeenCalled()
   })
 
-  it.each(['inactive-space', 'no-provider', 'layer-off', 'component-off'] as const)('makes room in full Project Documents by archiving locally when Memory Spaces is %s', async state => {
+  it.each(['inactive-space', 'no-provider', 'layer-off', 'component-off'] as const)('rejects a write when Project Documents is full and Memory Spaces is %s, then succeeds after a manual archive', async state => {
+    // 3.0: capacity-full writes are rejected until an active Document is archived (no automatic make-room).
     const f = await fixture(state, {}, 1_200)
     await f.begin()
     const documents = f.graph.source('documents')
     const first = await f.execute('mnemon_document_manage', { action: 'create', title: 'First record', content: 'First. '.repeat(100) }) as { document: DocumentView }
     await expect(f.execute('mnemon_document_manage', { action: 'create', title: 'Second record', content: 'Second. '.repeat(90) }))
-      .resolves.toMatchObject({ action: 'created', maintenance: { memoryBodyIds: [], archivedDocumentIds: [first.document.id] } })
+      .rejects.toThrow(/Would exceed active document capacity/)
+    await expect(documents.read<DocumentView>('document', { id: first.document.id })).resolves.toMatchObject({ status: 'active' })
+    await f.execute('mnemon_document_manage', { action: 'archive', id: first.document.id })
+    await expect(f.execute('mnemon_document_manage', { action: 'create', title: 'Second record', content: 'Second. '.repeat(90) }))
+      .resolves.toMatchObject({ action: 'created', document: { title: 'Second record' } })
     expect(await documents.read<DocumentView>('document', { id: first.document.id })).toMatchObject({ status: 'archived', content: expect.stringContaining('First.') })
     expect(f.start).not.toHaveBeenCalled()
   })
@@ -160,12 +166,9 @@ describe('memory layer combinations at their capacity limits (issue 336)', () =>
       const first = f.execute('mnemon_document_manage', { action: 'create', title: 'First record', content: 'First. '.repeat(100) })
       if (enabled('documents')) {
         await first
-        // The Memory Spaces path needs a model planner, which this fixture has none of; the
-        // local path does not, so only it runs here. Both keep the original Document.
-        if (!enabled('memory-spaces')) {
-          await expect(f.execute('mnemon_document_manage', { action: 'create', title: 'Second record', content: 'Second. '.repeat(90) }))
-            .resolves.toMatchObject({ action: 'created', maintenance: { memoryBodyIds: [] } })
-        }
+        // 3.0: a full Documents layer rejects the next write until an active Document is archived.
+        await expect(f.execute('mnemon_document_manage', { action: 'create', title: 'Second record', content: 'Second. '.repeat(90) }))
+          .rejects.toThrow(/Would exceed active document capacity/)
       } else await expect(first).rejects.toThrow('Memory Source documents does not allow')
       f.graph.composableTurns.endTurn(turn.turnId)
     }

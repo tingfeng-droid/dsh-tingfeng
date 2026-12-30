@@ -48,8 +48,10 @@ async function fixture(taskRunner?: RuntimeMaintenanceTaskRunner, config: Config
     return turn
   }
   const execute = (name: string, input: Record<string, unknown>, agent = root, signal = new AbortController().signal) =>
+    // 3.0 removed the model-facing generic Action tool; the Host's own generic Action entry
+    // is coordinator.action(), which runs the same runtime-capacity maintenance workflow.
     name === 'view-action-direct'
-      ? f.graph.composableTurns.executeAction(String(f.graph.composableTurns.activeTurn(String(agentScope(agent, f.config).agentId))!.turnId), String(input.offerId), input.input as never, () => true, signal)
+      ? coordinator.action(agent, String(input.offerId), input.input as never, signal)
       : tools.get(name)!.execute(input as never, { agent, signal })
   const management = async (sourceInstanceKey = runtimeKey, input: object = { action: 'add', target: 'memory', content: pending }) => ({
     workspaceId: 'workspace', sourceInstanceKey, operation: 'mutate', input, confirmed: true,
@@ -258,7 +260,11 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const checkpoints = ['Issue250 architecture checkpoint. '.repeat(6).trim(), 'Issue250 release checkpoint. '.repeat(6).trim()]
     for (const content of checkpoints) await runtime.mutate('mutate', { action: 'add', target: 'memory', content })
     const turn = await f.begin()
-    expect(turn.view.readGrants.find(grant => grant.sourceInstanceKey === spacesKey)!.value).toMatchObject({ memoryBodyIds: [], knownMemoryBodyIds: [] })
+    // The fixture's active fixture-facts space is the only granted namespace before the two
+    // Native spaces are created; readGrants lists active ids and known lists every mounted one.
+    const fixtureSpace = await f.memorySpace()
+    expect(turn.view.readGrants.find(grant => grant.sourceInstanceKey === spacesKey)!.value)
+      .toMatchObject({ memoryBodyIds: [fixtureSpace.id], knownMemoryBodyIds: [fixtureSpace.id] })
     const offerId = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === spacesKey && offer.sourceActionId === 'manage-spaces')!.id
     for (const index of [0, 1]) {
       const created = await f.execute('view-action-direct', { offerId, input: { operation: 'create', request: {
@@ -515,32 +521,30 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     expect(f.start).not.toHaveBeenCalled()
   })
 
-  it('archives in the inspected workspace even when the selected conversation belongs elsewhere', async () => {
+  it('archives into the single global library even when the selected workspace differs from the conversation', async () => {
+    // 3.0 keeps one global storage root, so another selected workspace is still aligned and its
+    // Runtime write overflows the same shared hot memory and archives into the global Memory Space.
     const workspaces = new Map<string, HostWorkspace>()
-    let parent: HostAgent | undefined
     const f = await compositionFixture({ storageScope: 'workspace', runtimeUserScope: 'storage', runtimeMemory: { memoryLimitBytes: 512 } }, {
       workspaceRegistry: { list: () => [...workspaces.values()], get: id => workspaces.get(id) },
-      agents: { get: (id: string) => id === parent?.id ? parent : undefined, roots: () => parent === undefined ? [] : [parent] } as never,
     })
     fixtures.push(f)
     const otherWorkspace = join(f.root, 'second-workspace')
     mkdirSync(otherWorkspace)
     workspaces.set('first', { id: 'first', title: 'First', path: f.workspace })
     workspaces.set('second', { id: 'second', title: 'Second', path: otherWorkspace })
-    parent = { id: 'unrelated-conversation', session: { header: { cwd: f.workspace }, ...sessionLog() } } as unknown as HostAgent
+    await f.memorySpace()
     await f.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: saved })
-    const route = f.live.route({ workspaceId: 'second', sessionId: parent.id })
-    expect(route.aligned).toBe(false)
-    await route.graph.source('memory-spaces').mutate('provider-service-update', {
-      providerId: 'fixture-facts', enabled: true, settings: {},
-    })
-    await route.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: saved + ' Second workspace.' })
+    const route = f.live.route({ workspaceId: 'second', sessionId: 'unrelated-conversation' })
+    expect(route.aligned).toBe(true)
+    expect(route.selectedRoot).toBe(route.effectiveRoot)
+    const snapshotBefore = await route.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
+    expect(snapshotBefore.entries.map(entry => entry.content)).toEqual([saved])
     const coordinator = new MnemonSubagentCoordinator({} as never, f.live)
     const write = createWriteHandler(f.live, { manageSource: coordinator.manageSource.bind(coordinator), workspaceRoot: () => f.workspace } as unknown as MnemonLifecycle)
-    expect(await write('runtime-memory', { workspaceId: 'second', sessionId: parent.id, action: 'add', target: 'memory', content: pending })).toMatchObject({ ok: true })
-    expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([saved])
-    expect((await route.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([pending])
-    const archived = await route.graph.source('memory-spaces').read<{ results: Array<{ content: string }> }>('search', { query: 'Second workspace' })
-    expect(archived.results.some(entry => entry.content === saved + ' Second workspace.')).toBe(true)
+    expect(await write('runtime-memory', { workspaceId: 'second', sessionId: 'unrelated-conversation', action: 'add', target: 'memory', content: pending })).toMatchObject({ ok: true })
+    expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([pending])
+    const archived = await route.graph.source('memory-spaces').read<{ results: Array<{ content: string }> }>('search', { query: 'Saved durable fact' })
+    expect(archived.results.some(entry => entry.content === saved)).toBe(true)
   })
 })

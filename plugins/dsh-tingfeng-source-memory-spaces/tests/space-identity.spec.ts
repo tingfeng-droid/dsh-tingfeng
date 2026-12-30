@@ -222,12 +222,13 @@ describe.skipIf(sqlite === undefined)('Memory Space identity', () => {
     // Two memories and an edge: three rows, one more than this identity reads.
     const limited = new MnemonStoreIdentity(root, { maxRows: 2 })
     expect(limited.of(database)).toMatch(/^bytes:/u)
-    expect(new MnemonStoreIdentity(root, { maxRows: 3 }).of(database)).toBe(identity.of(database))
+    const threeRows = new MnemonStoreIdentity(root, { maxRows: 3 })
+    expect(threeRows.of(database)).toBe(identity.of(database))
     // A merge reads at most so many rows in all: the second space is past it.
     const merge = new MnemonStoreIdentity(root, { maxRows: 10, maxMergeRows: 4 })
     expect(merge.of(database)).toMatch(/^content:/u)
     expect(merge.of(space(root, 'second', { insights: INSIGHTS }))).toMatch(/^bytes:/u)
-    for (const used of [withoutSqlite, identity, limited, merge]) used.dispose()
+    for (const used of [withoutSqlite, identity, limited, threeRows, merge]) used.dispose()
   })
 
   it('compares a database with a virtual table by its bytes, without opening the table', () => {
@@ -320,16 +321,20 @@ describe.skipIf(sqlite === undefined)('Memory Space identity', () => {
   it('reads on when a copy cannot be removed or written, and never fails the merge for it', () => {
     const root = temporary()
     // A copy another process still holds: this one cannot remove it, the next merge will.
-    const stale = join(root, '.dsh-space-identity-held')
-    mkdirSync(stale)
-    writeFileSync(join(stale, 'left.db'), 'copy')
-    chmodSync(stale, 0o500)
-    try {
-      const identity = new MemorySpaceIdentity(root)
-      expect(identity.of(space(root, 'one', { insights: INSIGHTS }))).toMatch(/^content:/u)
-      expect(() => { identity.dispose() }).not.toThrow()
-    } finally {
-      chmodSync(stale, 0o700)
+    // Windows has no POSIX directory permissions (chmod 0o500 does not make the directory
+    // read-only there), so this half of the setup is exercised on POSIX only.
+    if (process.platform !== 'win32') {
+      const stale = join(root, '.dsh-space-identity-held')
+      mkdirSync(stale)
+      writeFileSync(join(stale, 'left.db'), 'copy')
+      chmodSync(stale, 0o500)
+      try {
+        const identity = new MemorySpaceIdentity(root)
+        expect(identity.of(space(root, 'one', { insights: INSIGHTS }))).toMatch(/^content:/u)
+        expect(() => { identity.dispose() }).not.toThrow()
+      } finally {
+        chmodSync(stale, 0o700)
+      }
     }
     // No place to put a copy at all: the bytes decide, as before, and nothing merges.
     const nowhere = new MemorySpaceIdentity(join(root, 'missing'))

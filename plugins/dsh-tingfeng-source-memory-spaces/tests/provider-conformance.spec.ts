@@ -140,7 +140,8 @@ async function mountedSnapshot<Config>(entry: MemorySpaceProviderEntry<Config>, 
 
 describe('Memory Spaces Provider child-module conformance', () => {
   it('turns every bundled Provider into one complete module with descriptor, secret, capability and factory truth', async () => {
-    expect(providerEntries).toHaveLength(9)
+    // 3.0 ships only Mnemon Native (the third-party Providers were removed).
+    expect(providerEntries).toHaveLength(1)
     for (const entry of providerEntries) {
       const { fiber, snapshot } = await mountedSnapshot(entry, `memory-spaces-${entry.instanceId}`)
       const installed = snapshot.entries[0]!

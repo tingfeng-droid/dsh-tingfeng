@@ -144,12 +144,9 @@ describe('Memory Spaces storage contracts', () => {
   })
 
   it('summarize the Provider registry the Source writes', () => {
-    const dataDir = dataDirectory()
-    const { registry } = registryOn(dataDir)
-    registry.syncProviderService('holographic', { dataPath: join(dataDir, 'facts.json') }, ['alpha', 'beta'].map(name => ({
-      externalId: `namespace-${name}`, name, description: 'Provider namespace.', connection: {},
-    })))
-    const stored = JSON.parse(readFileSync(registry.providerRegistryPath, 'utf8')) as unknown
+    // 3.0 ships only Mnemon Native, whose spaces are discovered from disk, so no third-party
+    // service can be synced here; the registry summary still reads whatever shape is stored.
+    const stored = { services: { 'legacy-provider': { endpoint: 'x' } }, bodies: [{ id: 'a' }, { id: 'b' }] }
     expect(summarizeMemoryProviderRegistry(stored)).toEqual({ valid: true, services: 1, connections: 2 })
     // Every entry of the list counts, well-formed or not.
     expect(summarizeMemoryProviderRegistry({ services: { a: {}, b: {} }, bodies: [1, 'two', null] })).toEqual({ valid: true, services: 2, connections: 3 })

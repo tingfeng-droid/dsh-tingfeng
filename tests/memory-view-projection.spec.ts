@@ -83,7 +83,11 @@ describe('LLM View publication boundary', () => {
     const turn = await graph.composableTurns.beginTurn('agent:1', { storage: 'custom', workspaceId: workspace, agentId: 'agent' })
     const wake = graph.composableTurns.memoryWake(turn.view.id)
     expect(wake.text).toContain('Use immutable per-turn context.')
-    expect(wake.text).toContain('1 active project Document')
+    // 3.0: compact Source covers are composed into the View projection (routed), while the
+    // Wake text rendered to the model carries only eager content and bound tool names.
+    const documentsCover = turn.view.projection.find(fragment => fragment.sourceInstanceKey === 'source:mnemon-source-documents' && fragment.mode === 'routed')?.text
+    expect(documentsCover).toContain('1 active project Document')
+    expect(wake.text).not.toContain('1 active project Document')
     expect(wake.text).not.toContain(body.id)
     expect(wake.text).not.toContain('Private title')
     expect(wake.text).not.toContain('Detailed source document.')

@@ -6,17 +6,51 @@ import { MemoryProviderCatalog } from '../src/providers/catalog.ts'
 import { MemoryProviderAdapterRegistry } from '../src/providers/registry.ts'
 import { MemorySpaceRegistry } from '../src/memory-spaces.ts'
 import { MemorySpacesService } from '../src/service.ts'
+import { LEGACY_THIRD_PARTY_DESCRIPTORS } from './legacy-third-party-providers.ts'
 
 /** Explicit integration-test assembly; production has no built-in Provider map. */
 export const modules = [p0]
 export const descriptors = modules.map(module => module.descriptor)
 export const providerEntries = modules.map(module => ({ instanceId: module.descriptor.id, module: module.default, config: undefined }))
 export const catalog = new MemoryProviderCatalog(descriptors)
+export const legacyThirdPartyCatalog = new MemoryProviderCatalog([...descriptors, ...LEGACY_THIRD_PARTY_DESCRIPTORS])
+/**
+ * 3.0 ships Mnemon Native only. Registry tests that still exercise the generic multi-Provider
+ * code paths (service persistence, placement, discovery sync) use these stubs for the removed
+ * Providers: enough to answer discovery/health and nothing else.
+ */
+export function legacyAdapterRegistry() {
+  const factories: Array<{ id: string; create: (context: { nativeRunner?: unknown }) => unknown }> = [{
+    id: 'mnemon-native',
+    scoreSemantics: { kind: 'provider-native' as const },
+    create: (context: { nativeRunner?: NonNullable<ConstructorParameters<typeof MemorySpacesService>[0]> }) =>
+      new p0.MnemonNativeProvider(context.nativeRunner as never, { defaultRecallLimit: 10 }),
+  } as never]
+  for (const descriptor of LEGACY_THIRD_PARTY_DESCRIPTORS) {
+    factories.push({
+      id: descriptor.id,
+      create: () => ({
+        id: descriptor.id,
+        discover: async () => [],
+        status: async () => ({ healthy: true }),
+        search: async () => ({ results: [] }),
+        list: async () => [],
+        graph: async () => ({ nodes: [], edges: [], generatedAt: 'now' }),
+        remember: async () => ({ action: 'stored' }),
+      }),
+    })
+  }
+  return new MemoryProviderAdapterRegistry(factories as never)
+}
 export function adapterRegistry() {
+  // The bundled Native Provider is the only adapter in 3.0. A complete adapter (status, search,
+  // graph, list, remember, entities …) lets the service tests exercise the real data plane over
+  // their fake CLI process instead of a stub that only answers status.
   return new MemoryProviderAdapterRegistry([{
     id: 'mnemon-native',
     scoreSemantics: { kind: 'provider-native' as const },
-    create: () => ({ id: 'mnemon-native', scoreSemantics: { kind: 'provider-native' }, status: async () => ({ healthy: true }) }),
+    create: (context: { nativeRunner?: NonNullable<ConstructorParameters<typeof MemorySpacesService>[0]> }) =>
+      new p0.MnemonNativeProvider(context.nativeRunner as never, { defaultRecallLimit: 10 }),
   }] as never)
 }
 export function createRegistry(

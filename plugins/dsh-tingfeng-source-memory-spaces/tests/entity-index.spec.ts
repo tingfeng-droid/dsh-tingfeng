@@ -107,7 +107,8 @@ describe('Memory Spaces entity reads', () => {
     const { service, process } = fixture()
     const related = await service.entityRelated('Atlas')
     // Strict recall would spend its places on m1-m3; leaving them out first keeps m5 and m4.
-    expect(related.items.map(item => item.id)).toEqual(['m5', 'm4'])
+    // 3.0 lexical mode (P2-A) keeps every positive-score match, so m6 (score 0.1) stays too.
+    expect(related.items.map(item => item.id)).toEqual(['m5', 'm4', 'm6'])
     expect(related.entity).toBe('Atlas')
     // Looking at an entity's related memories is not a use of them: no access counts, no log row (#338).
     expect(process).toHaveBeenCalledWith(FAKE_CLI, expect.arrayContaining(['--readonly', 'recall', 'Atlas', '--intent', 'ENTITY']), expect.anything())
@@ -181,33 +182,43 @@ describe('Memory Spaces entity reads', () => {
 
   it('uses a Provider entity index when it has one and marks a partial index', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
-    const { service } = fixture()
+    // 3.0 ships only Mnemon Native; its real adapter has no entityIndex hook, so wrap it with one
+    // to keep proving a Provider-owned (possibly partial) entity index wins over list().
     const entityIndex = vi.fn(async () => ({
-      memories: [{ id: 'h1', content: 'Hindsight keeps an Atlas note.', importance: 4, entities: ['Atlas'], score: 0.8 }],
+      memories: [{ id: 'h1', content: 'Native keeps an Atlas note.', importance: 4, entities: ['Atlas'], score: 0.8 }],
       complete: false,
     }))
-    const provider = {
-      id: 'hindsight' as const,
-      discover: vi.fn(async () => [{ externalId: 'bank-1', name: 'Product bank', description: 'Mapped from Hindsight.', connection: { bankId: 'bank-1', budget: 'mid' } }]),
+    const process = vi.fn<ProcessRunner>(async (_command, args) => {
+      if (args.includes('status')) return { stdout: JSON.stringify({ total_insights: 4, deleted_insights: 0, edge_count: 0, oplog_count: 8, db_size_bytes: 4096 }), stderr: '', exitCode: 0 }
+      if (args.includes('recall') && args.includes('--basic')) return { stdout: JSON.stringify({ results: MEMORIES }), stderr: '', exitCode: 0 }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    })
+    const dataDir = mkdtempSync(join(tmpdir(), 'dsh-tingfeng-entities-'))
+    temporaryDirectories.push(dataDir)
+    mkdirSync(join(dataDir, 'data', 'work'), { recursive: true })
+    writeFileSync(join(dataDir, 'data', 'work', 'mnemon.db'), 'fixture database')
+    writeFileSync(join(dataDir, 'active'), 'work\n')
+    const config = resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir, store: 'work', timeoutMs: 4321, defaultRecallLimit: 7, writeEnabled: true })
+    const runner = createRunner(config, process)
+    const native = new (await import('dsh-tingfeng-provider-mnemon-native')).MnemonNativeProvider(runner as never, { defaultRecallLimit: 7 })
+    const nativeList = vi.spyOn(native, 'list')
+    const provider = Object.assign(Object.create(Object.getPrototypeOf(native) as object) as typeof native, native, {
       status: vi.fn(async () => ({ healthy: true })),
-      search: vi.fn(async () => ({ results: [] })),
-      graph: vi.fn(async () => ({ nodes: [], edges: [], generatedAt: 'now' })),
-      list: vi.fn(async () => []),
-      remember: vi.fn(async () => ({ action: 'stored' })),
       entityIndex,
-    }
-    ;(service as unknown as { providers: Map<string, typeof provider> }).providers.set('hindsight', provider)
-    await service.updateProviderService('hindsight', { endpoint: 'http://127.0.0.1:18889', apiKey: 'secret' })
+    })
+    const { MemoryProviderAdapterRegistry } = await import('../src/providers/registry.ts')
+    const adapters = new MemoryProviderAdapterRegistry([{ id: 'mnemon-native', create: () => provider }] as never)
+    const service = createService(runner, config, createRegistry(runner, true), undefined, adapters)
     const view = await service.entities()
-    expect(view.items[0]).toEqual({ entity: 'Atlas', count: 4 })
+    expect(view.items[0]).toEqual({ entity: 'Atlas', count: 1 })
     expect(view.complete).toBe(false)
     expect(view.sources).toEqual(expect.arrayContaining([
-      expect.objectContaining({ providerId: 'hindsight', mode: 'entities', status: 'ready', itemCount: 1, complete: false, hint: expect.stringContaining('part') }),
+      expect.objectContaining({ providerId: 'mnemon-native', mode: 'entities', status: 'ready', itemCount: 1, complete: false, hint: expect.stringContaining('part') }),
     ]))
-    expect(provider.list).not.toHaveBeenCalled()
+    expect(nativeList).not.toHaveBeenCalled()
     const page = await service.entityMemories('Atlas')
-    expect(page).toMatchObject({ total: 4, complete: false })
-    expect(page.items.find(item => item.id === 'h1')).toMatchObject({ memoryProviderId: 'hindsight', importance: 4 })
+    expect(page).toMatchObject({ total: 1, complete: false })
+    expect(page.items.find(item => item.id === 'h1')).toMatchObject({ memoryProviderId: 'mnemon-native', importance: 4 })
     expect(page.items.find(item => item.id === 'h1')?.score).toBeUndefined()
     // Without statistics a finished index is reused only briefly, then read again.
     await service.entities()

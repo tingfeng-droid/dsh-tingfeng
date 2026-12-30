@@ -8,6 +8,20 @@ import { createRunner } from '../src/runner.ts'
 import { MemoryProviderAdapterRegistry } from '../src/providers/registry.ts'
 import { NORMALIZED_RELEVANCE_SCORE, type MemoryProviderAdapter } from '../src/providers/adapter.ts'
 import { RecallQualityPolicyRegistry, STRICT_RECALL_QUALITY_POLICY } from '../src/recall-quality/index.ts'
+import { MemoryProviderCatalog } from '../src/providers/catalog.ts'
+
+// 3.0 ships only Mnemon Native. These algorithm-bound tests stay Provider-agnostic with a synthetic
+// 'holographic' descriptor (same shape as the removed third-party one) so they do not depend on
+// any bundled Provider. The adapter under test supplies only the operations each case needs.
+const HOLOGRAPHIC_DESCRIPTOR = {
+  id: 'holographic', label: 'Holographic', kind: 'local' as const, workspaceBinding: 'optional-override' as const,
+  summary: 'Synthetic provider for algorithm bounds.', origin: 'third-party' as const,
+  capabilities: {
+    search: true, browse: true, graph: false, entities: false, related: false,
+    remember: true, link: false, forget: false, writeMode: 'exact' as const, deletionMode: 'unsupported' as const,
+  },
+  fields: [],
+}
 
 const directories: string[] = []
 afterEach(() => { vi.restoreAllMocks(); for (const path of directories.splice(0)) rmSync(path, { recursive: true, force: true }) })
@@ -17,9 +31,10 @@ function fixture(n: number, adapter: MemoryProviderAdapter, quality?: RecallQual
   directories.push(dataDir)
   const config = resolveMemorySpacesConfig({ dataDir, cliPath: join(dataDir, 'missing-cli'), recallQuality: { policy: quality === undefined ? 'strict-v1' : 'counted-v1' } })
   const runner = createRunner(config, async () => { throw new Error('unexpected external process') })
-  const registry = createRegistry(runner, false)
+  const catalog = new MemoryProviderCatalog([HOLOGRAPHIC_DESCRIPTOR])
+  const registry = createRegistry(runner, false, undefined, catalog)
   registry.syncProviderService('holographic', {}, Array.from({ length: n }, (_, i) => ({ externalId: `space-${i}`, name: `Space ${i}`, description: 'Synthetic', connection: {} })))
-  return createService(runner, config, registry, quality, new MemoryProviderAdapterRegistry([{ id: adapter.id, create: () => adapter }]))
+  return createService(runner, config, registry, quality, new MemoryProviderAdapterRegistry([{ id: adapter.id, create: () => adapter }]), catalog)
 }
 
 function adapter(): MemoryProviderAdapter {
@@ -72,14 +87,16 @@ describe('Memory Spaces algorithm work bounds', () => {
     try {
       const result = await service.search({ query: 'evidence', mode: 'basic', limit: 10 })
       expect(result.sources).toHaveLength(n)
+      // 3.0 P2-A: basic (lexical) mode keeps every positive finite score — no 0.25 cutoff and no
+      // absolute-score tiering — so only the zero and non-finite scores are dropped.
       for (const source of result.sources) expect(source).toMatchObject({
-        status: 'ready', itemCount: 4,
-        quality: { policyId: 'counted-v1', fetched: 7, retained: 4,
+        status: 'ready', itemCount: 5,
+        quality: { policyId: 'counted-v1', fetched: 7, retained: 5,
           selected: result.results.filter(row => row.memoryBodyId === source.memoryBodyId).length,
-          droppedLowScore: 1, droppedNonPositiveScore: 1, droppedInvalidScore: 1, unscored: 1, unscaled: 0, ranked: 1, outOfRange: 1 },
+          droppedLowScore: 0, droppedNonPositiveScore: 1, droppedInvalidScore: 1, unscored: 0, unscaled: 0 },
       })
       expect(visits).toBeLessThanOrEqual(n * 7 + 10)
-      expect(result.results.every(row => row.id !== 'r2' && row.id !== 'r3' && row.id !== 'r4')).toBe(true)
+      expect(result.results.every(row => row.id !== 'r3' && row.id !== 'r4')).toBe(true)
     } finally { await service.dispose() }
   })
 

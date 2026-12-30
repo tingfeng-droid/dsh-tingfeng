@@ -112,9 +112,12 @@ describe('Composable Memory root-turn boundary', () => {
     const wake = graph.composableTurns!.memoryWake(turn.view.id)
 
     expect(wake.text).toContain('Turn-pinned composable context.')
-    expect(wake.text).toContain('source:mnemon-source-documents/search')
-    expect(wake.text).toContain('"inputSchema"')
-    expect(wake.text).toContain('"required":["query"]')
+    // 3.0: the Wake carries the eager projection and names only bound tools; exact Route
+    // ids stay callable through the pinned View without being rendered into the Wake.
+    expect(wake.text).not.toContain('MNEMON VIEW ROUTES')
+    expect(turn.view.routes.map(route => route.id)).toContain('source:mnemon-source-documents/search')
+    expect(turn.view.routes.find(route => route.id === 'source:mnemon-source-documents/search')?.inputSchema)
+      .toMatchObject({ required: ['query'] })
     expect(wake.sections.map(section => section.layerId)).toEqual(['runtime', 'documents', 'memory-spaces'])
     expect(graph.composableTurns!.activeTurn('agent-1')).toBe(turn)
 

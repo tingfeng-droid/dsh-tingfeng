@@ -27,10 +27,8 @@ describe('MemoryProviderAdapterRegistry', () => {
     expect(registry.ids()).toEqual([])
   })
 
-  it('contains every built-in provider behind factories', () => {
-    expect(adapterRegistry().ids()).toEqual([
-      'mnemon-native', 'openviking', 'honcho', 'mem0', 'hindsight', 'holographic', 'retaindb', 'byterover', 'supermemory',
-    ])
+  it('contains the bundled Mnemon Native provider behind its factory (3.0: third-party adapters removed)', () => {
+    expect(adapterRegistry().ids()).toEqual(['mnemon-native'])
   })
 
   it('rejects a factory that returns an adapter under another identity', () => {

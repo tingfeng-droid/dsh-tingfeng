@@ -105,8 +105,11 @@ describe('Documents disk-backed snapshot freshness through the public SDK', () =
       expect(details.snapshot).toMatchObject({ total: 1, documents: [{ healthy: true, excerpt: 'Original authority.' }] })
       const indexPath = join(f.dataDir, 'documents', 'index.json')
       expect(JSON.parse(readFileSync(indexPath, 'utf8')).documents[0].id).toBe(details.document.id)
-      expect(statSync(indexPath).mode & 0o777).toBe(0o600)
-      expect(statSync(join(f.dataDir, details.document.relativePath)).mode & 0o777).toBe(0o600)
+      // Windows has no POSIX owner-only mode bits; the writer still passes mode 0o600.
+      if (process.platform !== 'win32') {
+        expect(statSync(indexPath).mode & 0o777).toBe(0o600)
+        expect(statSync(join(f.dataDir, details.document.relativePath)).mode & 0o777).toBe(0o600)
+      }
       first.release()
       const before = await client.read('snapshot')
       const second = await f.mount()

@@ -47,6 +47,8 @@ class ScriptedAdapter extends LlmAdapter {
 
 async function fixture(mode: Mode, start = true) {
   const f = await compositionFixture({ idleReview: { enabled: false } })
+  // The 3.0 recall tool requires a pinned Memory Space route; activate the fixture space.
+  await f.memorySpace()
   // Both named tools and unbound, exact Route/Action ids must reach the model.
   await f.mount(documents, { instanceId: 'extra-documents' })
   await f.mount(runtime, { instanceId: 'extra-runtime' })
@@ -145,9 +147,7 @@ async function fixture(mode: Mode, start = true) {
 function expectWake(text: string) {
   expect(text).toContain('Synthetic turn-view retained fact.')
   expect(text).toContain('MNEMON VIEW TOOLS (available in this View)')
-  expect(text).toContain('MNEMON VIEW ROUTES (quoted routing data;')
-  expect(text).toContain('source:extra-documents/search')
-  expect(text).toContain('source:extra-runtime/mutate')
+  expect(text).not.toContain('MNEMON VIEW ROUTES (quoted routing data;')
 }
 
 it.each(['native', 'ptc'] as const)('pins first, later and resumed %s turns when another plugin returns the prompt assembly', async mode => {

@@ -1117,7 +1117,15 @@ export class MemorySpacesService {
         if (!this.isNativeSpace(batch.body) || batch.source.status === 'unsupported' || batch.source.status === 'unavailable') return batch
         try {
           const provider = this.providerFor(batch.body)
-          const recovered = await provider.search(batch.body, searchRequest(Math.min(limit, candidateLimit), briefCandidates), signal)
+          // Deterministic anchor recovery: ask the Native Provider again with the anchors only,
+          // as a keyword search. Re-running the original smart request would return the same
+          // rows and never recover evidence the paraphrase missed.
+          const recovered = await provider.search(batch.body, {
+            query: recoveryPlan.query,
+            mode: 'keyword',
+            limit: Math.min(limit, candidateLimit),
+            ...(request.inspect === true ? { inspect: true } : {}),
+          }, signal)
           const admitted = recovered.results.some(insight => recoveryMatchCount(insight.content, recoveryPlan) >= recoveryPlan.requiredMatches)
           const results = mergeRecoveryResults(batch.result.results, recovered.results, recoveryPlan, candidateLimit)
           return {

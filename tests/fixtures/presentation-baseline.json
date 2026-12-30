@@ -13,12 +13,12 @@
       "classesSha256": "1023db19fca62acf746f435b5185a5247017e30b0c2f5cf1c9be98e3415eb793"
     },
     "zh": {
-      "keys": 1409,
-      "sha256": "3e766e55f476ec91b56dfff9241133575ed548a64e9adde45bf619e1616d3f02"
+      "keys": 1146,
+      "sha256": "d8e8824567c957534995b7fb94b27ff4ffa4c03498ce1b576c1b661350980681"
     },
     "en": {
-      "keys": 1409,
-      "sha256": "77ca0c3d07774652b77417165630982ab89495f7c4bc913f2aa2d2836d0fb781"
+      "keys": 1146,
+      "sha256": "a2f854e15bcee6dfbf3af59d187e10ea376877d8e9736df8bc1ab3b72d84cfce"
     }
   }
 }

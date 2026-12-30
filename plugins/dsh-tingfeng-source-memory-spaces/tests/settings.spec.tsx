@@ -121,31 +121,31 @@ describe('one Provider field, drawn as each place draws it', () => {
 })
 
 describe('Memory Spaces\' own settings', () => {
-  it('saves a Provider\'s service through what dsh-tingfeng lends, and tells the Memory System', async () => {
+  it('shows the Native Provider panel through what dsh-tingfeng lends, with no third-party service form', async () => {
     const provider: MemoryProviderDescriptor = native
-    const write = vi.fn(async (_operation: string, input?: unknown) => ({ providerId: 'mnemon-native', enabled: true, configured: true, settings: (input as { settings: Record<string, string> }).settings, configuredSecrets: ['apiKey'] }))
+    const write = vi.fn(async () => ({}))
     const read = vi.fn(async (operation: string) => operation === 'provider-services'
-      ? { providers: [provider], items: [{ providerId: 'mnemon-native', enabled: true, configured: true, settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, configuredSecrets: ['apiKey'] }], generatedAt: '2026-10-17T00:00:00.000Z' }
+      ? { providers: [provider], items: [{ providerId: 'mnemon-native', enabled: true, configured: true, settings: {}, configuredSecrets: [] }], generatedAt: '2026-10-17T00:00:00.000Z' }
       : { commandFound: true })
     const { lent, changed } = host({ storageScope: 'global' }, { read, write })
     render(settings(lent))
-    const card = await screen.findByRole('group', { name: `OpenViking ${t('config.providerServiceTitle')}` })
+    // 3.0 ships only Mnemon Native: the Provider panel belongs to Native (data-provider=mnemon-native).
+    const card = await screen.findByRole('group', { name: `${native.label} ${t('config.providerServiceTitle')}` })
     await waitFor(() => expect((within(card).getAllByRole('button')[0] as HTMLButtonElement).disabled).toBe(false))
     fireEvent.click(within(card).getAllByRole('button')[0]!)
-    const apiKey = within(card).getByLabelText('API Key') as HTMLInputElement
-    expect(apiKey.value).toBe('••••••••••••')
-    fireEvent.click(within(card).getByRole('button', { name: t('config.saveProviderService') }))
-    // The mask is not a value: saving leaves the saved credential as it is.
-    await waitFor(() => expect(write).toHaveBeenCalledWith('provider-service-update', { providerId: 'mnemon-native', settings: { endpoint: 'http://127.0.0.1:1933', account: 'default' }, enabled: true }))
-    expect(await within(card).findByText(t('config.providerServiceSaved'))).toBeTruthy()
-    expect(changed).toHaveBeenCalledOnce()
+    // Native carries no service fields: no third-party credential form is drawn and no service save is offered.
+    // Native carries no service fields: no third-party credential form is drawn.
+    expect(within(card).queryByLabelText('API Key')).toBeNull()
+    expect(card.querySelectorAll('form input')).toHaveLength(0)
+    expect(write).not.toHaveBeenCalled()
+    expect(changed).not.toHaveBeenCalled()
   })
-
   it('applies DSH management of the embedding through the key it owns', async () => {
     const { lent, set } = host({ storageScope: 'global' }, { read: async operation => operation === 'provider-services' ? { providers: [], items: [], generatedAt: 'now' } : { commandFound: true } })
     render(settings(lent))
     fireEvent.click(screen.getByRole('switch', { name: t('config.embeddingManaged') }))
-    await waitFor(() => expect(set).toHaveBeenCalledWith('embedding', { enabled: true, endpoint: 'http://localhost:11434', model: 'nomic-embed-text', protocol: 'auto', apiKey: '' }))
+    // 3.0 default embedding model is the empty string (no hard-coded model name).
+    await waitFor(() => expect(set).toHaveBeenCalledWith('embedding', { enabled: true, endpoint: 'http://localhost:11434', model: '', protocol: 'auto', apiKey: '' }))
     expect(await screen.findByRole('textbox', { name: t('config.embeddingEndpoint') })).toBeTruthy()
   })
 

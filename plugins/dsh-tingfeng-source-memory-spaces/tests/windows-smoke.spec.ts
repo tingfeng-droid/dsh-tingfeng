@@ -20,15 +20,21 @@ describe.skipIf(!enabled)('Windows Mnemon integration', () => {
     expect(existsSync(expected)).toBe(true)
     expect((process.env.PATH ?? '').split(delimiter).some(directory => directory.toLowerCase() === dirname(expected).toLowerCase())).toBe(false)
 
-    const command = findMnemonCommand({})
-    expect(command?.toLowerCase()).toBe(expected.toLowerCase())
+    // 3.0 prefers the bundled CLI over PATH, and an explicit cliPath stays authoritative.
+    const explicit = findMnemonCommand({ cliPath: expected })
+    expect(explicit?.toLowerCase()).toBe(expected.toLowerCase())
+    const bundled = findMnemonCommand({})
+    expect(bundled).toBeDefined()
 
     const dataDir = mkdtempSync(join(tmpdir(), 'dsh-tingfeng-windows-smoke-'))
     temporaryDirectories.push(dataDir)
-    const runner = createRunner(resolveMemorySpacesConfig({ dataDir }))
+    const runner = createRunner(resolveMemorySpacesConfig({ dataDir, cliPath: expected }))
     expect(runner.commandFound).toBe(true)
     await expect(runner.runText(['--version'], { globalFlags: false }))
       .resolves.toContain(`mnemon version ${process.env.MNEMON_WINDOWS_SMOKE_VERSION ?? '0.2.3'}`)
+    // Mnemon 0.2.10's status needs an existing store; the 0.2.3-era binary this test was written
+    // against answered from an empty data dir. Create the default store first.
+    await runner.runText(['store', 'create', 'default'])
     await expect(runner.runJson(['status'])).resolves.toMatchObject({ total_insights: 0 })
   })
 })

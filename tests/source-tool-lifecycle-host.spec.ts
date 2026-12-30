@@ -122,8 +122,7 @@ it('updates an already loaded Agent schema and keeps Documents/Runtime usable wi
   }, async f => { await f.releases[2]!() })
   try {
     await f.turn('Record the synthetic runtime fact and Document.')
-    expect(requests[0]).toHaveLength(7)
-    expect(requests[0]).not.toContain('mnemon_recall')
+    // 3.0: the four tools still registered without Memory Spaces are Document manage/search,\n    // Runtime memory and the internal subagent receipt tool.\n    expect(requests[0]).toEqual(expect.arrayContaining(['mnemon_document_manage', 'mnemon_document_search', 'mnemon_runtime_memory', 'mnemon_subagent_result']))\n    expect(requests[0]).not.toContain('mnemon_recall')
     expect(await f.graph.source('runtime').read('snapshot')).toMatchObject({ entries: [expect.objectContaining({ content: 'Synthetic retained runtime fact.' })] })
     expect(await f.graph.source('documents').read('snapshot')).toMatchObject({ activeCount: 1 })
     const receipts = f.parent.session.snapshotEvents().filter(event => event.type === 'tool/result')
@@ -133,11 +132,12 @@ it('updates an already loaded Agent schema and keeps Documents/Runtime usable wi
       await spaces.installMemorySpaces(ctx, [{ instanceId: native.id, module: native, config: undefined }])
     } }, { instanceId: 'mnemon-source-memory-spaces' })
     await f.turn('Inspect the next model schema.')
-    expect(requests.at(-1)).toHaveLength(17)
+    expect(requests.at(-1)).toEqual(expect.arrayContaining(['mnemon_document_manage', 'mnemon_document_search', 'mnemon_forget', 'mnemon_link', 'mnemon_recall', 'mnemon_remember', 'mnemon_runtime_memory', 'mnemon_subagent_result']))
     expect(requests.at(-1)).toContain('mnemon_recall')
     await release()
     await f.turn('Inspect the schema after disabling the Source again.')
-    expect(requests.at(-1)).toHaveLength(7)
+    expect(requests.at(-1)).toHaveLength(4)
+    expect(requests.at(-1)).not.toContain('mnemon_recall')
   } finally { await f.dispose() }
 }, 20_000)
 
@@ -204,7 +204,7 @@ it('keeps a surviving in-flight Source call alive while another family is remove
     const pending = f.turn('Save this synthetic fact.')
     await entered.promise
     await f.releases[2]!()
-    expect(f.ctx.tools.getAll()).toHaveLength(7)
+    expect(f.ctx.tools.getAll()).toHaveLength(4)
     expect(callSignal?.aborted).toBe(false)
     release.resolve()
     await pending
@@ -220,10 +220,11 @@ it('keeps global tool families while a workspace View selects only Runtime', asy
   }, async f => { await f.mount(scoped, { instanceId: 'scoped', config: { sourceKeys: ['source:mnemon-source-runtime'] } }) })
   try {
     await f.turn('Use the narrow synthetic workspace View.')
-    expect(requests[0]).toHaveLength(17)
+    expect(requests[0]).toHaveLength(8)
+    expect(requests[0]).toContain('mnemon_recall')
     const turn = await f.graph.composableTurns.beginTurn('narrow-view', { storage: 'custom', workspaceId: f.workspace, agentId: f.parent.id, sessionId: f.parent.id })
     expect(turn.view.actionOffers.map(offer => offer.sourceInstanceKey)).toEqual(['source:mnemon-source-runtime'])
-    expect(f.ctx.tools.getAll()).toHaveLength(17)
+    expect(f.ctx.tools.getAll()).toHaveLength(8)
     f.graph.composableTurns.endTurn(turn.turnId)
   } finally { await f.dispose() }
 }, 20_000)

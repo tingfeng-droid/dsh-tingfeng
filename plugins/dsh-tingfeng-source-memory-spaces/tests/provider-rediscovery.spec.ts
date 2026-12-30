@@ -11,7 +11,7 @@ import type { ProcessRunner } from '../src/providers/process.ts'
 import { createRunner } from '../src/runner.ts'
 import type { MemorySpacesService } from '../src/service.ts'
 import { descriptor, strategy } from './fixture.ts'
-import { createRegistry, createService, installedCliStub } from './providers.ts'
+import { createRegistry, createService, installedCliStub, legacyThirdPartyCatalog } from './providers.ts'
 
 const FAKE_CLI = installedCliStub()
 const directories: string[] = []
@@ -26,8 +26,8 @@ function setup(writeEnabled = true) {
   directories.push(dataDir)
   const config = resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir, writeEnabled })
   const runner = createRunner(config, vi.fn<ProcessRunner>(async () => ({ stdout: '{}', stderr: '', exitCode: 0 })))
-  const registry = createRegistry(runner, true, () => new Date('2026-10-13T08:00:00.000Z'))
-  return { registry, service: createService(runner, config, registry), config, runner }
+  const registry = createRegistry(runner, true, () => new Date('2026-10-13T08:00:00.000Z'), legacyThirdPartyCatalog)
+  return { registry, service: createService(runner, config, registry, undefined, undefined, legacyThirdPartyCatalog), config, runner }
 }
 
 const bank = (externalId: string, name = externalId) => ({ externalId, name, description: 'An upstream bank.', connection: { bankId: externalId, budget: 'mid' } })
@@ -179,14 +179,14 @@ describe('Provider namespaces mounted when they are asked for again (#373)', () 
     // An earlier build switches a space off: it rewrites the registry with the fields it knows.
     const file = JSON.parse(readFileSync(registry.providerRegistryPath, 'utf8')) as { version: number; services: unknown; enabled: unknown; bodies: Array<Record<string, unknown>> }
     writeFileSync(registry.providerRegistryPath, `${JSON.stringify({ version: file.version, services: file.services, enabled: file.enabled, bodies: file.bodies.map(body => ({ ...body, active: false })) }, null, 2)}\n`)
-    const reread = createRegistry(runner, true)
+    const reread = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     expect(reread.mountDiscovered('hindsight', reread.resolveProviderService('hindsight', {}), [bank('bank-a'), bank('bank-b')])).toEqual({ added: [], disconnected: 1 })
 
     writeFileSync(registry.disconnectsPath, JSON.stringify({ version: 1, providers: {
       hindsight: [{ externalId: 'bank-c' }, 7, {}, { externalId: '' }, { connection: { bankId: 'bank-d' } }, { externalId: 'x'.repeat(2001) }],
       'Not A Provider': [{ externalId: 'bank-e' }],
     } }))
-    const sound = createRegistry(runner, true)
+    const sound = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     expect(sound.mountDiscovered('hindsight', sound.resolveProviderService('hindsight', {}), [bank('bank-c'), bank('bank-d'), bank('bank-e')]))
       .toMatchObject({ added: [expect.objectContaining({ name: 'bank-e' })], disconnected: 2 })
   })

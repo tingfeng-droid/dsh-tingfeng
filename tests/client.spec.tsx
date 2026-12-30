@@ -597,74 +597,68 @@ describe('MnemonWorkbench', () => {
     expect(call).toHaveBeenCalledWith('/dsh-tingfeng-read', 'status', expect.anything())
   })
 
-  it.each([true, false])('shows a background-review warning in writable=%s sessions', async writable => {
+  it.each([true, false])('shows no background-review warning in writable=%s sessions (idleReview removed in 3.0)', async writable => {
     const error = 'CONTEXT_WINDOW_EXCEEDED: request (145508 tokens) exceeds the available context size (98304 tokens)'
     const { connection } = createConnection({ reviewError: error })
     render(<MnemonWorkbench connection={connection} settingsScope={writable ? settingsScope : readOnlySettingsScope} t={translateEn} locale="en" />)
-    const warning = await screen.findByRole('alert', { name: 'Idle review failed' })
-    expect(within(warning).getByText(error)).toBeTruthy()
-    expect(within(warning).getByText(/bounded checkpoint review/)).toBeTruthy()
-    expect(screen.queryByText('System nominal')).toBeNull()
+    // 3.0 removed the idleReview engine: legacy lifecycle snapshots carrying review failures render nothing.
+    await waitFor(() => expect(screen.getByText(/Connected/)).toBeTruthy())
+    expect(screen.queryByRole('alert', { name: 'Idle review failed' })).toBeNull()
+    // 3.0: with no review failure the Status header stays nominal.
+    expect(screen.getByText('System nominal')).toBeTruthy()
   })
 
-  it('shows partial review receipts to a read-only observer without offering replay', async () => {
+  it('shows no partial review receipts to a read-only observer (idleReview removed in 3.0)', async () => {
     const { connection } = createConnection({ reviewError: 'Model failed after confirmed commits', reviewPartial: true })
     render(<MnemonWorkbench connection={connection} settingsScope={readOnlySettingsScope} t={translateEn} locale="en" />)
-    const warning = await screen.findByRole('alert', { name: 'Idle review failed' })
-    expect(within(warning).getByText(/Some writes committed/)).toBeTruthy()
-    expect(within(warning).getByText(/review-run-255/)).toBeTruthy()
-    expect(within(warning).getByText(/committed-document-255/)).toBeTruthy()
-    expect(within(warning).getByText(/committed-runtime-revision/)).toBeTruthy()
-    expect(within(warning).queryByRole('button')).toBeNull()
+    await waitFor(() => expect(screen.getByText(/Connected/)).toBeTruthy())
+    expect(screen.queryByRole('alert', { name: 'Idle review failed' })).toBeNull()
+    expect(screen.queryByText(/Some writes committed/)).toBeNull()
   })
 
   it.each([
-    { t: translateEn, locale: 'en', title: 'Background maintenance unavailable', idle: false, capacity: false, missing: 'Idle review / Runtime capacity maintenance' },
-    { t: translateZh, locale: 'zh', title: '后台维护未运行', idle: false, capacity: false, missing: '空闲审查 / 运行时容量维护' },
-    { t: translateEn, locale: 'en', title: 'Background maintenance unavailable', idle: true, capacity: false, missing: 'Runtime capacity maintenance' },
-    { t: translateEn, locale: 'en', title: 'Background maintenance unavailable', idle: false, capacity: true, missing: 'Idle review' },
-  ])('shows unsupported workflows without a selected conversation and clears on strategy change ($locale/$idle/$capacity)', async ({ t, locale, title, idle, capacity, missing }) => {
-    const workflows = { idleReview: idle, runtimeCapacity: capacity }
-    const { connection } = createConnection({ composition: { serving: true, state: 'ready', diagnostics: [], workflows } })
+    { t: translateEn, locale: 'en', title: 'Background maintenance unavailable', capacity: false, missing: 'Runtime capacity maintenance' },
+    { t: translateZh, locale: 'zh', title: '后台维护未运行', capacity: false, missing: '运行时容量维护' },
+    { t: translateEn, locale: 'en', title: 'Background maintenance unavailable', capacity: true, missing: 'Runtime capacity maintenance' },
+  ])('shows the unsupported Runtime capacity workflow without a selected conversation and clears on strategy change (/)', async ({ t, locale, title, capacity, missing }) => {
+    // 3.0: runtime-capacity is the only background workflow a Strategy can declare.
+    const workflows = { runtimeCapacity: capacity }
+    const { connection } = createConnection({ composition: { serving: true, state: 'ready', diagnostics: [], workflows: workflows as { idleReview: boolean; runtimeCapacity: boolean } } })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} t={t} locale={locale} />)
-    const notice = await screen.findByRole('status', { name: title })
-    expect(notice.textContent).toContain(missing)
-    if (idle) expect(notice.textContent).not.toContain('Idle review')
-    if (capacity) expect(notice.textContent).not.toContain('Runtime capacity maintenance')
-    workflows.idleReview = true
+    if (!capacity) {
+      const notice = await screen.findByRole('status', { name: title })
+      expect(notice.textContent).toContain(missing)
+    } else {
+      await waitFor(() => expect(screen.queryByRole('status', { name: title })).toBeNull())
+    }
     workflows.runtimeCapacity = true
     fireEvent.click(screen.getByRole('button', { name: locale === 'en' ? 'Refresh' : '刷新' }))
     await waitFor(() => expect(screen.queryByRole('status', { name: title })).toBeNull())
   })
 
-  it('explains an automatic-review Team pause without presenting a failed child', async () => {
+  it('shows no automatic-review Team pause notices (idleReview removed in 3.0)', async () => {
     const { connection } = createConnection({ reviewTeam: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} t={translateEn} locale="en" />)
-    expect(await screen.findByText(/Idle review is paused by the Agent Teams compatibility setting/)).toBeTruthy()
-    expect(screen.getByText(/select “Scoped task Agent review”/u)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(/Connected/)).toBeTruthy())
+    expect(screen.queryByText(/Idle review is paused by the Agent Teams compatibility setting/)).toBeNull()
     expect(screen.queryByRole('alert', { name: 'Idle review failed' })).toBeNull()
   })
 
-  it('explains skipped automatic review when its completion tool is unavailable', async () => {
+  it('shows no skipped automatic-review notices (idleReview removed in 3.0)', async () => {
     const { connection } = createConnection({ reviewToolAccess: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} t={translateEn} locale="en" />)
-    expect(await screen.findByText(/completion tool required by automatic review is currently unavailable/)).toBeTruthy()
-    expect(screen.getByText(/without consuming an attempt/)).toBeTruthy()
+    await waitFor(() => expect(screen.getByText(/Connected/)).toBeTruthy())
+    expect(screen.queryByText(/completion tool required by automatic review is currently unavailable/)).toBeNull()
     expect(screen.queryByRole('alert', { name: 'Idle review failed' })).toBeNull()
   })
 
-  it.each(['ready', 'error'] as const)('shows same-session persisted review usage and recovery state (%s)', async state => {
+  it.each(['ready', 'error'] as const)('shows no same-session persisted review usage (idleReview removed in 3.0) (%s)', async state => {
     const { connection } = createConnection({ reviewWatermark: state })
     render(<MnemonWorkbench connection={connection} sessionId="session-1" t={translateEn} locale="en" settingsScope={settingsScope} />)
-    expect(await screen.findByText('Session review attempts: 3 / 4 (2 restored).')).toBeTruthy()
-    if (state === 'error') {
-      expect(await screen.findByText('Automatic review paused: persistent limits are unavailable.')).toBeTruthy()
-      expect(screen.getByText(/Stop Hosts using this storage root/)).toBeTruthy()
-    } else {
-      expect(await screen.findByText(/Next review no earlier than/)).toBeTruthy()
-    }
+    await waitFor(() => expect(screen.getByText(/Connected/)).toBeTruthy())
+    expect(screen.queryByText('Session review attempts: 3 / 4 (2 restored).')).toBeNull()
+    expect(screen.queryByText(/Automatic review paused/)).toBeNull()
   })
-
   it('shows the live graph, sidebar pages, and memory write dialog by default', async () => {
     const { connection } = createConnection()
     const { container } = render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
@@ -846,21 +840,18 @@ describe('MnemonWorkbench', () => {
     expect(screen.getByText(/^远程访问为只读：在 profile 的 mnemon 配置中设置 remoteAccess: trusted-host/)).toBeTruthy()
   })
 
-  it('keeps complete ordinary notices behind a reversible summary across pages', async () => {
+  it('shows the remote read-only notice directly across pages, with no idle-review notice', async () => {
+    // 3.0 removed the collapsible notice summary along with the idleReview engine: only the
+    // remote read-only notice remains, shown as a plain status across pages.
     const { connection, call } = createConnection({ isLoopback: false, reviewTeam: true })
     render(<MnemonWorkbench connection={connection} settingsScope={staticSettingsScope<Config>({ ...settingsSnapshot, writable: false })} sessionId="session-1" />)
 
-    const toggle = await screen.findByRole('button', { name: '提示 2 条 · 远程只读 / 空闲审查' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    const contents = document.getElementById(toggle.getAttribute('aria-controls')!)!
-    expect(contents.textContent).toContain('remoteAccess: trusted-host')
-    expect(contents.textContent).toContain('Agent Teams 工具在役时')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const notice = await screen.findByText(/^远程访问为只读：在 profile 的 mnemon 配置中设置 remoteAccess: trusted-host/)
+    expect(notice.textContent).toContain('remoteAccess: trusted-host')
+    expect(screen.queryByRole('button', { name: /^提示 \d+ 条/ })).toBeNull()
+    expect(screen.queryByText(/空闲审查/)).toBeNull()
     await selectWorkspaceTab('运行时记忆')
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByText(/^远程访问为只读：在 profile 的 mnemon 配置中设置 remoteAccess: trusted-host/)).toBeTruthy()
     expect(call.mock.calls.some(([channel]) => channel === '/dsh-tingfeng-write')).toBe(false)
   })
 
@@ -976,7 +967,7 @@ describe('MnemonWorkbench', () => {
   it('names packages updated on their own until a restart, and stays quiet otherwise', async () => {
     const { connection } = createConnection({ restartPending: { running: '0.1.2', packages: ['dsh-tingfeng-strategy-fixture-scoped', 'dsh-tingfeng-strategy-fixture-general'] } })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
-    const reminder = await screen.findByRole('status', { name: 'dsh-tingfeng-strategy-fixture-scoped、fixture-strategy-general 已更新' })
+    const reminder = await screen.findByRole('status', { name: 'dsh-tingfeng-strategy-fixture-scoped、dsh-tingfeng-strategy-fixture-general 已更新' })
     expect(reminder.textContent).toContain('重启 DSH 后生效')
     cleanup()
     render(<MnemonWorkbench connection={createConnection().connection} settingsScope={settingsScope} sessionId="session-1" />)
@@ -1153,8 +1144,13 @@ describe('MnemonWorkbench', () => {
 
     fireEvent.click(rememberAction)
     const rememberDialog = screen.getByRole('dialog', { name: '存入记忆' })
-    const rememberCandidate = within(rememberDialog).getByRole('textbox', { name: '候选内容' })
-    const rememberSubmit = within(rememberDialog).getByRole('button', { name: '交给任务 Agent' })
+    // 3.0: the candidate editor starts collapsed; its heading expands it, and the footer submit is the
+    // mechanical direct write (no task Agent button anymore).
+    const rememberCandidate = within(rememberDialog).getByRole('textbox', { name: '候选内容', hidden: true })
+    expect(rememberDialog.querySelector('[data-remember-editor]')?.getAttribute('data-remember-editor')).toBe('closed')
+    fireEvent.click(within(rememberDialog).getByText('候选内容'))
+    expect(rememberDialog.querySelector('[data-remember-editor]')?.getAttribute('data-remember-editor')).toBe('open')
+    const rememberSubmit = within(rememberDialog).getByRole('button', { name: '存入记忆' })
     expect(rememberCandidate).toBeTruthy()
     expect(rememberSubmit.getAttribute('form')).toBe(rememberCandidate.closest('form')?.id)
     expect(rememberSubmit.closest('footer')?.parentElement).toBe(rememberDialog)
@@ -1237,7 +1233,7 @@ describe('MnemonWorkbench', () => {
     expect(screen.queryByRole('dialog', { name: '编辑活跃档案' })).toBeNull()
     fireEvent.click(within(documentReader).getByRole('button', { name: '归档' }))
     const documentArchiveDialog = screen.getByRole('dialog', { name: '确认归档这份档案？' })
-    expect(within(documentArchiveDialog).getByText(/Host 校验后写入冷索引/)).toBeTruthy()
+    expect(within(documentArchiveDialog).getByText(/Host 直接把原文移入本地归档目录，不调用模型/)).toBeTruthy()
     const documentArchiveCancel = within(documentArchiveDialog).getAllByRole('button', { name: '取消' }).at(-1)
     if (documentArchiveCancel === undefined) throw new Error('document archive cancel button missing')
     expect(documentArchiveCancel.closest('footer')?.parentElement).toBe(documentArchiveDialog)
@@ -1481,7 +1477,7 @@ describe('MnemonWorkbench', () => {
     expect(screen.getByRole('button', { name: '整理名称与说明' }).hasAttribute('disabled')).toBe(false)
   })
 
-  it('adds OpenViking through the existing Memory Space creation flow', async () => {
+  it('creates a Memory Space on Mnemon Native through the existing creation flow (3.0: only one Provider ships)', async () => {
     const { connection, call } = createConnection({ withInactiveBody: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
 
@@ -1489,29 +1485,28 @@ describe('MnemonWorkbench', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: '记忆空间目录' })).toBeTruthy())
     fireEvent.click(await screen.findByRole('button', { name: '创建记忆空间' }))
     const dialog = screen.getByRole('dialog', { name: '创建记忆空间' })
-    expect(within(dialog).getByRole('radio', { name: /Mnemon Native/ }).getAttribute('value')).toBe('mnemon-native')
-    const openVikingChoice = within(dialog).getByRole('radio', { name: /OpenViking/ })
-    expect(openVikingChoice.closest('label')?.querySelector('[data-provider-icon="native"]')).toBeTruthy()
-    fireEvent.click(openVikingChoice)
-    expect(openVikingChoice.closest('label')?.hasAttribute('data-selected')).toBe(true)
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间名称' }), { target: { value: '团队 OpenViking' } })
+    const nativeChoice = within(dialog).getByRole('radio', { name: /Mnemon Native/ })
+    expect(nativeChoice.getAttribute('value')).toBe('mnemon-native')
+    // 3.0 ships no third-party Provider: OpenViking and the other engines are gone from the flow.
+    for (const gone of ['OpenViking', 'Honcho', 'Mem0', 'Hindsight', 'Holographic', 'RetainDB', 'ByteRover', 'Supermemory']) {
+      expect(within(dialog).queryByRole('radio', { name: new RegExp(gone) })).toBeNull()
+    }
+    fireEvent.click(nativeChoice)
+    expect(nativeChoice.closest('label')?.hasAttribute('data-selected')).toBe(true)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间名称' }), { target: { value: '团队记忆' } })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间描述' }), { target: { value: '跨项目共享的团队长期记忆。' } })
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '记忆范围 URI' }), { target: { value: 'viking://user/team/memories' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '创建记忆空间' })).toBeNull())
     expect(call).toHaveBeenCalledWith(expect.anything(), 'body-create', expect.objectContaining({
-      name: '团队 OpenViking',
+      name: '团队记忆',
       description: '跨项目共享的团队长期记忆。',
-      providerId: 'native',
-      connection: expect.objectContaining({
-        targetUri: 'viking://user/team/memories',
-      }),
+      providerId: 'mnemon-native',
       sessionId: 'session-1',
     }))
   })
 
-  it('keeps manual creation explicit and saves automatic Provider selection as a distillation strategy', async () => {
+  it('keeps manual creation explicit and saves automatic Provider selection as a distillation strategy (Native only in 3.0)', async () => {
     const { connection, call } = createConnection({ withInactiveBody: true })
     const mutate = vi.fn(async () => {})
     const strategySettingsScope = { ...settingsScope, mutate }
@@ -1540,12 +1535,11 @@ describe('MnemonWorkbench', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /^软偏好/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '共享优先' }))
     const exactWrite = within(dialog).getByRole('checkbox', { name: '精确写入' })
-    const openVikingCandidate = within(dialog).getByRole('checkbox', { name: /OpenViking/ })
+    const nativeCandidate = within(dialog).getByRole('checkbox', { name: /Mnemon Native/ })
+    // 3.0: the Native Provider is the only candidate and starts selected; clicking would deselect it.
+    expect(nativeCandidate.closest('label')?.hasAttribute('data-selected')).toBe(true)
     fireEvent.click(exactWrite)
-    fireEvent.click(openVikingCandidate)
     expect(exactWrite.closest('label')?.hasAttribute('data-selected')).toBe(true)
-    expect(openVikingCandidate.closest('label')?.hasAttribute('data-selected')).toBe(true)
-    fireEvent.change(within(dialog).getByRole('textbox', { name: '记忆范围 URI' }), { target: { value: 'viking://user/team/memories' } })
     fireEvent.click(saveStrategy)
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '新空间的 Provider' })).toBeNull())
@@ -1554,19 +1548,17 @@ describe('MnemonWorkbench', () => {
       providerId: 'mnemon-native',
       prompt: '这是团队知识；满足精确写入后优先共享。',
       rules: {
-        allowedProviderIds: ['mnemon-native', 'native'],
+        allowedProviderIds: ['mnemon-native'],
         dataBoundary: 'allow-remote',
         preference: 'shared-first',
         requiredCapabilities: ['exact-write'],
       },
-      providerConnections: {
-        native: expect.objectContaining({ targetUri: 'viking://user/team/memories' }),
-      },
+      providerConnections: {},
     } }])
     expect(call.mock.calls.some(([, endpoint]) => endpoint === 'body-create')).toBe(false)
   })
 
-  it('shows every third-party engine under the existing Memory Space flow', async () => {
+  it('shows only the bundled Mnemon Native engine under the existing Memory Space flow (3.0)', async () => {
     const { connection, call } = createConnection({ withInactiveBody: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
 
@@ -1574,23 +1566,20 @@ describe('MnemonWorkbench', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: '记忆空间目录' })).toBeTruthy())
     fireEvent.click(await screen.findByRole('button', { name: '创建记忆空间' }))
     const dialog = screen.getByRole('dialog', { name: '创建记忆空间' })
-    for (const provider of ['Mnemon Native', 'OpenViking', 'Honcho', 'Mem0', 'Hindsight', 'Holographic', 'RetainDB', 'ByteRover', 'Supermemory']) {
-      expect(within(dialog).getByRole('radio', { name: new RegExp(provider) })).toBeTruthy()
+    expect(within(dialog).getAllByRole('radio').map(radio => (radio as HTMLInputElement).value)).toEqual(['mnemon-native'])
+    for (const gone of ['OpenViking', 'Honcho', 'Mem0', 'Hindsight', 'Holographic', 'RetainDB', 'ByteRover', 'Supermemory']) {
+      expect(within(dialog).queryByRole('radio', { name: new RegExp(gone) })).toBeNull()
     }
-
-    fireEvent.click(within(dialog).getByRole('radio', { name: /Mem0/ }))
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mnemon Native/ }))
     fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间名称' }), { target: { value: '用户画像' } })
     fireEvent.change(within(dialog).getByRole('textbox', { name: '新记忆空间描述' }), { target: { value: '跨会话用户偏好与事实。' } })
     fireEvent.click(within(dialog).getByRole('button', { name: '创建' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '创建记忆空间' })).toBeNull())
-    expect(call).toHaveBeenCalledWith(expect.anything(), 'body-create', expect.objectContaining({
-      providerId: 'native',
-      connection: expect.objectContaining({ userId: 'dsh-user', agentId: 'dsh', rerank: false }),
-    }))
+    expect(call).toHaveBeenCalledWith(expect.anything(), 'body-create', expect.objectContaining({ providerId: 'mnemon-native' }))
   })
 
-  it('enforces the local-only rule while keeping local third-party engines eligible', async () => {
+  it('keeps the local-only data boundary rule in the Provider strategy dialog with Native only (3.0)', async () => {
     const { connection } = createConnection({ withInactiveBody: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
 
@@ -1602,12 +1591,12 @@ describe('MnemonWorkbench', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /智能选择/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: /^数据边界/ }))
     fireEvent.click(screen.getByRole('menuitem', { name: '仅限本地' }))
-
-    expect((within(dialog).getByRole('checkbox', { name: /Mem0/ }) as HTMLInputElement).disabled).toBe(true)
-    expect((within(dialog).getByRole('checkbox', { name: /Holographic/ }) as HTMLInputElement).disabled).toBe(false)
-    expect((within(dialog).getByRole('checkbox', { name: /ByteRover/ }) as HTMLInputElement).disabled).toBe(false)
+    // 3.0: only the local Native Provider exists; no third-party candidates remain.
+    expect((within(dialog).getByRole('checkbox', { name: /Mnemon Native/ }) as HTMLInputElement).disabled).toBe(false)
+    expect(within(dialog).queryByRole('checkbox', { name: /Mem0/ })).toBeNull()
+    expect(within(dialog).queryByRole('checkbox', { name: /Holographic/ })).toBeNull()
+    expect(within(dialog).queryByRole('checkbox', { name: /ByteRover/ })).toBeNull()
   })
-
   it('shows the persisted provider decision on the Memory Space card', async () => {
     const { connection } = createConnection({ withPlacement: true })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
@@ -2105,17 +2094,22 @@ describe('MnemonWorkbench', () => {
     expect(screen.getByText('已写入发布记忆空间索引。')).toBeTruthy()
   })
 
-  it.each(['sidebar', 'builtin'] as const)('dispatches distillation with the %s task context', async surface => {
+  it.each(['sidebar', 'builtin'] as const)('saves the candidate mechanically with the %s context', async surface => {
     const { connection, call } = createConnection()
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" surface={surface} />)
     await waitFor(() => expect(screen.getByText('已连接')).toBeTruthy())
 
     await openRememberDialog()
-    fireEvent.change(screen.getByRole('textbox', { name: '候选内容' }), { target: { value: '项目发布前必须通过真实 WebUI 验证。' } })
-    fireEvent.click(await screen.findByRole('button', { name: '交给任务 Agent' }))
+    const dialog = screen.getByRole('dialog', { name: '存入记忆' })
+    // 3.0: the candidate editor starts collapsed; expand it before typing.
+    fireEvent.click(within(dialog).getByText('候选内容'))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '候选内容', hidden: true }), { target: { value: '项目发布前必须通过真实 WebUI 验证。' } })
+    // The footer submit is the mechanical direct write (supervise); no task Agent button remains.
+    expect(within(dialog).queryByRole('button', { name: '交给任务 Agent' })).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: '存入记忆' }))
 
-    await waitFor(() => expect(call).toHaveBeenCalledWith(expect.anything(), 'supervise', { content: '项目发布前必须通过真实 WebUI 验证。', ...(surface === 'builtin' ? { sessionId: 'session-1' } : {}) }))
-    // The dialog stays on the task Agent's receipt, which leads to what was written.
+    await waitFor(() => expect(call).toHaveBeenCalledWith(expect.anything(), 'supervise', expect.objectContaining({ content: '项目发布前必须通过真实 WebUI 验证。' })))
+    // The dialog stays on the receipt, which leads to what was written.
     await waitFor(() => expect(screen.getByText('已提炼并写入项目交付约束。')).toBeTruthy())
     expect(screen.getByText('已存入')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '在记忆空间中查看' }))
@@ -2148,19 +2142,22 @@ describe('MnemonWorkbench', () => {
     await waitFor(() => expect(screen.getByText('已连接')).toBeTruthy())
 
     await openRememberDialog()
-    fireEvent.change(screen.getByRole('textbox', { name: '候选内容' }), { target: { value: '预发集群的 Grafana 在 3300 端口。' } })
-    fireEvent.click(await screen.findByRole('button', { name: '交给任务 Agent' }))
+    const dialog = screen.getByRole('dialog', { name: '存入记忆' })
+    fireEvent.click(within(dialog).getByText('候选内容'))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '候选内容', hidden: true }), { target: { value: '预发集群的 Grafana 在 3300 端口。' } })
+    // 3.0: the footer submit is the mechanical direct write (supervise); no task Agent button exists.
+    fireEvent.click(within(dialog).getByRole('button', { name: '存入记忆' }))
     await waitFor(() => expect(screen.getByText('已存入项目记忆空间。')).toBeTruthy())
     expect(screen.getByText(note).getAttribute('data-tone')).toBe(managed === false ? 'neutral' : 'caution')
 
-    fireEvent.change(screen.getByRole('textbox', { name: '候选内容' }), { target: { value: '预发集群的 Prometheus 在 9090 端口。' } })
-    fireEvent.click(await screen.findByRole('button', { name: '按约束交给任务 Agent' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '候选内容', hidden: true }), { target: { value: '预发集群的 Prometheus 在 9090 端口。' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '按约束保存' }))
     await waitFor(() => expect(call).toHaveBeenCalledWith(expect.anything(), 'remember', expect.objectContaining({ content: '预发集群的 Prometheus 在 9090 端口。' })))
     await waitFor(() => expect(screen.getByText(note).getAttribute('data-tone')).toBe(managed === false ? 'neutral' : 'caution'))
     expect(screen.queryByText('已存入项目记忆空间。')).toBeNull()
     // A memory saved with its vector reads as before.
-    fireEvent.change(screen.getByRole('textbox', { name: '候选内容' }), { target: { value: '预发集群的 Loki 在 3100 端口。' } })
-    fireEvent.click(await screen.findByRole('button', { name: '按约束交给任务 Agent' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '候选内容', hidden: true }), { target: { value: '预发集群的 Loki 在 3100 端口。' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '按约束保存' }))
     await waitFor(() => expect(call.mock.calls.filter(entry => entry[1] === 'remember')).toHaveLength(2))
     await screen.findByText('已存入')
     expect(screen.queryByText(note)).toBeNull()

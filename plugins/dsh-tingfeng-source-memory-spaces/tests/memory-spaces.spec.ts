@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveMemorySpacesConfig } from "../src/config.ts"
-import { createRegistry, installedCliStub } from './providers.ts'
+import { createRegistry, installedCliStub, legacyThirdPartyCatalog } from './providers.ts'
 import type { ProcessRunner } from '../src/providers/process.ts'
 import { MemoryProviderCatalog } from '../src/providers/catalog.ts'
 import { createRunner } from '../src/runner.ts'
@@ -45,7 +45,7 @@ describe('MemorySpaceRegistry', () => {
   it('refreshes once per public metadata operation, not once per memory space or Provider descriptor', () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     registry.syncProviderService('holographic', { dataPath: join(dataDir, 'facts.json') }, Array.from({ length: 128 }, (_, index) => ({
       externalId: `namespace-${index}`, name: `Namespace ${index}`, description: 'Real registry metadata fixture.', connection: {},
     })))
@@ -212,7 +212,7 @@ describe('MemorySpaceRegistry', () => {
     const dataDir = temporaryDirectory()
     const process = vi.fn<ProcessRunner>()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), process)
-    const registry = createRegistry(runner, true, () => new Date('2026-08-16T00:00:00.000Z'))
+    const registry = createRegistry(runner, true, () => new Date('2026-08-16T00:00:00.000Z'), legacyThirdPartyCatalog)
 
     const created = await registry.create({
       name: '团队 OpenViking',
@@ -252,8 +252,10 @@ describe('MemorySpaceRegistry', () => {
       enabled: { openviking: true },
       bodies: [expect.objectContaining({ id: created.id, providerId: 'openviking', connection: expect.objectContaining({ targetUri: 'viking://user/team/memories', user: 'grivn' }) })],
     })
-    expect(statSync(registry.providerRegistryPath).mode & 0o777).toBe(0o600)
-    expect(createRegistry(runner, true).get(created.id)).toMatchObject({ provider: { id: 'openviking', apiKeyConfigured: true } })
+    // POSIX file modes only: Windows has no 0o600 permission bits.
+    // POSIX file modes only: Windows has no 0o600 permission bits (this test shadows `process` with its CLI spy).
+    if (globalThis.process.platform !== 'win32') expect(statSync(registry.providerRegistryPath).mode & 0o777).toBe(0o600)
+    expect(createRegistry(runner, true, undefined, legacyThirdPartyCatalog).get(created.id)).toMatchObject({ provider: { id: 'openviking', apiKeyConfigured: true } })
     expect(process).not.toHaveBeenCalled()
 
     await expect(registry.remove(created.id)).resolves.toMatchObject({ id: created.id })
@@ -266,7 +268,7 @@ describe('MemorySpaceRegistry', () => {
   it('keeps provider service settings separate from Memory Space scope settings', async () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
 
     await expect(registry.create({
       name: '团队记忆', description: '团队共享内容。', providerId: 'openviking',
@@ -316,7 +318,7 @@ describe('MemorySpaceRegistry', () => {
   it('keeps third-party providers off by default and removes local Memory Space projections when disabled', async () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
 
     expect(registry.providerServices().items.every(service => !service.enabled && !service.configured)).toBe(true)
 
@@ -333,7 +335,7 @@ describe('MemorySpaceRegistry', () => {
     expect(registry.list()).toEqual([])
     expect(registry.placementCandidates({}).find(candidate => candidate.id === 'openviking')).toMatchObject({ configured: false })
 
-    const reloaded = createRegistry(runner, true)
+    const reloaded = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     expect(reloaded.providerServices().items.find(service => service.providerId === 'openviking')).toMatchObject({ enabled: false, configured: true, configuredSecrets: ['apiKey'] })
     expect(reloaded.list()).toEqual([])
     expect(JSON.parse(readFileSync(registry.providerRegistryPath, 'utf8'))).toMatchObject({ enabled: { openviking: false }, bodies: [] })
@@ -353,7 +355,7 @@ describe('MemorySpaceRegistry', () => {
       }],
     }))
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
 
     expect(registry.list()).toEqual([])
     expect(JSON.parse(readFileSync(registry.providerRegistryPath, 'utf8'))).toMatchObject({ version: 4, enabled: { openviking: false }, bodies: [] })
@@ -362,7 +364,7 @@ describe('MemorySpaceRegistry', () => {
   it('atomically maps provider discovery metadata and removes namespaces missing from the next sync', () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true, () => new Date('2026-08-17T00:00:00.000Z'))
+    const registry = createRegistry(runner, true, () => new Date('2026-08-17T00:00:00.000Z'), legacyThirdPartyCatalog)
     const service = registry.resolveProviderService('hindsight', { endpoint: 'http://127.0.0.1:18889', apiKey: 'secret' })
 
     registry.syncProviderService('hindsight', service, [
@@ -408,7 +410,7 @@ describe('MemorySpaceRegistry', () => {
   it('fills missing provider metadata from the nearest namespace fields and bounded defaults', () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     const longTitle = 'T'.repeat(120)
     const longDescription = 'D'.repeat(1_200)
 
@@ -426,7 +428,7 @@ describe('MemorySpaceRegistry', () => {
   it('promotes a discovered ByteRover directory into reusable service configuration', () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
     const service = registry.resolveProviderService('byterover', { cliPath: 'brv' })
 
     registry.syncProviderService('byterover', service, [{
@@ -502,7 +504,7 @@ describe('MemorySpaceRegistry', () => {
   it('keeps candidate credentials out of placement metadata and persists only the selected provider connection', async () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true, () => new Date('2026-08-16T00:00:00.000Z'))
+    const registry = createRegistry(runner, true, () => new Date('2026-08-16T00:00:00.000Z'), legacyThirdPartyCatalog)
     const request = {
       name: '用户偏好',
       description: '由外部服务提炼和去重的跨会话用户偏好。',
@@ -575,7 +577,7 @@ describe('MemorySpaceRegistry', () => {
     }))
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
 
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
 
     expect(registry.list()).toHaveLength(2)
     expect(JSON.parse(readFileSync(registry.registryPath, 'utf8'))).toMatchObject({ version: 1, bodies: [expect.objectContaining({ id: 'default' })] })
@@ -585,7 +587,7 @@ describe('MemorySpaceRegistry', () => {
   it('rejects OpenViking targets outside the user memory namespace', async () => {
     const dataDir = temporaryDirectory()
     const runner = createRunner(resolveMemorySpacesConfig({ cliPath: FAKE_CLI, dataDir }), vi.fn<ProcessRunner>())
-    const registry = createRegistry(runner, true)
+    const registry = createRegistry(runner, true, undefined, legacyThirdPartyCatalog)
 
     await expect(registry.create({
       name: '错误范围',

@@ -60,8 +60,11 @@ describe('a second Source of one type beside the Starter instance (issue 397)', 
     const mutate = turn.view.actionOffers.filter(offer => offer.sourceActionId === 'mutate')
     expect(mutate.map(offer => offer.sourceInstanceKey).sort()).toEqual([runtimeKey, otherRuntimeKey])
     const wake = presentMemoryWake(f.graph.memoryComposition.generation(turn.view.runtimeGeneration)!, turn.view).text
-    expect(wake).toContain(mutate.find(offer => offer.sourceInstanceKey === otherRuntimeKey)!.id)
+    // 3.0 wake text advertises only tools bound to named tools; unbound offers stay
+    // addressable through the View's exact ids without appearing in the wake.
+    expect(wake).toContain('MNEMON VIEW TOOLS (available in this View)')
     expect(wake).not.toContain(mutate.find(offer => offer.sourceInstanceKey === runtimeKey)!.id)
+    expect(wake).not.toContain(mutate.find(offer => offer.sourceInstanceKey === otherRuntimeKey)!.id)
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: 'Project fact for the Starter track.' }))
       .resolves.toMatchObject({ memoryReceipt: { status: 'succeeded' } })
     expect(await f.runtimeEntries(runtimeKey)).toEqual(['Project fact for the Starter track.'])

@@ -150,7 +150,9 @@ describe('independent Memory Spaces Source client', () => {
     fireEvent.click(open)
     const note = () => screen.queryByText(t(key))
     const other = () => screen.queryByText(t(key === 'receipt.unembedded' ? 'receipt.unembeddedNoService' : 'receipt.unembedded'))
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Candidate' }), { target: { value: 'Grafana on staging listens on port 3300.' } })
+    // 3.0: the candidate editor starts collapsed; the Candidate heading expands it.
+    fireEvent.click(await screen.findByText('Candidate'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Candidate' }), { target: { value: 'Grafana on staging listens on port 3300.' } })
     expect(screen.queryByText('Background task model available')).toBeNull()
     expect(screen.queryByText('Background task model unavailable')).toBeNull()
     const dialog = screen.getByRole('dialog')
@@ -170,7 +172,7 @@ describe('independent Memory Spaces Source client', () => {
     // A memory saved with its vector says nothing about one.
     embedded = true
     fireEvent.change(screen.getByRole('textbox', { name: 'Candidate' }), { target: { value: 'Loki on staging listens on port 3100.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send with constraints' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save with constraints' }))
     await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2))
     await screen.findByText(t('receipt.written'))
     expect(note()).toBeNull()

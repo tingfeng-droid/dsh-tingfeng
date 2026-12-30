@@ -202,7 +202,7 @@ export async function apply(ctx, config) {
     // without making that upstream defect an accepted lifecycle contract.
     const groups = new Set([...ctx.loader.entries()].filter(entry => entry.options.group).map(entry => entry.options.id))
     const pluginComponents = components.filter(row => !groups.has(row.rowId))
-    assert.equal(pluginComponents.length, 10)
+    assert.equal(pluginComponents.length, 6)
     assert(pluginComponents.every(row => plugins.some(plugin => plugin.entryId === row.entryId)))
     if (process.argv.includes('--check-declared-rows')) {
       assert.deepEqual(components.filter(row => !plugins.some(plugin => plugin.entryId === row.entryId)), [],
@@ -210,7 +210,7 @@ export async function apply(ctx, config) {
     }
     const core = plugins.find(entry => entry.moduleName === 'dsh-tingfeng')
     assert.equal(core.patchId, 'mnemon')
-    for (const name of ['dsh-tingfeng-source-runtime', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-strategy-auto-capture']) {
+    for (const name of ['dsh-tingfeng-source-runtime', 'dsh-tingfeng-source-memory-spaces', 'dsh-tingfeng-strategy-default-three-tier']) {
       const component = plugins.find(entry => entry.moduleName === name)
       const children = name === 'dsh-tingfeng-source-memory-spaces' ? names.filter(item => item.startsWith('dsh-tingfeng-provider-')) : []
       assert.equal((await manager.setPluginEnabled(component.entryId, false)).application, 'applied')
