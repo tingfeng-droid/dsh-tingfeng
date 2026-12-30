@@ -26,7 +26,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsdown",
+    "build": "node ../../scripts/root-build.mjs --ensure && tsdown",
     "test": "vitest run",
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },

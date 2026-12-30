@@ -1,7 +1,7 @@
 {
   "name": "dsh-tingfeng",
   "version": "3.0.0",
-  "description": "Composable, view-based context for DeepSeek Harness. Pluggable sources and strategies, with layered memory and self-evolving skills out of the box.",
+  "description": "Composable, view-based context for DeepSeek Harness. Pluggable sources and strategies, with layered memory and local skill management out of the box.",
   "keywords": [
     "deepseek-harness",
     "deepseek-harness-plugin",
@@ -150,7 +150,7 @@
     }
   },
   "scripts": {
-    "build": "tsdown && tsc -p tsconfig.types.json && node scripts/link-bundle-declarations.mjs",
+    "build": "node scripts/root-build.mjs",
     "prepublishOnly": "pnpm run verify",
     "lint:package": "node scripts/lint-release-package.mjs && attw --pack . --profile esm-only --quiet",
     "typecheck": "tsc -p tsconfig.json --noEmit",

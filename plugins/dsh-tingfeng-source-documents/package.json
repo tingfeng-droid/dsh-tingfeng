@@ -42,7 +42,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "tsdown && tsc -p tsconfig.client-types.json",
+    "build": "node ../../scripts/root-build.mjs --ensure && tsdown && tsc -p tsconfig.client-types.json",
     "test": "vitest run",
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
