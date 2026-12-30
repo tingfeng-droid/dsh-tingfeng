@@ -417,13 +417,23 @@ describe('Mnemon DSH lifecycle integration', () => {
   // runtime memory capacity maintenance that condenses a full user profile before Save to memory adds to it.
   const taskAgentPaths: ReadonlyArray<readonly [string, (lifecycle: MnemonLifecycle) => Promise<unknown>]> = [
     ['runtime memory capacity maintenance and memory reconciliation', lifecycle => lifecycle.runRuntimeMaintenanceTask({ storage: 'workspace', workspaceId: workspaceTwo, sessionId: 'session-1' }, new AbortController().signal, async () => 'maintained')],
-    ['Save to memory', lifecycle => lifecycle.superviseTask('session-1', 'Keep the release checklist durable.', 'message-1', workspaceTwo)],
     ['Ask Agent', lifecycle => lifecycle.answerTask('', 'Which database?', [], workspaceTwo)],
-    ['a Document write that makes room', lifecycle => lifecycle.mutateDocumentTask('session-1', { action: 'create', title: 'Release', content: 'Checklist.' }, workspaceTwo)],
-    ['Document archive', lifecycle => lifecycle.archiveDocument('', 'doc-1', workspaceTwo)],
     ['a new Memory Space Provider', lifecycle => lifecycle.placeProviderTask('', { name: 'Release', description: 'Release decisions.' }, { prompt: 'Choose one.', candidates: [], appliedRules: [], selectorBrief: '' }, workspaceTwo)],
     ['Tidy names and descriptions', lifecycle => lifecycle.maintainMetadata('', ['project'], workspaceTwo)],
   ]
+
+  const mechanicalDirectPaths: ReadonlyArray<readonly [string, (lifecycle: MnemonLifecycle) => Promise<unknown>]> = [
+    ['Save to memory', lifecycle => lifecycle.superviseTask('session-1', 'Keep the release checklist durable.', 'message-1', workspaceTwo)],
+    ['a Document write', lifecycle => lifecycle.mutateDocumentTask('session-1', { action: 'create', title: 'Release', content: 'Checklist.' }, workspaceTwo)],
+    ['Document archive', lifecycle => lifecycle.archiveDocument('', 'doc-1', workspaceTwo)],
+  ]
+
+  it.each(mechanicalDirectPaths)('runs %s mechanically with zero task Agent creation and zero LLM delegation', async (_path, run) => {
+    const value = fixture()
+    await run(value.lifecycle)
+    expect(value.createTaskAgent).not.toHaveBeenCalled()
+    expect(value.disposedTaskAgents).toHaveLength(0)
+  })
 
   it.each(taskAgentPaths)('creates the task Agent for %s with the subagent origin and no conversation lineage (#435)', async (_path, run) => {
     const value = fixture()

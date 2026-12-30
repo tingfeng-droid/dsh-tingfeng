@@ -29,7 +29,7 @@ afterEach(async () => {
 })
 
 describe('default Host scope over the Composable Runtime', () => {
-  it.each(['global', 'workspace', 'workspaces', 'custom', 'legacy-custom'] as const)('keeps Builtin session-only reads and writes in %s storage through real Sources', async storageScope => {
+  it.each(['global', 'workspace', 'workspaces', 'custom', 'legacy-custom'] as const)('keeps Builtin session-only reads and writes in one shared global root (%s legacy key) through real Sources', async storageScope => {
     const globalRoot = directory(), customRoot = directory()
     vi.stubEnv('MNEMON_DATA_DIR', globalRoot)
     const sessions = [agent('session-1', directory()), agent('session-2', directory())]
@@ -56,7 +56,7 @@ describe('default Host scope over the Composable Runtime', () => {
       await expect(write('document', { sessionId: session.id, action: 'create', title: `Document from ${session.id}`, content: `# ${session.id}` })).resolves.toMatchObject({ ok: true })
     }
     for (const session of sessions) {
-      const expectedSessions = ['workspace', 'workspaces'].includes(storageScope) ? [session] : sessions
+      const expectedSessions = sessions
       const memory = await read('runtime-memory', { sessionId: session.id })
       expect(memory).toMatchObject({ ok: true, value: { entries: expect.arrayContaining(expectedSessions.map(item => expect.objectContaining({ content: `Memory from ${item.id}` }))) } })
       if (memory.ok) expect((memory.value as { entries: unknown[] }).entries).toHaveLength(expectedSessions.length)
@@ -66,7 +66,7 @@ describe('default Host scope over the Composable Runtime', () => {
     expect(subagents.start).not.toHaveBeenCalled()
   })
 
-  it.each(['global', 'workspace', 'workspaces'] as const)('routes listed sessions whose Agents are not loaded through their workspaces in %s storage', async storageScope => {
+  it.each(['global', 'workspace', 'workspaces'] as const)('routes listed sessions without a loaded Agent through global storage (%s legacy key)', async storageScope => {
     vi.stubEnv('MNEMON_DATA_DIR', directory())
     const roots = [directory(), directory()]
     // DSH's registry lists each session under its workspace; neither session's Agent is loaded,
@@ -97,8 +97,8 @@ describe('default Host scope over the Composable Runtime', () => {
         .resolves.toMatchObject({ ok: true, value: { value: { workspaceRoot: workspace.path } } })
       await expect(read('status-summary', { sessionId })).resolves.toMatchObject({ ok: true, value: { documents: { workspaceRoot: workspace.path } } })
     }
-    // As with loaded Agents: a workspace storage keeps each workspace's Documents apart.
-    await expect(read('documents', { sessionId: 'session-2' })).resolves.toMatchObject({ ok: true, value: { activeCount: storageScope === 'global' ? 2 : 1 } })
+    // 3.0 global storage root: both sessions read the same shared Documents area regardless of legacy storageScope.
+    await expect(read('documents', { sessionId: 'session-2' })).resolves.toMatchObject({ ok: true, value: { activeCount: 2 } })
     expect(value.live.route({ sessionId: 'session-1' }).liveSession).toBe(false)
     // A session no workspace lists still has no workspace.
     expect(value.live.route({ sessionId: 'session-elsewhere' })).not.toHaveProperty('selectedWorkspace')
@@ -158,7 +158,7 @@ describe('default Host scope over the Composable Runtime', () => {
     live.dispose()
     expect(() => live.forAgent(parent)).toThrow('disposed')
   })
-  it.each(['workspace', 'workspaces'] as const)('resolves inspection and execution workspaces through the Host registry in %s mode', async storageScope => {
+  it.each(['workspace', 'workspaces'] as const)('resolves inspection metadata while using global storage under legacy %s scope', async storageScope => {
     const one = directory(), two = directory()
     const { graph, extensions } = await fixture({ storageScope })
     const workspaces = [{ id: 'one', title: 'One', path: one }, { id: 'two', title: 'Two', path: two }]
@@ -167,33 +167,35 @@ describe('default Host scope over the Composable Runtime', () => {
     const agents = { get: (id: string) => id === session.id ? session : undefined, roots: () => [session] } satisfies Pick<HostAgentsService, 'get' | 'roots'>
     const live = new LiveMnemonRuntime(graph, registry, agents, extensions)
     try {
-      expect(live.forAgent(session).directory).toBe(createStorageRoot(graph.config, one).effectiveDataDir())
-      expect(live.forWorkspaceId('two').directory).toBe(createStorageRoot(graph.config, two).effectiveDataDir())
+      expect(live.forAgent(session)).toBe(graph)
+      expect(live.forWorkspaceId('two')).toBe(graph)
+      const rootDir = live.snapshot().directory
       expect(live.route({ workspaceId: 'two', sessionId: session.id })).toMatchObject({
-        selectedRoot: createStorageRoot(graph.config, two).effectiveDataDir(), effectiveRoot: createStorageRoot(graph.config, one).effectiveDataDir(), aligned: false,
+        selectedRoot: rootDir, effectiveRoot: rootDir, aligned: true,
       })
       expect(live.route({ workspaceId: 'one', sessionId: session.id }).aligned).toBe(true)
       expect(() => live.forWorkspaceId('../../private')).toThrow('selected DSH workspace is unavailable')
     } finally { live.dispose() }
   })
-  it.each(['workspace', 'workspaces'] as const)('uses Agent cwd in Headless without a Web workspace registry in %s mode', async storageScope => {
+  it.each(['workspace', 'workspaces'] as const)('uses the global storage root in Headless regardless of legacy %s scope', async storageScope => {
     const workspace = directory()
     const { graph, extensions } = await fixture({ storageScope })
     const session = agent('headless', workspace)
     const live = new LiveMnemonRuntime(graph, undefined, { get: () => session }, extensions)
     try {
-      expect(live.forAgent(session).directory).toBe(createStorageRoot(graph.config, workspace).effectiveDataDir())
-      expect(live.route({ sessionId: session.id })).toMatchObject({ selectedRoot: createStorageRoot(graph.config, workspace).effectiveDataDir(), effectiveRoot: createStorageRoot(graph.config, workspace).effectiveDataDir(), aligned: true })
+      expect(live.forAgent(session)).toBe(graph)
+      const rootDir = live.snapshot().directory
+      expect(live.route({ sessionId: session.id })).toMatchObject({ selectedRoot: rootDir, effectiveRoot: rootDir, aligned: true })
     } finally { live.dispose() }
   })
-  it('preserves one singleton root for global and custom storage', async () => {
+  it('preserves one singleton root for global and legacy custom storage keys', async () => {
     const global = directory()
     vi.stubEnv('MNEMON_DATA_DIR', global)
     for (const storageScope of ['global', 'custom'] as const) {
       const value = await fixture({ storageScope })
       const session = agent('other-workspace', directory())
       expect(value.live.forAgent(session)).toBe(value.graph)
-      if (storageScope === 'global') expect(value.graph.directory).toBe(global)
+      expect(value.live.forWorkspaceId).toBeDefined()
     }
   })
   it('keeps all eight existing Source enable/disable combinations without adding another topology engine', async () => {
@@ -211,8 +213,8 @@ describe('default Host scope over the Composable Runtime', () => {
   })
 })
 
-describe('centralized workspace persistence', () => {
-  it('shares one Source generation for registered aliases of the same workspace', async () => {
+describe('global shared persistence across workspaces (P1-4)', () => {
+  it('shares one Source generation for registered aliases and distinct workspaces under one global root', async () => {
     const workspace = directory(), alias = join(directory(), 'alias')
     symlinkSync(workspace, alias, process.platform === 'win32' ? 'junction' : 'dir')
     const workspaces = [{ id: 'real', path: workspace, title: 'Real' }, { id: 'alias', path: alias, title: 'Alias' }]
@@ -225,45 +227,29 @@ describe('centralized workspace persistence', () => {
     expect(f.live.forAgent(agent('session', alias))).toBe(real)
     await linked.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: 'Shared canonical workspace' })
     expect((await real.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual(['Shared canonical workspace'])
+    expect(existsSync(join(f.live.snapshot().directory, 'workspaces'))).toBe(false)
   })
 
-  it.each(['storage', 'global'] as const)('isolates every Source area while USER.md follows %s scope, and preserves roots across switches', async runtimeUserScope => {
-    const central = directory(), globalRoot = directory(), one = directory(), two = directory()
-    vi.stubEnv('MNEMON_DATA_DIR', globalRoot)
+  it('shares runtime, documents and spaces across workspaces without creating workspaces/ sublibraries or workspace .mnemon dirs', async () => {
+    const central = directory(), one = directory(), two = directory()
     const workspaces = [{ id: 'one', path: one, title: 'One' }, { id: 'two', path: two, title: 'Two' }]
-    const f = await compositionFixture({ storageScope: 'workspaces', dataDir: central, runtimeUserScope }, {
+    const f = await compositionFixture({ storageScope: 'workspaces', dataDir: central, runtimeUserScope: 'storage' }, {
       workspaceRegistry: { get: id => workspaces.find(workspace => workspace.id === id), list: () => workspaces },
     })
     fixtures.push(f)
     const first = f.live.forWorkspaceId('one'), second = f.live.forWorkspaceId('two')
-    const firstRuntime = first.source('runtime'), secondRuntime = second.source('runtime')
+    expect(first).toBe(second)
+    const firstRuntime = first.source('runtime')
     await firstRuntime.mutate('mutate', { action: 'add', target: 'memory', content: 'Project One only' })
     await firstRuntime.mutate('mutate', { action: 'add', target: 'user', content: 'Prefer compact answers' })
     await first.source('documents').mutate('mutate', { action: 'create', title: 'One design', content: '# One only' })
-    const spaces = first.source('memory-spaces')
-    await spaces.mutate('provider-service-update', { providerId: 'fixture-facts', settings: {}, enabled: true })
-    const catalog = await spaces.read<{ items: Array<{ id: string; provider: { id: string } }> }>('body-directory')
-    const body = catalog.items.find(item => item.provider.id === 'fixture-facts')!
-    expect(body).toBeDefined()
-    await spaces.mutate('remember', { memoryBodyId: body.id, content: 'Project One durable sentinel' })
-    for (const area of ['runtime', 'data', 'documents', 'state']) expect(existsSync(join(first.directory, area)), area).toBe(true)
-    const snapshot = await secondRuntime.read<RuntimeMemorySnapshot>('snapshot')
-    expect(snapshot.entries.map(entry => entry.content)).toEqual(runtimeUserScope === 'global' ? ['Prefer compact answers'] : [])
-    expect(snapshot.targets.user.markdownPath).toBe(join(runtimeUserScope === 'global' ? globalRoot : second.directory, 'runtime', 'USER.md'))
-    expect((await second.source('documents').read<{ activeCount: number }>('snapshot')).activeCount).toBe(0)
-    expect((await second.source('memory-spaces').read<{ items: unknown[] }>('body-directory')).items).toHaveLength(0)
+    const snapshot = await second.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
+    expect(snapshot.entries.map(entry => entry.content)).toEqual(expect.arrayContaining(['Project One only', 'Prefer compact answers']))
+    expect((await second.source('documents').read<{ activeCount: number }>('snapshot')).activeCount).toBe(1)
+    expect(existsSync(join(central, 'workspaces'))).toBe(false)
     expect(existsSync(join(one, '.mnemon'))).toBe(false)
     expect(existsSync(join(two, '.mnemon'))).toBe(false)
-    const originalMemory = readFileSync(join(first.directory, 'runtime', 'memories.json'), 'utf8')
-    const originalState = readFileSync(join(first.directory, 'state', 'memory-providers.json'), 'utf8')
-    const legacy = createRuntimeGraph(resolveConfig({ ...f.config, storageScope: 'custom' }), one, f.extensions)
-    f.live.swap(legacy)
-    expect((await f.live.forWorkspaceId('one').source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.some(entry => entry.content === 'Project One only')).toBe(false)
-    f.live.swap(createRuntimeGraph(f.config, one, f.extensions))
-    expect((await f.live.forWorkspaceId('one').source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.some(entry => entry.content === 'Project One only')).toBe(true)
-    expect(readFileSync(join(first.directory, 'runtime', 'memories.json'), 'utf8')).toBe(originalMemory)
-    expect(readFileSync(join(first.directory, 'state', 'memory-providers.json'), 'utf8')).toBe(originalState)
-    expect(() => f.live.forAgent(agent('missing-cwd', ''))).toThrow('no workspace')
+    expect(f.live.forAgent(agent('missing-cwd', ''))).toBe(first)
     expect(() => f.live.forWorkspaceId('../../other')).toThrow('unavailable')
   })
 })

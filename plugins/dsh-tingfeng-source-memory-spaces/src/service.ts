@@ -901,9 +901,8 @@ export class MemorySpacesService {
         })))
         if (result.hint !== undefined) hints.push(`${body.name}: ${result.hint}`)
       }
-      const heterogeneous = new Set(spaces.map(body => body.provider.id)).size > 1
-      if (heterogeneous) for (const candidate of candidates) candidate.insight.federatedScore = 1 / (60 + candidate.providerRank)
-      const useProviderOrder = heterogeneous || candidates.some(candidate => candidate.scoreSemantics?.kind === 'provider-native')
+      // 3.0 single-native federation cut: no cross-Provider federatedScore RRF rescoring.
+      const useProviderOrder = candidates.some(candidate => candidate.scoreSemantics?.kind === 'provider-native')
       candidates.sort((left, right) => useProviderOrder
         ? left.providerRank - right.providerRank || left.bodyOrder - right.bodyOrder
         : (right.insight.score ?? 0) - (left.insight.score ?? 0))

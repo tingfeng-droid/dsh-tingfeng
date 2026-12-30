@@ -881,7 +881,7 @@ export class MnemonLifecycle {
     )
   }
 
-  /** Run a Web workbench distillation under a fresh top-level task Agent. */
+  /** Mechanical direct save for the Web workbench: resolves a write scope without creating an LLM task Agent. */
   async superviseTask(sessionId: string, content: string, idempotencyKey?: string, workspaceRoot?: string, signal = new AbortController().signal): Promise<SupervisedWritebackResult> {
     const normalizedSessionId = sessionId.trim()
     const root = workspaceRoot?.trim() || this.workspaceRoot(normalizedSessionId)
@@ -892,8 +892,15 @@ export class MnemonLifecycle {
       content,
       idempotencyKey,
       signal,
-      operation => this.runTaskAgent(normalizedSessionId, root, signal, operation),
+      async operation => operation(this.mechanicalScopeAgent(normalizedSessionId || 'supervise-task', root)),
     )
+  }
+
+  /** Minimal HostAgent-shaped write context for mechanical Source mutations (reads only id and cwd). */
+  private mechanicalScopeAgent(id: string, cwd: string | undefined): HostAgent {
+    const live = cwd !== undefined ? undefined : (id.trim() === '' ? undefined : this.ctx.agents.get(id.trim()))
+    if (live !== undefined) return live
+    return { id, status: 'idle', session: { header: cwd === undefined ? {} : { cwd } } } as unknown as HostAgent
   }
 
   private async superviseResolved(
@@ -905,9 +912,10 @@ export class MnemonLifecycle {
     withAgent: <T>(operation: (agent: HostAgent) => Promise<T>) => Promise<T>,
   ): Promise<SupervisedWritebackResult> {
     if (!this.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
-    const normalizedContent = content.trim()
-    if (normalizedContent === '') throw new Error('memory candidate is required')
-    if (normalizedContent.length > 8000) throw new Error('memory candidate is too long (max 8000 characters)')
+    // Byte-for-byte fidelity: never trim or rewrite the caller's candidate body.
+    const normalizedContent = content
+    if (content.trim() === '') throw new Error('memory candidate is required')
+    if (content.length > 8000) throw new Error('memory candidate is too long (max 8000 characters)')
     const normalizedKey = idempotencyKey?.trim()
     if (normalizedKey !== undefined && normalizedKey.length > 200) throw new Error('idempotency key is too long (max 200 characters)')
 
@@ -967,20 +975,20 @@ export class MnemonLifecycle {
     if (!this.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
     const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
     if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to write a Mnemon Document')
-    return this.runTaskAgent(sessionId, root, signal, async agent => {
-      const result = await this.sourceForAgent(agent, 'documents').mutate('mutate', request, signal)
-      return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
-    })
+    const live = sessionId.trim() !== '' ? this.ctx.agents.get(sessionId.trim()) : undefined
+    const agent = live ?? this.mechanicalScopeAgent(sessionId.trim() || 'web-document', root)
+    const result = await this.sourceForAgent(agent, 'documents').mutate('mutate', request, signal)
+    return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
   }
 
   async archiveDocument(sessionId: string, id: string, workspaceRoot?: string, signal = new AbortController().signal) {
     if (!this.config.writeEnabled) throw new Error('dsh-tingfeng is configured read-only (writeEnabled: false)')
     const root = workspaceRoot?.trim() || this.workspaceRoot(sessionId)
     if (root === undefined || root.trim() === '') throw new Error('a selected DSH workspace is required to archive a Mnemon Document')
-    return this.runTaskAgent(sessionId, root, signal, async agent => {
-      const result = await this.sourceForAgent(agent, 'documents').mutate('archive', { id }, signal)
-      return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
-    })
+    const live = sessionId.trim() !== '' ? this.ctx.agents.get(sessionId.trim()) : undefined
+    const agent = live ?? this.mechanicalScopeAgent(sessionId.trim() || 'web-document', root)
+    const result = await this.sourceForAgent(agent, 'documents').mutate('archive', { id }, signal)
+    return result as import('dsh-tingfeng-source-documents/contracts').DocumentMutationResult
   }
 
   private liveAgent(sessionId: string): HostAgent {

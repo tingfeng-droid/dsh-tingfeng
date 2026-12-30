@@ -1,4 +1,4 @@
-import { isDefaultSourceInstance, isWorkspaceStorageScope } from './protocol.ts'
+import { isDefaultSourceInstance } from './protocol.ts'
 import { resolve } from 'node:path'
 import type { ResolvedConfig } from './config.ts'
 import type { HostAgent, HostAgentsService, HostWorkspace, HostWorkspaceRegistry } from './dsh.ts'
@@ -7,7 +7,6 @@ import { MnemonPackManager } from './pack.ts'
 import { MnemonReviewLedger } from './review-ledger.ts'
 import { StorageScopeInspector } from './storage-scope.ts'
 import { createStorageRoot } from './storage-root.ts'
-import { canonicalWorkspacePath } from '../sdk/workspace-storage.ts'
 import { SourceSession } from './source-session.ts'
 import { MemoryRuntime } from '../core/runtime.ts'
 import type { MemoryGenerationHost } from '../core/generation.ts'
@@ -153,7 +152,6 @@ function liveProxy<T extends object>(resolve: () => T): T {
 export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
   readonly executions = new MemoryExecutions(this)
   private current: MnemonRuntimeGraph
-  private readonly workspaceGraphs = new Map<string, MnemonRuntimeGraph>()
   private readonly agentGraphs = new Map<string, { token: symbol; graph: MnemonRuntimeGraph }>()
   private readonly retiredGraphs = new Set<MnemonRuntimeGraph>()
   /** The start-up rediscovery each graph has waiting or running, to stop when the graph goes. */
@@ -192,8 +190,6 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     this.current = next
     this.rediscoverProviders(next)
     this.retireGraph(previous)
-    for (const graph of this.workspaceGraphs.values()) this.retireGraph(graph)
-    this.workspaceGraphs.clear()
     for (const listener of this.changeListeners) listener()
   }
 
@@ -223,12 +219,10 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     this.closed = true
     const graphs = new Set<MnemonRuntimeGraph>([
       this.current,
-      ...this.workspaceGraphs.values(),
       ...[...this.agentGraphs.values()].map(binding => binding.graph),
       ...this.retiredGraphs,
     ])
     this.agentGraphs.clear()
-    this.workspaceGraphs.clear()
     this.retiredGraphs.clear()
     for (const stop of this.rediscoveries.values()) stop()
     this.rediscoveries.clear()
@@ -254,18 +248,14 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     const parentSession = agent.session.header?.origin === 'subagent' ? agent.session.header.parentSession?.trim() : undefined
     const inherited = parentSession === undefined || parentSession === '' ? undefined : this.agentGraphs.get(parentSession)
     if (inherited !== undefined) return inherited.graph
-    if (!isWorkspaceStorageScope(this.current.config.storageScope)) return this.current
-    const cwd = agent.session.header?.cwd?.trim()
-    if (cwd === undefined || cwd === '') throw new Error('the current DSH session has no workspace for Mnemon')
-    return this.forWorkspacePath(cwd)
+    return this.current
   }
 
-  /** Resolve an authorized DSH workspace selected by the Web workbench. */
+  /** Validate a selected DSH workspace id; storage is the single global root in 3.0. */
   forWorkspaceId(workspaceId: string): MnemonRuntimeGraph {
     this.assertOpen()
-    const workspace = this.requireWorkspace(workspaceId)
-    const directory = workspaceDirectoryPath(workspace, this.workspaceRegistry)
-    return isWorkspaceStorageScope(this.current.config.storageScope) && directory !== undefined ? this.forWorkspacePath(directory) : this.current
+    this.requireWorkspace(workspaceId)
+    return this.current
   }
 
   /** The directory of a registry workspace, across the DSH ≤0.3 / 0.4 record shapes. */
@@ -296,15 +286,12 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
     const selectedWorkspace = request.workspaceId === undefined || request.workspaceId.trim() === ''
       ? effectiveWorkspace
       : this.requireWorkspace(request.workspaceId)
-    const effectiveDirectory = workspaceDirectoryPath(effectiveWorkspace, this.workspaceRegistry)
     const selectedDirectory = workspaceDirectoryPath(selectedWorkspace, this.workspaceRegistry)
-    const effectiveGraph = effectiveAgent !== undefined ? this.forAgent(effectiveAgent)
-      : effectiveDirectory !== undefined && isWorkspaceStorageScope(this.current.config.storageScope) ? this.forWorkspacePath(effectiveDirectory) : this.current
-    const graph = selectedWorkspace === undefined
-      ? effectiveGraph
-      : isWorkspaceStorageScope(this.current.config.storageScope) && selectedDirectory !== undefined ? this.forWorkspacePath(selectedDirectory) : this.current
+    // Workspace selection remains a source/session context filter; storage graph is always the one global root.
+    const effectiveGraph = effectiveAgent !== undefined ? this.forAgent(effectiveAgent) : this.current
+    const graph = this.current
     const selectedRoot = resolve(graph.directory)
-    const effectiveRoot = resolve(effectiveGraph.directory)
+    const effectiveRoot = resolve(this.current.directory)
     return {
       graph,
       ...(selectedWorkspace === undefined ? {} : { selectedWorkspace }),
@@ -315,17 +302,6 @@ export class LiveMnemonRuntime implements MnemonAgentRuntimeSource {
       aligned: selectedRoot === effectiveRoot,
       liveSession: effectiveAgent !== undefined,
     }
-  }
-
-  private forWorkspacePath(workspaceRoot: string): MnemonRuntimeGraph {
-    const key = this.current.config.storageScope === 'workspaces' ? canonicalWorkspacePath(resolve(workspaceRoot)) : resolve(workspaceRoot)
-    let graph = this.workspaceGraphs.get(key)
-    if (graph === undefined) {
-      graph = createRuntimeGraph(this.current.config, key, this.extensions)
-      this.rediscoverProviders(graph)
-      this.workspaceGraphs.set(key, graph)
-    }
-    return graph
   }
 
   /**
