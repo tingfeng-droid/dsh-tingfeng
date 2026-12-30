@@ -134,7 +134,7 @@ describe('independent Memory Spaces Source client', () => {
     [false, 'receipt.unembeddedNoService', 'neutral'],
     [true, 'receipt.unembedded', 'caution'],
     [undefined, 'receipt.unembedded', 'caution'],
-  ] as const)('words a memory saved without a vector by its status, through the task Agent and with constraints (managed: %s)', async (managed, key, tone) => {
+  ] as const)('words a memory saved without a vector by its status, through mechanical supervise and with constraints (managed: %s)', async (managed, key, tone) => {
     const space = { id: 'project', name: 'Project', active: true, provider: { id: 'mnemon-native', label: 'Mnemon Native', capabilities: { remember: true } } }
     const read = vi.fn(async (operation: string) => ({ revision: 'r1', value: operation === 'status-summary'
       ? { writeEnabled: true, memoryBodies: [space], defaultRecallLimit: 12, ...(managed === undefined ? {} : { embeddingManaged: managed }) }
@@ -151,7 +151,10 @@ describe('independent Memory Spaces Source client', () => {
     const note = () => screen.queryByText(t(key))
     const other = () => screen.queryByText(t(key === 'receipt.unembedded' ? 'receipt.unembeddedNoService' : 'receipt.unembedded'))
     fireEvent.change(await screen.findByRole('textbox', { name: 'Candidate' }), { target: { value: 'Grafana on staging listens on port 3300.' } })
-    const send = await screen.findByRole('button', { name: 'Send to task Agent' }) as HTMLButtonElement
+    expect(screen.queryByText('Background task model available')).toBeNull()
+    expect(screen.queryByText('Background task model unavailable')).toBeNull()
+    const dialog = screen.getByRole('dialog')
+    const send = within(dialog).getByRole('button', { name: 'Save to memory' }) as HTMLButtonElement
     await waitFor(() => expect(send.disabled).toBe(false))
     fireEvent.click(send)
     await screen.findByText('Saved to Project.')
@@ -159,7 +162,7 @@ describe('independent Memory Spaces Source client', () => {
     expect(other()).toBeNull()
     // With constraints, Mnemon Native's own receipt says embedded: false.
     fireEvent.change(screen.getByRole('textbox', { name: 'Candidate' }), { target: { value: 'Prometheus on staging listens on port 9090.' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send with constraints' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save with constraints' }))
     await waitFor(() => expect(mutate).toHaveBeenCalledWith('remember', expect.objectContaining({ content: 'Prometheus on staging listens on port 9090.', memoryBodyId: 'project' }), expect.anything()))
     await waitFor(() => expect(note()?.getAttribute('data-tone')).toBe(tone))
     expect(screen.queryByText('Saved to Project.')).toBeNull()

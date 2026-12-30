@@ -19,7 +19,6 @@ interface ProviderSettingsSectionProps {
   activeScope: 'global' | 'workspace'
   refreshKey: number
   disabled: boolean
-  scopeChanging: boolean
   /** Rendered first in the list; Settings puts Mnemon Native here as a peer of the others. */
   leading?: ReactNode
   /** Why the other Providers cannot be listed now; they are not read while it is set. */
@@ -354,12 +353,11 @@ export function ProviderSettingsSection(props: ProviderSettingsSectionProps): JS
     return updated
   }
 
-  const disabled = props.disabled || props.scopeChanging || client === undefined || loading || catalog.generatedAt === ''
+  const disabled = props.disabled || client === undefined || loading || catalog.generatedAt === ''
   // Explanations slide in and out, so the list does not jump when a dependency changes.
   if (blocked) return <><Reveal>{props.blocked}</Reveal><div className={css.providerList}>{props.leading}</div></>
   return <>
     <Reveal>{props.notice ?? null}</Reveal>
-    {props.scopeChanging && <p className={css.scopeChanging} role="status">{t('config.saveScopeBeforeProviders')}</p>}
     {props.workspaceLabel !== undefined && <p className={css.providerTarget}>{t('config.providerTargetWorkspace', { workspace: props.workspaceLabel })}</p>}
     {loading && <span className={css.visuallyHidden} role="status">{t('config.loadingProviders')}</span>}
     {failed !== null && <div className={css.providerLoadError}><span className={css.error}>{t('config.providerLoadFailed', { error: failed })}</span><Button variant="ghost" size="sm" onClick={() => void load()}>{t('config.retryProviders')}</Button></div>}

@@ -64,13 +64,13 @@ Task Agents follow the model DSH keeps for new sessions, the one picked last in 
 |---|---|
 | **Memory System** | Status, Runtime memory, Project Documents, Memory Spaces and Skills, with every confirmation step |
 | **Plugins page** | Memory composition, component pages with their settings (including Providers), storage and interface |
-| **Conversation** | The turn memory bar, the turn's skills line, Save to memory and links into the Memory System |
-| **Headless** | The same runtime injection, document search, memory space tools, workspace routing and supervised writes, without a WebUI |
+| **Conversation** | The turn memory bar, Save to memory and links into the Memory System |
+| **Headless** | The same runtime injection, document search, memory space tools, workspace routing and mechanical writes, without a WebUI |
 | **Commands and tools** | `/mnemon` commands and the least-privilege tools Agents use |
 
-## Storage scope
+## Storage root
 
-**Global** uses `MNEMON_DATA_DIR` or `~/.mnemon`, shared by local workspaces. **Workspace** uses `<workspace>/.mnemon`; local backends such as Mnemon Native, Holographic and ByteRover can follow it. **Custom** is a global scope at a path you choose. **Centralized** keeps each workspace in its own subdirectory of one root, with an optional global `USER.md`. Switching never moves, merges or deletes a previous root. Remote Provider namespaces (workspaces, users, banks, projects, containers, URIs) never change with the DSH workspace. [Storage scopes](../reference/configuration.md#storage-scopes) describes each scope, and the [storage model](../reference/storage-model.md) what a root holds.
+3.0 uses one global memory root, resolved as `dataDir` -> `MNEMON_DATA_DIR` -> `~/.mnemon`. Legacy `storageScope` and `customPacks` keys are accepted but ignored; runtime has no workspace or custom sub-libraries. External Provider namespaces (workspaces, users, banks, projects, containers, URIs) never change with the DSH workspace. Changing the data directory never migrates, merges or deletes a previous root. [Storage root](../reference/configuration.md#storage-scopes) describes the root, and the [storage model](../reference/storage-model.md) what it holds.
 
 ## What it does not do
 
@@ -78,7 +78,7 @@ Task Agents follow the model DSH keeps for new sessions, the one picked last in 
 - Provider differences stay visible; missing graph, delete or exact-write support is never faked.
 - Provider credentials never reach the browser, a task Agent or a backup.
 - Turning a Provider off never deletes remote data; it clears the local catalog, which reconnecting rebuilds.
-- Changing storage scope never migrates, merges or deletes an old root.
+- Changing the data directory never migrates, merges or deletes an old root.
 - There are no distributed transactions across local files and remote Providers.
 
 ## Continue

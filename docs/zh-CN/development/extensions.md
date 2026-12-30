@@ -46,7 +46,7 @@ const id = workspaceStorageId(workspace)
 
 两者都要求不含 NUL 字符的绝对路径。规范化会解析已有的符号链接／junction，并在最近存在的祖先目录下保留尚未创建的后代路径。除路径不存在外的文件系统错误会继续抛出；文件不能成为缺失后代的祖先。已有文件路径仍保留其现有标识，因此这两个函数不是目录校验器。
 
-`workspaceStorageId` 返回规范化路径的 SHA-256 小写十六进制摘要。在内置 `storageScope: "workspaces"` 布局中，它标识 `<中心根目录>/workspaces/` 下的目录。该值取决于本机解析后的路径，不是可跨机器移植的项目 ID；移动工作区可能得到不同 ID。两个函数都不创建、迁移或删除文件，不查找已配置的存储根，也不授予对其他 Source 的访问权限。按组件选择存储范围和迁移仍是独立功能。
+`workspaceStorageId` 返回规范化路径的 SHA-256 小写十六进制摘要。它仍作为兼容与路径哈希 helper 导出；不再标识活动的 `<中心根目录>/workspaces/` 布局，因为 3.0 固定单一全局存储根，不再提供按组件选择存储范围或迁移。该值取决于本机解析后的路径，不是可跨机器移植的项目 ID；移动工作区可能得到不同 ID。两个函数都不创建、迁移或删除文件，不查找已配置的存储根，也不授予对其他 Source 的访问权限。
 
 ## Source 生命周期
 
@@ -99,7 +99,7 @@ Core 只处理目标/槽身份、JSON、64,000 字符上限、确定性回放、
 
 ### 可选的配置声明
 
-专用 Strategy Entry 还可以导出 `memoryStrategyConfiguration`，由 Core SDK 的 `defineMemoryStrategyConfiguration` 定义。它包含中英文展示文案、公开字段（`number`、`text`、`textarea`、`string-list`、`source-list`），以及**与 `apply()` 共用的纯 `create(config)` factory**。factory 只返回一个 Strategy 或扩展贡献以及同一份 `memoryPlugin` 描述，不做 I/O、凭据访问、Source 注册或 Fiber 挂载；完整例子见内置增强包。这只是面向 Host 与未来工具的可选约定，不定义插件身份或激活关系。
+专用 Strategy Entry 还可以导出 `memoryStrategyConfiguration`，由 Core SDK 的 `defineMemoryStrategyConfiguration` 定义。它包含中英文展示文案、公开字段（`number`、`text`、`textarea`、`string-list`、`source-list`），以及**与 `apply()` 共用的纯 `create(config)` factory**。factory 只返回一个 Strategy 或扩展贡献以及同一份 `memoryPlugin` 描述，不做 I/O、凭据访问、Source 注册或 Fiber 挂载。这只是面向 Host 与未来工具的可选约定，不定义插件身份或激活关系。
 
 helper 校验并冻结元信息副本，不执行 factory；返回的 `create(config)` 会校验传入字段与所声明的贡献，省略值的默认行为仍由 factory 负责。`number` 必须是有限整数；列表最多 32 个不重复、非空且不超过 500 字符的字符串；文本默认上限为 4,000 字符。Host 对未使用 helper 的模块复用同一套校验，同时保留 Loader 身份检查和局部错误隔离。
 
@@ -162,7 +162,7 @@ export function apply(ctx) {
 
 | 可选槽 | 槽 | 贡献与边界 |
 |---|---|---|
-| `selection` extension | `selection` | Source key 顺序、可写子集；不创建 Source、不改变其物理存储范围 |
+| `selection` extension | `selection` | Source key 顺序、可写子集；不创建 Source、不移动已存数据、不改变配置的存储根 |
 | `projection` extension | `projection` | 一份共享投影上限，只收紧 Host 预算；不是增量注入或摘要压缩 |
 | `capture` extension | `capture` | 当前对话的记录指引、目标与明确 Action id；不启动后台 Agent、不直接写入 |
 

@@ -64,13 +64,13 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 |---|---|
 | **记忆系统** | 状态、运行时记忆、项目档案、记忆空间与技能管理，以及每一个确认步骤 |
 | **插件页** | 记忆组合、带有各自设置的组件页（包括 Provider）、存储与界面 |
-| **对话** | 回合记忆栏、本回合技能提示、存入记忆，以及跳转到记忆系统的入口 |
-| **Headless** | 相同的运行时注入、档案检索、记忆空间工具、工作区路由与受监督写入，没有 WebUI |
+| **对话** | 回合记忆栏、存入记忆，以及跳转到记忆系统的入口 |
+| **Headless** | 相同的运行时注入、档案检索、记忆空间工具、工作区路由与机械直写，没有 WebUI |
 | **命令与工具** | `/mnemon` 命令，以及 Agent 使用的最小权限工具 |
 
-## 存储范围
+## 存储根目录
 
-**全局**使用 `MNEMON_DATA_DIR` 或 `~/.mnemon`，本机各工作区共享；**工作区**使用 `<workspace>/.mnemon`，Mnemon Native、Holographic 与 ByteRover 等本地后端可以跟随它；**自定义**是位于你所选路径的全局范围；**集中存储**在同一个根目录下为每个工作区建立子目录，并可选择全局共享 `USER.md`。切换时不会移动、合并或删除原来的根目录。远程 Provider 的命名空间（workspace、user、bank、project、container、URI）不会随 DSH 工作区改变。各个范围的说明见[存储范围](../reference/configuration.md#存储范围)，根目录中保存什么见[存储模型](../reference/storage-model.md)。
+3.0 使用单一全局记忆根目录，解析顺序为 `dataDir` -> `MNEMON_DATA_DIR` -> `~/.mnemon`。旧的 `storageScope` 与 `customPacks` 键会被接受但忽略；运行期没有按工作区或自定义拆分的子库。外部 Provider 的命名空间（workspace、user、bank、project、container、URI）不会随 DSH 工作区改变。切换数据目录不会迁移、合并或删除原来的根目录。单一全局根的说明见[存储根目录](../reference/configuration.md#storage-scopes)，根目录中保存什么见[存储模型](../reference/storage-model.md)。
 
 ## 明确不做什么
 
@@ -78,7 +78,7 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 - Provider 之间的差异如实呈现，缺少图谱、删除或精确写入时不会伪装；
 - Provider 凭据不会进入浏览器、任务 Agent 或备份；
 - 关闭 Provider 不会删除远程数据，只清理本地目录，重连后重建；
-- 切换存储范围不会迁移、合并或删除旧的根目录；
+- 切换数据目录不会迁移、合并或删除旧的根目录；
 - 不提供跨本地文件与远程 Provider 的分布式事务。
 
 ## 继续

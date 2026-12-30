@@ -21,9 +21,9 @@ Check that:
 - the header says **Connected** and names the main strategy, *Layered strategy* by default;
 - the engine card shows the dsh-tingfeng version, and the Mnemon CLI appears under **Memory providers** if you installed it;
 - Runtime memory, Project Documents and Memory Spaces each have a card without errors;
-- the storage root matches your storage scope.
+- the storage root matches your configured data directory (Default or Custom).
 
-Project Documents needs a DSH workspace even with global storage. Select a workspace for the conversation; "Waiting for workspace" means the project context is missing, not the CLI. If the Mnemon CLI is missing, run `command -v mnemon` and `mnemon --version` on macOS or Linux, or `Get-Command mnemon` on Windows. See [troubleshooting](./operations.md#troubleshooting) for other symptoms.
+Project Documents uses a DSH workspace as request context. Select a workspace for the conversation; "Waiting for workspace" means the project context is missing, not the CLI. If the Mnemon CLI is missing, run `command -v mnemon` and `mnemon --version` on macOS or Linux, or `Get-Command mnemon` on Windows. See [troubleshooting](./operations.md#troubleshooting) for other symptoms.
 
 <a id="3-store-your-first-memories"></a>
 
@@ -75,7 +75,7 @@ Open **Plugins → dsh-tingfeng**, or the gear in the Memory System header.
 
 - **Main strategy**: the **Layered strategy** is the only strategy shipped in 3.0; it keeps runtime memory resident and runs runtime capacity maintenance. 3.0 ships no alternative main strategy or enhancement packages.
 - **Memory sources**: Runtime memory, Project Documents and Memory Spaces, one switch each. Turning one off stops its context, tools and background work without deleting data.
-- **Storage**: 3.0 uses one global storage root. **Data directory** is Default or Custom; changing it never moves existing data, and [Storage scopes](../reference/configuration.md#storage-scopes) explains the compatibility rules.
+- **Storage**: 3.0 uses one global storage root. **Data directory** is Default or Custom; changing it never moves existing data, and [Storage root](../reference/configuration.md#storage-scopes) explains the compatibility rules.
 - **Interface**: open the Memory System in the sidebar or as a conversation tab, and turn the conversation controls on or off.
 
 Switches and selectors apply at once; storage changes wait for **Apply**. The [UI guide](./ui-guide.md#on-the-plugins-page) covers every page, and [Configuration](../reference/configuration.md) lists the settings behind them.

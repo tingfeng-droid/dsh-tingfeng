@@ -8,21 +8,21 @@ This page is an integration reference. For daily use, start with the [Sidebar an
 
 The product term is **memory space** (Chinese: **记忆空间**). The Source exports `MemorySpace`, `MemorySpaceView`, `MemorySpaceCatalog`, and corresponding request and metadata types. Previously published `MemoryBody*` types remain deprecated aliases with the same shapes.
 
-Existing v0.5.x identifiers such as `body-directory`, `memoryBodyId`, `body-directory`, and `memoryBodyId` / `memoryBodyIds` still refer to memory spaces. They remain stable for installed tools, Source pages, Provider adapters, and persisted Document/Pack lineage. The `.dsh-memory-bodies.json` filename and its `bodies` field are also retained. Renaming the product does not rename user-created spaces, change their IDs, move databases, or alter access grants.
+Existing v0.5.x identifiers such as `body-directory`, `memoryBodyId`, and `memoryBodyIds` still refer to memory spaces. They remain stable for installed tools, Source pages, Provider adapters, and persisted Document/Pack lineage. The `.dsh-memory-bodies.json` filename and its `bodies` field are also retained. Renaming the product does not rename user-created spaces, change their IDs, move databases, or alter access grants.
 
 ## User-facing entry points
 
 | Entry | Default | Description |
 |---|---:|---|
 | Sidebar | Yes | The Memory System workbench: Status, Runtime, Documents and Memory Spaces |
-| Conversation tab | No | The same workbench inside a conversation, scoped to that session |
+| Conversation tab | No | The same workbench inside a conversation, following that session's workspace context |
 | Turn memory | Yes | Memory-tool summary under a completed turn, with links to the matching page |
-| Save to memory | Yes | Action beside finalized assistant replies; confirmation invokes supervised writing |
+| Save to memory | Yes | Action beside finalized assistant replies; confirmation calls `supervise`, which mechanically writes the candidate verbatim to the `default` Memory Space and returns a settled receipt without starting a task Agent or rewriting the text with an LLM |
 | dsh-tingfeng's page under Plugins | Yes | Memory composition, component pages, storage, interface and backup |
 | `/mnemon` | — | Conversation command entry |
 | Model tools | — | Structured Root Agent read/write entry |
 
-`displayMode` selects `sidebar` (default) or `builtin`, the conversation tab; `tabEnabled` controls whether the selected entry appears. The conversation tab does not show the Sidebar's scope controls. The two conversation shortcuts are switched independently under **Interface**, stored through the `mnemon-ui` settings scope.
+`displayMode` selects `sidebar` (default) or `builtin`, the conversation tab; `tabEnabled` controls whether the selected entry appears. The conversation tab follows that session's workspace context and does not show the Sidebar's workspace picker controls. The two conversation shortcuts are switched independently under **Interface**, stored through the `mnemon-ui` settings namespace as `conversationInteraction`.
 
 ## Profile surfaces
 
@@ -30,10 +30,9 @@ Existing v0.5.x identifiers such as `body-directory`, `memoryBodyId`, `body-dire
 |---|---:|---:|
 | Runtime context and lifecycle guidance | Yes | Yes |
 | Model tools and independent task Agents | Yes | Yes |
-| Agent-cwd routing for `workspace` scope | Yes | Yes |
+| Session-cwd workspace context (Documents/sourcePaths and retained task Agents; storage is one global root) | Yes | Yes |
 | Sidebar / conversation actions | Yes | No |
 | Host-to-client RPC | Yes | No |
-| Delayed score-based review after Agent idle | While the Host remains alive | Cancelled when the one-shot process exits |
 
 Headless receives the full model-tool surface. Its task argument is submitted as an ordinary user message, so it does not provide an interactive slash-command dispatcher. Explicit and model-guided writes that finish before the Agent becomes idle are durable.
 
@@ -99,10 +98,10 @@ See [Configuration](configuration.md) for wrapper paths and switches. The bundle
 
 - Empty `/mnemon` equals `status`.
 - `status` is deterministic and starts no model.
-- `recall` and `related` read through the live Agent's scoped Source route without spawning a worker. `remember` and `forget` use that Agent as the write worker's parent.
+- `recall` and `related` read through the live Agent's scoped Source route without spawning a worker. `remember` and `forget` are Host mechanical writes to the `default` Memory Space (`commands.ts:87-105`, `runMechanicalMemoryMutation`); they do not start a task Agent or summarize through a worker.
 - Command recall returns at most 10 results.
 - `forget` requires one exact ID without spaces.
-- `forget` reports deletion only for a `forgotten` receipt; skipped, failed, or unconfirmed results are reported as errors with the worker summary.
+- `forget` reports deletion only for a `forgotten` receipt; skipped, failed, or unconfirmed results return an error with the operation result summary.
 
 ## UI contributions
 
@@ -111,28 +110,28 @@ Everything Mnemon shows inside DSH is registered into DSH's own UI regions. The 
 | DSH region | Registration | Behavior |
 |---|---|---|
 | `conversation.chat.turnTail` | list, `id=dsh-tingfeng/turn-tail` | `turn-activity` summarizes `mnemon_*` calls from completed turns, with the items each call read or wrote from the tools' activity metadata; open turns and turns without activity render nothing |
-| `conversation.chat.turnTail` | list, `id=dsh-tingfeng/skill-tail` | While `skills.hints` is on: `skill-activity` names the skills each completed turn used and the state of the review that followed, with its waiting suggestions; a turn with nothing to say renders nothing |
-| `conversation.chat.assistant-actions` | list, `id=mnemon-save` | `assistant-message` reads finalized text; `supervise` runs only after confirmation |
+| `conversation.chat.assistant-actions` | list, `id=mnemon-save` | `assistant-message` reads finalized text; confirmation calls `supervise`, which writes the candidate verbatim and mechanically to the `default` Memory Space |
 | `conversation.session.header.lineage` | lower-priority copy of DSH's own entry | A task Agent's session header counts that Agent's own tokens, not the log it was forked from |
 | `plugins.bundle.config` | keyed, `dsh-tingfeng` | The whole configuration on dsh-tingfeng's page under Plugins |
 | `plugins.row.config` | keyed, `dsh-tingfeng#<row>` | The page each shipped component's row opens, with the settings that component contributed |
 | `plugins.detail.actions` | list, `id=dsh-tingfeng/open-workspace` | Opens the Memory System from the plugin's detail page |
-| `sidebar.panellist` and `main` | `id=mnemon-skills` | While `skills.sidebar` is on: Skills' own sidebar entry and page, after the Memory System, which then leaves the Skills page out |
+
+Skills are a tool component whose page lives in the Memory System's **Tools** group; there is no separate Skills Sidebar entry.
 
 Mnemon declares two keyed regions of its own, both keyed by a component's package name: `mnemon.component.settings`, rendered on that component's page, and `mnemon.component.status`, its card on the Status page. Official and third-party components contribute through the same regions; see [Plugin development](../development/extensions.md).
 
-The assistant-message candidate is editable and long replies are bounded by the UI preview limit. Confirmation starts an independent task Agent, and persistence is complete only after its settled receipt.
+The assistant-message candidate is editable and long replies are bounded by the UI preview limit. Confirmation calls `supervise`, which mechanically writes the candidate verbatim to the `default` Memory Space and returns a settled receipt; it starts no task Agent.
 
 ## Workspace routing
 
 Web workbench requests carry `sessionId` and an optional `workspaceId`. The Host accepts only IDs registered in `workspaceRegistry`:
 
-- deterministic reads and manual maintenance may route to the inspected root selected by `workspaceId`;
-- Agents, tools, commands, and lifecycle hooks still route by the Agent cwd associated with `sessionId`;
-- `status.workspaceContext` returns selected / effective roots and `aligned`;
-- independent task Agents started from the workbench use the inspected workspace; they do not require the main conversation to match. Conversation tools continue to use their own session cwd and pinned View, not the workbench inspection scope.
+- deterministic reads and manual maintenance may route to the inspected workspace (`workspaceId`) as workspace context, not as a storage root;
+- Agents, tools, commands, and lifecycle hooks still use the Agent workspace context associated with `sessionId`;
+- `status.workspaceContext` returns selected / effective workspace paths and `aligned`;
+- independent task Agents started from the workbench use the inspected workspace; they do not require the main conversation to match. Conversation tools continue to use their own session cwd and pinned View, not the workbench inspection context.
 
-Profiles without a Web workspace registry, including Headless, have no arbitrary inspection target. Agent execution still routes `workspace` scope directly from the session cwd.
+Profiles without a Web workspace registry, including Headless, have no arbitrary inspection target. Agent execution uses its session cwd as workspace context; storage stays the single global root.
 
 ## RPC channels
 
@@ -171,7 +170,6 @@ The Gateway reaches these handlers through Mnemon's `mnemonRemote` Typert servic
 | `list` / `entities` | Durable content list and entity aggregation |
 | `search` / `agent-search` / `related` | Direct retrieval, evidence answer, and relation traversal |
 | `turn-activities` / `turn-activity` | Session-wide or single-turn memory-tool activity |
-| `skill-activity` | One conversation's skills by turn and the state of each review that followed (scheduled, reviewing, suggested, nothing, error), with the suggestions still waiting; answered from the live Agent, or from the stored session for a conversation reopened from history |
 | `assistant-message` | Finalized assistant text by messageId |
 | `source-management-catalog` / `source-management-read` / `source-assistance` | Generic Source management: instance catalog, declared read operations, and a read-only assisted search |
 
@@ -185,13 +183,13 @@ The Gateway reaches these handlers through Mnemon's `mnemonRemote` Typert servic
 |---|---|
 | `runtime-memory` | Runtime memory mutation |
 | `document` | create / update / archive |
-| `supervise` | Process a candidate under an independent task Agent and return a settled receipt |
+| `supervise` | Mechanically write a candidate verbatim to the `default` Memory Space and return a settled receipt (no task Agent or model call) |
 | `remember` / `link` / `forget` | Durable semantic write, relation, and soft deletion |
 | `body-create` / `body-update` / `body-delete` / `body-merge` | Create or connect, edit, confirm Native deletion or remote disconnection, and merge Memory Spaces |
 | `body-metadata-maintain` | Let a task Agent refresh names and descriptions of 1 to 20 active Memory Spaces |
 | `provider-service-update` | Update one Provider service; credentials remain on the Host and the response is redacted |
 | `embedding-fill` | Fill in the vectors one Mnemon Native space lacks, through the Host's storage root and embedding settings; runs for at most a minute, in steps of at most ten seconds, and returns how many it filled in and how many remain |
-| `source-management-mutate` / `source-assistance` | Generic Source management mutation, and Host-assisted operations confirmed against the Source's current revision; Skills' are `skill-draft`, `skill-backtest`, `skill-derive-cases` and `skill-review-now`, each run by a task Agent |
+| `source-management-mutate` / `source-assistance` | Generic Source management mutation, and Host-assisted operations confirmed against the Source's current revision. Skills use local deterministic Host/Source file-management endpoints, not a task Agent: read `overview`, `read`, `file`, `trash-preview`, `preview`, `staged`, `staged-file`; write `save`, `invocation`, `rename`, `rollback`, `remove`, `restore`, `purge`, `empty-trash`, `stage`, `install`, `discard-staged` (`src/host/rpc.ts:570-571,579`) |
 | `version-update` | Update a named component with Host-fixed commands and arguments |
 
 `provider-services` returns a redacted catalog through the read channel. The settings editor knows which credential fields are configured; it can replace or explicitly clear them without reading saved values back.
@@ -257,7 +255,7 @@ A reconciliation never writes memory by itself: the model returns a plan, the pl
 
 ### Settings channel
 
-`/dsh-tingfeng-settings` offers `get` and `mutate` for two namespaces: `mnemon` owns Host and storage settings, `mnemon-ui` owns `turnBar` and `saveAction`, saved as `conversationInteraction`, and /configuration.md#skills-settings)); a `mnemon-skills` change applies without rebuilding the memory runtime. Mutations carry settings revisions so concurrent edits are not overwritten. dsh-tingfeng's page under Plugins (`plugins.bundle.config`) reads and writes through this channel on loopback and remote pages alike. On loopback pages it also follows DSH's `ctx.configForms` revision of the `mnemon` entry and re-reads the channel when another page or a profile reload changes it.
+`/dsh-tingfeng-settings` offers `get` and `mutate` for two namespaces: `mnemon` owns Host and storage settings, and `mnemon-ui` owns `turnBar` and `saveAction`, saved as `conversationInteraction`. Mutations carry settings revisions so concurrent edits are not overwritten. dsh-tingfeng's page under Plugins (`plugins.bundle.config`) reads and writes through this channel on loopback and remote pages alike. On loopback pages it also follows DSH's `ctx.configForms` revision of the `mnemon` entry and re-reads the channel when another page or a profile reload changes it.
 
 ### Memory composition channels
 
@@ -286,7 +284,7 @@ Core publishes `ctx.mnemonMemory: MnemonMemoryService`; the actual service expos
 | `dsh-tingfeng-source-memory-spaces/provider-sdk` | Memory Spaces' own Provider child-module contract |
 | `dsh-tingfeng-source-memory-spaces/testing` | Provider driver fixture |
 
-Generic model tools the named model tools and the named model tools execute only routes/offers present in the current View. Existing named tools preserve the default workflow. A named tool works on the Starter instance of its Source type, the Entry `mnemon-source-<type>` also when nested under an include, or on the only Source of that type. `mnemon_runtime_memory` writes to the Starter runtime Source when several runtime Sources offer `mutate`, and otherwise to the only one the View lets it write to. The View lists the offers of every other instance for the named model tools. Browser management uses `source-management-catalog`, `source-management-read`, `source-management-mutate` and optional `source-assistance`; instance identity, confirmation, revision and current authority are checked by the Host/Source. Internal RPC names are not the plugin SDK: use the scoped page client. See [Plugin development](../development/extensions.md).
+Generic model tools and the named model tools execute only routes/offers present in the current View. Existing named tools preserve the default workflow. A named tool works on the Starter instance of its Source type, the Entry `mnemon-source-<type>` also when nested under an include, or on the only Source of that type. `mnemon_runtime_memory` writes to the Starter runtime Source when several runtime Sources offer `mutate`, and otherwise to the only one the View lets it write to. The View lists the offers of every other instance for the named model tools. Browser management uses `source-management-catalog`, `source-management-read`, `source-management-mutate` and optional `source-assistance`; instance identity, confirmation, revision and current authority are checked by the Host/Source. Internal RPC names are not the plugin SDK: use the scoped page client. See [Plugin development](../development/extensions.md).
 
 ## Internationalization
 

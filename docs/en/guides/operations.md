@@ -199,23 +199,21 @@ To preserve reserved `state` or take an offline complete snapshot, stop every DS
 
 Generate an inventory or checksums and rehearse recovery in isolation. A normal directory copy while writers are running is not a consistent snapshot.
 
-## Changing storage scope
+## Changing data directory
 
 The optional **Choose directory** button uses DSH’s native chooser when available. It fills the custom path without saving; **Apply** uses the same settings path as manual entry, and **Discard changes** restores the draft. A chooser error leaves manual entry available.
 
-Saving `global` / `workspace` / `custom` / `workspaces` initializes a new runtime graph before switching atomically. The page reloads automatically, but **data is not migrated**:
+Saving **Default** or **Custom** `dataDir` initializes a new runtime graph before switching atomically. The page reloads automatically, but **data is not migrated**:
 
 ```text
-old scope -- save --> new empty or existing root
+old data directory -- save --> new empty or existing root
 
 no automatic copy
 no automatic merge
 no automatic delete
 ```
 
-Recommended migration: export from the old scope → switch and confirm the new root → import → verify. In Workspace mode, confirm both inspection and execution targets.
-
-With `workspaces`, back up the complete central directory for every workspace, or export a Pack for the selected workspace only. A renamed/moved workspace receives a new path hash; restoring its old data is an explicit operator action.
+Recommended migration: export a ZIP from the old data directory → switch and confirm the new root → import → verify. Changing the data directory only switches which directory is read and written; old data stays where it is and must be moved manually if needed.
 
 Existing turns and delegated child activations may still use the old runtime. Wait for them to finish or cancel them before moving or retiring its data. Parent completion alone does not release an asynchronous child's delegation; a newly created or cold-resumed activation captures its own authorized generation.
 
@@ -228,7 +226,7 @@ The legacy `mnemon` Entry remains the lifecycle switch for the complete Starter.
   disabled: true
 ```
 
-This disables the Core/Host, all three bundled Sources, both main Strategies, and all three optional Strategy enhancements together. It does not remove installed packages or delete memory data. Remove the override, or change it to `false`, and restart DSH to enable the Starter again.
+This disables the Core/Host, all three bundled memory Sources (runtime memory, Documents and Memory Spaces), the bundled Layered main Strategy, the bundled Skills tools component and the bundled local Mnemon Native Provider together; 3.0 has no other main Strategies or bundled enhancements. It does not remove installed packages or delete memory data. Remove the override, or change it to `false`, and restart DSH to enable the Starter again.
 
 <a id="cloud-hosted-webui"></a>
 
@@ -315,9 +313,9 @@ Report vulnerabilities privately through [SECURITY.md](../../../SECURITY.md), no
 | Electron desktop Host cannot run npm CLI scripts | Verified npm launchers use child-only `ELECTRON_RUN_AS_NODE=1`. If the desktop shell disables the [Electron `runAsNode` fuse](https://www.electronjs.org/docs/latest/tutorial/fuses#runasnode), this flag is ignored; set `mnemon.cliPath` to the official native binary (`mnemon.exe` on Windows). Automatic npm updates still require a Host that can run the JavaScript launcher |
 | Headless Agent has no Mnemon tools | Plugins are profile-local. Run `dsh plugin --profile headless add dsh-tingfeng`; a Web-profile installation does not carry over |
 | Memory System entry missing | Check `tabEnabled=true`; `displayMode=sidebar` uses the sidebar, while `displayMode=builtin` uses the open conversation's tabs. For a local link run `pnpm run build`, then restart the profile |
-| An old `buildin` preference opens a conversation tab | It is saved as `builtin`; choose **Sidebar** under **Interface** to keep the standalone entry. Memory scope and stored data are unchanged |
-| Status healthy but recall empty | Check active spaces, storage scope, inspected root, effective session root, and query focus |
-| Header reports misalignment | Confirm that the inspected workspace is intended. Workbench tasks execute there; conversation tools retain their own session scope |
+| An old `buildin` preference opens a conversation tab | It is saved as `builtin`; choose **Sidebar** under **Interface** to keep the standalone entry. Storage and stored data are unchanged |
+| Status healthy but recall empty | Check active spaces, storage/data directory, configured root, session workspace context, and query focus |
+| Header reports misalignment | Confirm that the inspected workspace is intended. Workbench tasks execute there; conversation tools retain their own session workspace context |
 | A setting appears unchanged | Switches and selectors apply at once; typed values need **Apply**. A failed write shows its reason beside the control and restores the saved value |
 | Custom directory rejected | Use an absolute path, `~`, or `~/...` |
 | `memoryBodyId is required...` | Active count is not exactly one; select a target explicitly |

@@ -69,7 +69,7 @@
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/ui-guide.md#记忆系统"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/zh-CN/memory.gif" alt="记忆系统：依次查看状态、运行时记忆、项目档案、记忆空间图谱，再用 Agent 查询得到带引用的回答" width="880" /></a>
 </p>
 
-**在插件页组合记忆。** 一个主策略、它的记忆来源与可选增强，每个开关即时生效；每个组件都有自己的页面，存储、备份与界面设置也在这里。
+**在插件页组合记忆。** 3.0 只随附 Layered 主策略、三个记忆 Source 与技能管理 Tools 组件，每个开关即时生效；已安装的第三方扩展可出现在“增强”组。每个组件都有自己的页面，存储、备份与界面设置也在这里。
 
 <p align="center">
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/ui-guide.md#在插件页中"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/zh-CN/plugins.gif" alt="DSH 的插件页，再进入可组合记忆的页面：记忆组合、主策略菜单、分层策略与记忆空间的组件页，以及存储与界面" width="880" /></a>
@@ -106,7 +106,7 @@ npx @deepseek-ai/dsh web
 2. 在侧栏打开**记忆系统**，“状态”页列出每个记忆组件和 Provider。
 3. 在对话中说一句需要记住的话。回复下方的回合记忆栏列出这一轮读到和写入的记忆，脑形图标可以把回复存入记忆。
 4. **Mnemon CLI 已随包内置**：默认 Mnemon Native 开箱即用，无需全局安装 Mnemon CLI；只有想用自己指定版本时才需要另装并在 `cliPath` 填写绝对路径。
-5. 在**插件 → 可组合记忆**中选择主策略与增强。
+5. 在**插件 → 可组合记忆**中查看 Layered 主策略、随附记忆 Source 与任何已安装的第三方增强。
 
 dsh-tingfeng `3.0.0` 支持 DSH `>=0.3.0`（覆盖 0.3.x 与 0.4.x，含预发布版本）并要求 Node.js `>=22.13.0`，不再支持 DSH `0.2.x`。从 0.2 升级时请同时升级 DSH，并阅读[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)（英文：[migration-3.0.md](docs/en/guides/migration-3.0.md)）。
 
@@ -222,7 +222,7 @@ dsh plugin --profile web add dsh-compaction-vcc
 
 ## 官方插件
 
-Starter 固定一组经过测试、各自独立版本的包。同一时间只运行一个主策略；增强在你打开之前保持关闭。
+Starter 固定一组经过测试、各自独立版本的包。3.0 随附 Layered 主策略、三个记忆 Source（运行时记忆、项目档案、记忆空间）、技能管理 Tools 组件与本地 Mnemon Native Provider；不随附增强包，已安装的第三方扩展可出现在“增强”组。
 
 | 包 | 作用 | 默认 |
 |---|---|---|

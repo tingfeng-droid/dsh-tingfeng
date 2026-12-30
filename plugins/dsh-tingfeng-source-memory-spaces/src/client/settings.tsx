@@ -213,7 +213,6 @@ function SpacesSettings({ page, host }: { page: MemoryComponentSettingsProps; ho
       activeScope={activeScope}
       refreshKey={snapshot.revision ?? 0}
       disabled={disabled || readOnly}
-      scopeChanging={false}
       onChanged={host.changed}
       {...(readOnly ? { notice: <Callout tone="warning" className={css.groupCallout} title={t('config.providersReadOnlyTitle')}>{t('config.providersReadOnlyDetail')}</Callout> } : {})}
       leading={<NativeProviderCard activeScope={activeScope} cliMissing={cliMissing} t={t}>

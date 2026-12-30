@@ -71,7 +71,7 @@ open an archived Document in Project Documents when full text is required
         +-- git/                  # 同步分支的可丢弃 Git 镜像；不属于任何数据组件
 ```
 
-`storageScope` 选择的是整个根，而不只是 Mnemon 数据库；每个范围解析到哪个根，见[存储范围](./configuration.md#存储范围)。显式启用的 `runtimeUserScope=global` 是唯一的分根例外：Runtime 从全局根读取 USER.md，MEMORY.md 与其他所有组件仍留在所选根。工作台任务使用查看工作区；对话工具与生命周期使用所属会话的 cwd 和已固定的 View。Host 解析目录时不创建文件，也不修改旧根。
+`dataDir` 选择的是整个根（依次回退到 `MNEMON_DATA_DIR`、`~/.mnemon`），而不只是 Mnemon 数据库；单一全局根的说明见[存储根目录](./configuration.md#storage-scopes)。显式启用的 `runtimeUserScope=global` 是唯一的分根例外：Runtime 从默认全局根读取 USER.md，MEMORY.md 与其他所有组件仍留在配置的数据目录。工作台视图与会话 cwd 只是工作区上下文，不是存储根：工作台任务使用查看工作区，对话工具与生命周期使用所属会话的 cwd 和已固定的 View。Host 解析目录时不创建文件，也不修改旧根。
 
 `state/` 下的文件：
 
@@ -142,10 +142,10 @@ Runtime Source 在面向模型的快照中，只为含非默认注释的条目�
 
 | 目标 | 默认上限 | 维护方式 |
 |---|---:|---|
-| `USER.md` | 4 KiB | 本地、无工具 worker 保守合并，不进入 Memory Space |
+| `USER.md` | 4 KiB | 后台任务模型（无工具）保守合并，不进入 Memory Space |
 | `MEMORY.md` | 10 KiB | Host 精确归档已提交条目，再确定性装填保留在运行时记忆中的余量；没有能接收它们的记忆空间时，未保留的条目移入 `runtime/archived/` |
 
-两个上限都可以通过 `runtimeMemory.userLimitBytes` 与 `runtimeMemory.memoryLimitBytes` 调整，见 [Runtime Memory 容量与维护预算](./configuration.md#runtime-memory-容量与维护预算)。分层策略下，合法写入超过上限时才触发容量维护；其他策略会直接拒绝该写入。具名工具、通用 Action、后台子 Agent 和 Web 管理共用同一 Host 流程；Web 写入按所选存储范围执行，不要求打开用户会话。归档失败会保留运行时记忆并返回错误。完全没有能接收归档的记忆空间时，Runtime Source 改为在同一把锁内、提交之前，把未保留的条目移入 `runtime/archived/`。底层 Source 独立使用时仍只执行自己的存储操作，自定义 Strategy 不会隐式继承默认归档。
+两个上限都可以通过 `runtimeMemory.userLimitBytes` 与 `runtimeMemory.memoryLimitBytes` 调整，见 [Runtime Memory 容量与维护预算](./configuration.md#runtime-memory-容量与维护预算)。分层策略下，合法写入超过上限时才触发容量维护；其他策略会直接拒绝该写入。具名工具、通用 Action、后台子 Agent 和 Web 管理共用同一 Host 流程；Web 写入使用配置的单一全局存储根/数据目录执行，不要求打开用户会话。归档失败会保留运行时记忆并返回错误。完全没有能接收归档的记忆空间时，Runtime Source 改为在同一把锁内、提交之前，把未保留的条目移入 `runtime/archived/`。底层 Source 独立使用时仍只执行自己的存储操作，自定义 Strategy 不会隐式继承默认归档。
 
 容量按存储正文和条目分隔符的实际 UTF-8 字节计算，不包含仅用于 prompt 的元数据。单条内容最大 8 KiB。当 `add`、`replace` 或 `remove` 遇到容量溢出时，Host 会在任何 Provider 写入前重新检查源 revision。只有一个可写 Memory Space 时完全不调用模型；存在多个空间时，worker 只读取有界路由摘录并返回目标 id，不重写记忆内容。Mnemon Native 先从只读命名空间快照复用完全相同的原文，合并批内相同条目，再按目标空间通过 schema-v1 draft 和 `--no-diff` 各导入一次剩余原文，避免内容相似但不同的事实被跳过或相互覆盖。其他 Provider 继续使用适配器定义的写入语义。Host 要求每个源条目都有一条精确终态回执（跳过的重复项还必须有精确 Recall 证据），随后按重要性和字节预算选择运行时记忆的保留项，并在原 revision fence 下把余量与待处理变更一次提交。Provider 无法与本地文件共享同一事务，因此稍后的 revision 冲突或并发外部写入可能留下已经归档的重复项；现有的运行时记忆条目仍受修订检查保护。
 
@@ -177,12 +177,7 @@ Documents 保存比单条记忆更完整、又希望快速阅读的项目知识�
 
 ### 范围
 
-Documents 的物理共享范围由 `storageScope` 决定：
-
-- `workspace` / `workspaces`：通常随项目隔离；
-- `global` / `custom`：多个工作区可能共享同一个 `documents/index.json`。
-
-因此“项目档案”表示内容类型，不保证天然按工作区物理隔离。当前会话工作区只约束新写入的 `sourcePaths`。
+Documents 固定存储在单一全局根中：所有工作区共享同一个 `documents/index.json`。会话工作区只约束新写入的 `sourcePaths` 与请求 scope，不提供按工作区的物理隔离。
 
 ### 容量与冷热分层
 
@@ -252,7 +247,7 @@ location      本地 Store/CLI 作用域，或远程 endpoint + Provider 作用�
 | `state/switches/` | 技能调用开关的基线 frontmatter | 技能存在期间 |
 | `trash/` | 被删除、或被更新与恢复替换下来的技能文件夹 | 直到手动清空回收站 |
 
-该文件夹在存储锁内以原子替换方式写入，和其他 Source 一样跟随存储范围。它不属于 Mnemon Pack，因此 ZIP 备份和 Git 同步都不包含它；技能本身就是各技能目录里的普通文件。它的设置属于配置，保存在 `mnemon` 条目的 `skills` 下。
+该文件夹在存储锁内以原子替换方式写入，位于单一全局存储根的 `skills/` 下。它不属于 Mnemon Pack，因此 ZIP 备份和 Git 同步都不包含它；技能本身就是各技能目录里的普通文件。
 
 ## 四类关系
 

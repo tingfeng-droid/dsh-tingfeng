@@ -36,7 +36,7 @@ The installed RC and packed Starter use the Host's own dependencies. Tests resol
 1. Export a Mnemon Pack and protect any required Provider connection backup as described in [Operations](../guides/operations.md#backup-and-recovery).
 2. Upgrade `dsh-tingfeng` in each DSH profile that uses it, with **Check versions → Update** or the [commands in Install and start](../guides/installation.md#update-and-uninstall). The Starter installs its exact plugin versions; do not update its child packages independently and assume the resulting mixture is tested. Moving to another DSH release as well? Follow the [upgrade order](#upgrade-order).
 3. Restart DSH after installing new package code. Check **Memory System → Status**, then read an existing Runtime entry, Document and active Memory Space.
-4. Verify the selected storage scope before writing. Changing the scope selects a different authority; it does not migrate data.
+4. Verify the configured data directory / single global storage root before writing. Changing the data directory only switches which directory is read and written; it does not migrate data.
 
 ### Upgrade order
 

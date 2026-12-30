@@ -276,7 +276,7 @@ describe('conversation interaction surfaces', () => {
     expect(row.textContent).toContain('turnTail.more:2')
   })
 
-  it('shows the task Agent receipt, leads to what was written, and waits for an edit before sending again', async () => {
+  it('shows the mechanical receipt, leads to what was written, and waits for an edit before sending again', async () => {
     const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
       if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, lifecycle: { taskAgentAvailable: true } } }
       if (endpoint === 'assistant-message') return { ok: true as const, value: { messageId: 'message-1', text: 'Checkout loads the payment SDK after interaction.' } }
@@ -289,7 +289,8 @@ describe('conversation interaction surfaces', () => {
     const action = screen.getByRole('button', { name: 'saveAction.button' })
     expect(action.querySelector('svg path')).not.toBeNull()
     fireEvent.click(action)
-    await screen.findByText('taskAgent.ready')
+    expect(screen.queryByText('taskAgent.ready')).toBeNull()
+    expect(screen.queryByText('taskAgent.unavailable')).toBeNull()
     const submit = screen.getByRole('button', { name: 'saveAction.submit' }) as HTMLButtonElement
     await waitFor(() => expect(submit.disabled).toBe(false))
     fireEvent.click(submit)
@@ -309,34 +310,49 @@ describe('conversation interaction surfaces', () => {
     unsubscribe()
   })
 
-  it('saves to working memory directly while no task Agent can take the write', async () => {
-    const rpcCall = vi.fn(async (_channel: string, endpoint: string, input?: unknown) => {
-      if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, lifecycle: { taskAgentAvailable: false } } }
+  it('saves through the default mechanical write while no background task model is configured', async () => {
+    const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
+      if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, commandFound: true, memoryBodies: [], lifecycle: { taskAgentAvailable: false } } }
       if (endpoint === 'assistant-message') return { ok: true as const, value: { messageId: 'message-1', text: 'A durable project decision.' } }
-      if (endpoint === 'source-management-catalog') return { ok: true as const, value: { generationId: 'g1', sources: [{ sourceInstanceKey: 'source:mnemon-source-runtime', sourceTypeId: 'runtime', revision: 'r1' }] } }
-      if (endpoint === 'source-management-mutate') return { ok: true as const, value: { revision: 'r2', value: { success: true, message: 'Entry added.', target: 'memory', entryCount: 4, added: (input as { input: { content: string } }).input.content } } }
+      if (endpoint === 'supervise') return { ok: true as const, value: { summary: 'Saved to default space.', action: 'stored', memoryBodyIds: ['default'] } }
       throw new Error(`unexpected endpoint: ${endpoint}`)
     })
     render(<MnemonSaveAction messageId="message-1" sessionId="session-a" connection={{ rpc: { call: rpcCall }, isLoopback: true } as ClientConnectionHandle} settingsScope={writableSettingsScope} localeRuntime={localeRuntime} t={translate as never} />)
     fireEvent.click(screen.getByRole('button', { name: 'saveAction.button' }))
-    // Without a task Agent the dialog still saves, to working memory, as written.
-    const save = await screen.findByRole('button', { name: 'saveAction.save' }) as HTMLButtonElement
-    expect(screen.getByRole('dialog', { name: 'saveAction.title' }).textContent).toContain('saveAction.hintDirect')
-    expect(screen.queryByText('taskAgent.unavailable')).toBeNull()
+    // Without the background task model the default destination still writes mechanically through supervise.
+    const save = await screen.findByRole('button', { name: 'saveAction.submit' }) as HTMLButtonElement
+    expect(screen.getByRole('dialog', { name: 'saveAction.title' }).textContent).not.toContain('taskAgent.ready')
     await waitFor(() => expect(save.disabled).toBe(false))
     fireEvent.click(save)
     await screen.findByText('receipt.written')
-    expect(screen.getByText('saveAction.saved.runtime')).toBeTruthy()
-    // The receipt leads to where the text went: Runtime Memory.
-    expect(screen.getByRole('button', { name: 'receipt.viewRuntime' })).toBeTruthy()
-    expect(rpcCall).toHaveBeenCalledWith(expect.anything(), 'source-management-mutate', expect.objectContaining({
-      sourceInstanceKey: 'source:mnemon-source-runtime', operation: 'mutate', expectedRevision: 'r1', confirmed: true,
-      input: { action: 'add', target: 'memory', content: 'A durable project decision.' },
+    expect(screen.getByText('Saved to default space.')).toBeTruthy()
+    expect(rpcCall).toHaveBeenCalledWith(expect.anything(), 'supervise', expect.objectContaining({
+      content: 'A durable project decision.', idempotencyKey: 'message-1',
     }))
-    expect(rpcCall.mock.calls.filter(call => call[1] === 'supervise')).toHaveLength(0)
-    // The Agent choice stays listed, closed.
+    expect(rpcCall.mock.calls.filter(call => call[1] === 'source-management-mutate')).toHaveLength(0)
+    // The default destination stays listed and enabled without a background task model.
     fireEvent.click(screen.getByRole('button', { name: /saveAction\.to/ }))
-    expect((screen.getByRole('menuitem', { name: /saveAction\.to\.agent/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('menuitem', { name: /saveAction\.to\.agent/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('passes leading and trailing whitespace through to supervise verbatim while still refusing whitespace-only text', async () => {
+    const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
+      if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, commandFound: true, memoryBodies: [], lifecycle: { taskAgentAvailable: false } } }
+      if (endpoint === 'assistant-message') return { ok: true as const, value: { messageId: 'message-1', text: '  keep  \n' } }
+      if (endpoint === 'supervise') return { ok: true as const, value: { summary: 'Saved verbatim.', action: 'stored', memoryBodyIds: ['default'] } }
+      throw new Error(`unexpected endpoint: ${endpoint}`)
+    })
+    render(<MnemonSaveAction messageId="message-1" sessionId="session-a" connection={{ rpc: { call: rpcCall }, isLoopback: true } as ClientConnectionHandle} settingsScope={writableSettingsScope} localeRuntime={localeRuntime} t={translate as never} />)
+    fireEvent.click(screen.getByRole('button', { name: 'saveAction.button' }))
+    const textarea = await screen.findByRole('textbox', { name: 'saveAction.candidate' }) as HTMLTextAreaElement
+    expect(textarea.value).toBe('  keep  \n')
+    const submit = screen.getByRole('button', { name: 'saveAction.submit' }) as HTMLButtonElement
+    await waitFor(() => expect(submit.disabled).toBe(false))
+    fireEvent.click(submit)
+    await screen.findByText('receipt.written')
+    expect(rpcCall).toHaveBeenCalledWith(expect.anything(), 'supervise', expect.objectContaining({ content: '  keep  \n' }))
+    fireEvent.change(textarea, { target: { value: '   \n' } })
+    expect(submit.disabled).toBe(true)
   })
 
   it('writes the text as it is to the place the user picks, and sends a failure again as it is', async () => {
@@ -365,8 +381,10 @@ describe('conversation interaction surfaces', () => {
     const unsubscribe = subscribeMnemonAnchor('session-a', anchor => received.push(anchor.page))
     render(<MnemonSaveAction messageId="message-1" sessionId="session-a" connection={{ rpc: { call: rpcCall }, isLoopback: true } as ClientConnectionHandle} settingsScope={writableSettingsScope} localeRuntime={localeRuntime} t={translate as never} />)
     fireEvent.click(screen.getByRole('button', { name: 'saveAction.button' }))
-    // The task Agent stays the default while it can write.
-    await screen.findByText('taskAgent.ready')
+    // The default Memory Space stays selected while it can take the write.
+    await screen.findByRole('button', { name: /saveAction\.to/ })
+    expect(screen.queryByText('taskAgent.ready')).toBeNull()
+    expect(screen.queryByText('taskAgent.unavailable')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /saveAction\.to/ }))
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
       'saveAction.to.agentsaveAction.to.agentDetail', 'saveAction.to.memory', 'saveAction.to.user', 'Lumen projectsaveAction.to.space',
@@ -422,7 +440,7 @@ describe('conversation interaction surfaces', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: label }))
   }
 
-  it('starts on working memory when the task Agent has no Memory Space to write to, through the Runtime page\'s own path', async () => {
+  it('starts on working memory when no Memory Space can take the write, through the Runtime page\'s own path', async () => {
     const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
       if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, commandFound: false, providerServices: [], memoryBodies: [], lifecycle: { taskAgentAvailable: true }, memorySystem: memorySystem() } }
       if (endpoint === 'assistant-message') return { ok: true as const, value: { messageId: 'message-1', text: 'Release  gates close\nat 18:00.' } }
@@ -435,7 +453,7 @@ describe('conversation interaction surfaces', () => {
     const unsubscribe = subscribeMnemonAnchor('session-a', anchor => received.push({ page: anchor.page, ...(anchor.seed === undefined ? {} : { seed: anchor.seed }) }))
     openSaveAction(rpcCall)
     const save = await screen.findByRole('button', { name: 'saveAction.save' }) as HTMLButtonElement
-    // The task Agent is there, but it has no Memory Space and no Provider to make one.
+    // No Memory Space is available and no Provider can create one, so the default destination is closed.
     expect(screen.queryByText('taskAgent.ready')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /saveAction\.to/ }))
     expect((screen.getByRole('menuitem', { name: /saveAction\.to\.agent/ }) as HTMLButtonElement).disabled).toBe(true)
@@ -458,11 +476,12 @@ describe('conversation interaction surfaces', () => {
     const dormant = { ...lumen, id: 'dormant', name: 'Dormant space', active: false }
     const cases: Array<{ system: ReturnType<typeof memorySystem>; taskAgent: boolean; places: string[] }> = [
       { system: memorySystem(), taskAgent: true, places: ['agent', 'memory', 'user', 'Lumen project'] },
+      { system: memorySystem(), taskAgent: false, places: ['agent', 'memory', 'user', 'Lumen project'] },
       // Runtime Memory switched off by its old layer flag, or its component stopped.
       { system: memorySystem({ layers: { runtime: { enabled: false, participation: { write: 'automatic' } } } }), taskAgent: true, places: ['agent', 'Lumen project'] },
       { system: memorySystem({ sources: ['documents', 'memory-spaces'] }), taskAgent: true, places: ['agent', 'Lumen project'] },
       { system: memorySystem({ layers: { runtime: { enabled: true, participation: { write: 'off' } } } }), taskAgent: true, places: ['agent', 'Lumen project'] },
-      // Memory Spaces taking no writes, or stopped: no space, and nothing for the task Agent to write to.
+      // Memory Spaces taking no writes, or stopped: no space, and the default destination is closed.
       { system: memorySystem({ layers: { 'memory-spaces': { enabled: true, participation: { write: 'off' } } } }), taskAgent: true, places: ['agent (closed)', 'memory', 'user'] },
       { system: memorySystem({ sources: ['runtime', 'documents'] }), taskAgent: true, places: ['agent (closed)', 'memory', 'user'] },
     ]
@@ -486,14 +505,14 @@ describe('conversation interaction surfaces', () => {
     }
   })
 
-  it.each([false, true])('keeps sending closed while no place can take the text, with a task Agent: %s', async taskAgent => {
+  it.each([false, true])('keeps sending closed while no place can take the text, background task model available: %s', async taskAgent => {
     const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
       if (endpoint === 'status') return { ok: true as const, value: { writeEnabled: true, commandFound: false, memoryBodies: [], lifecycle: { taskAgentAvailable: taskAgent }, memorySystem: memorySystem({ sources: ['documents', 'memory-spaces'] }) } }
       if (endpoint === 'assistant-message') return { ok: true as const, value: { messageId: 'message-1', text: 'A durable project decision.' } }
       throw new Error(`unexpected endpoint: ${endpoint}`)
     })
     openSaveAction(rpcCall)
-    // The note says why; no tag claims the task Agent is ready or missing.
+    // The note says why; no task Agent tag claims the background task model is ready or missing.
     await screen.findByText('saveAction.noPlace')
     expect(screen.queryByText('taskAgent.ready')).toBeNull()
     expect(screen.queryByText('taskAgent.unavailable')).toBeNull()
@@ -517,7 +536,8 @@ describe('conversation interaction surfaces', () => {
       throw new Error(`unexpected endpoint: ${endpoint}`)
     })
     openSaveAction(rpcCall)
-    await screen.findByText('taskAgent.ready')
+    await screen.findByRole('button', { name: /saveAction\.to/ })
+    expect(screen.queryByText('taskAgent.ready')).toBeNull()
     choose(/^Lumen project/)
     fireEvent.click(screen.getByRole('button', { name: 'saveAction.save' }))
     // Mem0, Supermemory and Hindsight queue their writes and confirm them later.
@@ -552,7 +572,7 @@ describe('conversation interaction surfaces', () => {
     })
     render(<MnemonSaveAction messageId="message-1" sessionId="session-a" connection={{ rpc: { call: rpcCall }, isLoopback: true } as ClientConnectionHandle} settingsScope={writableSettingsScope} localeRuntime={localeRuntime} t={translate as never} />)
     fireEvent.click(screen.getByRole('button', { name: 'saveAction.button' }))
-    await screen.findByText('taskAgent.ready')
+    expect(screen.queryByText('taskAgent.ready')).toBeNull()
     const submit = screen.getByRole('button', { name: 'saveAction.submit' }) as HTMLButtonElement
     await waitFor(() => expect(submit.disabled).toBe(false))
     fireEvent.click(submit)
@@ -566,7 +586,7 @@ describe('conversation interaction surfaces', () => {
   it.each([
     [false, 'receipt.unembeddedNoService', 'neutral'],
     [true, 'receipt.unembedded', 'caution'],
-  ] as const)('says when a memory was saved without a vector, through the task Agent or written directly, DSH managing the embedding: %s (#388)', async (managed, note, tone) => {
+  ] as const)('says when a memory was saved without a vector, through the default write or a named space, DSH managing the embedding: %s (#388)', async (managed, note, tone) => {
     const native = { id: 'native', name: 'Native space', active: true, providerEnabled: true, provider: { id: 'mnemon-native', label: 'Mnemon Native', capabilities: { remember: true } } }
     let embedded = false
     const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
@@ -580,11 +600,11 @@ describe('conversation interaction surfaces', () => {
     })
     const other = managed ? 'receipt.unembeddedNoService' : 'receipt.unembedded'
     openSaveAction(rpcCall, settingsScope<Config>({ status: 'ready', value: managed ? { embedding: { enabled: true, endpoint: 'http://127.0.0.1:9' } } : {}, writable: true, mode: 'host' }))
-    await screen.findByText('taskAgent.ready')
+    expect(screen.queryByText('taskAgent.ready')).toBeNull()
     const submit = screen.getByRole('button', { name: 'saveAction.submit' }) as HTMLButtonElement
     await waitFor(() => expect(submit.disabled).toBe(false))
     fireEvent.click(submit)
-    // The task Agent's result lists the memory; its own summary may leave that out.
+    // The default write's result lists the memory; its own summary may leave that out.
     await screen.findByText('Saved to Native space.')
     expect(screen.getByText(note).getAttribute('data-tone')).toBe(tone)
     expect(screen.queryByText(other)).toBeNull()
@@ -628,7 +648,7 @@ describe('conversation interaction surfaces', () => {
     await screen.findByText('saveAction.place.fullAll')
     expect(save.disabled).toBe(false)
     cleanup()
-    // A full user profile makes room only through a task Agent.
+    // A full user profile needs the background task model to condense it.
     taskAgent = false
     openSaveAction(rpcCall)
     await screen.findByRole('button', { name: 'saveAction.save' })
@@ -637,7 +657,7 @@ describe('conversation interaction surfaces', () => {
     expect((screen.getByRole('button', { name: 'saveAction.save' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('holds the user profile to its own limit, and says when a task Agent will condense it', async () => {
+  it('holds the user profile to its own limit, and says when the background task model will condense it', async () => {
     let user = { used: 0, limit: 4_096 }
     const snapshot = deferred<{ ok: true; value: { revision: string; value: Record<string, unknown> } }>()
     let reads = 0

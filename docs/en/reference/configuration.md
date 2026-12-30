@@ -19,7 +19,7 @@ As DSH does for every plugin that carries its own configuration, the Web interfa
 | Where in the UI | Settings | Saved as |
 |---|---|---|
 | Memory composition | Main strategy; one switch per memory source; each component's declared options | `memoryView.strategyTypeId` and `memoryView.entries.<entry>.config`; each component's on/off is its Entry's `disabled` row, written by DSH's plugin manager |
-| Storage | Storage scope, data directory, backup and migration; the Git sync switch | `storageScope`, `dataDir`, `syncEnabled` |
+| Storage | Data directory, backup and migration; the Git sync switch | `dataDir`, `syncEnabled` |
 | Interface | Memory System opens in, turn memory bar, save to memory | `displayMode`, `conversationInteraction.turnBar`, `conversationInteraction.saveAction` |
 | Runtime memory's page | User profile scope | `runtimeUserScope` |
 | Memory Spaces' page | Memory providers; Mnemon Native embedding (auto, Ollama or OpenAI-compatible) | The Provider registry in `state/memory-providers.json`; `embedding` |
@@ -33,9 +33,8 @@ OpenViking user keys without admin access can opt into one-owner discovery using
 
 ```yaml
 mnemon:
-  storageScope: global # global | workspace | custom | workspaces
   runtimeUserScope: storage # storage | global
-  # dataDir: ~/mnemon-data       # required for custom
+  # dataDir: ~/mnemon-data       # global storage root
   # cliPath: /opt/homebrew/bin/mnemon
   # store: legacy-store          # compatibility discovery hint, not a regular routing target
   timeoutMs: 10000
@@ -79,9 +78,9 @@ mnemon:
 
 | Setting | Default | Range | Implementation Semantics |
 |---|---:|---|---|
-| `storageScope` | `global` | `global` / `workspace` / `custom` / `workspaces` | Controls the root for Runtime, Documents, Memory Spaces, and reserved state as one unit |
-| `runtimeUserScope` | `storage` | `storage` / `global` | Keeps USER.md in the selected storage root, or overlays the global USER.md while project MEMORY.md and the other layers stay selected-scope |
-| `dataDir` | unset | absolute path, `~`, or `~/...` | Required for `custom`; optional central root for `workspaces`; legacy configurations that set only this option automatically resolve to `custom` |
+| `storageScope` | `global` | legacy value accepted | Compatibility field only; 3.0 uses one global storage root and ignores it at runtime |
+| `runtimeUserScope` | `storage` | `storage` / `global` | Keeps USER.md in the data directory with MEMORY.md, or uses USER.md from the default global root while MEMORY.md and the other layers stay in the data directory |
+| `dataDir` | unset | absolute path, `~`, or `~/...` | Optional single global storage root; when unset, resolves through `MNEMON_DATA_DIR` and then `~/.mnemon` |
 | `cliPath` | auto-discovered | executable path | Explicitly selects the Mnemon CLI |
 | `store` | unset | `[A-Za-z0-9][A-Za-z0-9_-]*` | Compatibility discovery/preference hint for legacy Stores; semantic operations are routed through Memory Spaces |
 | `timeoutMs` | `10000` | 100–120000 ms | Hard timeout for a single CLI call |
@@ -117,7 +116,7 @@ mnemon:
 
 | `conversationInteraction.saveAction` | `true` | boolean | The **Save to memory** action and confirmation on finished replies; applies at once |
 
-Every value is saved under the `mnemon` entry and applies live. The UI's `mnemon-ui` settings scope is stored as `conversationInteraction`, its `mnemon-view` scope as `memoryView`, and its `mnemon-skills` scope as `skills`. The storage root switches atomically only after the new runtime graph initializes successfully.
+Every value is saved under the `mnemon` entry and applies live. The UI's `mnemon-ui` settings are stored as `conversationInteraction`, and memory composition as `memoryView`. The storage root switches atomically only after the new runtime graph initializes successfully.
 
 Git sync's default author follows the Host's Git identity as resolved in `state/sync/git`; a custom author in `state/sync-git.json` overrides it. The legacy placeholder pair also follows Git, with the placeholder used only for unconfigured fields. See [Git repository sync](../guides/operations.md#git-repository-sync) for precedence and recovery after an author rejection.
 
@@ -205,9 +204,9 @@ DSH owns browser authentication or pairing and Host/Origin validation. Remote pa
 
 For the complete proxy, launch-token, trusted-authority, restart and verification workflow, see [Cloud-hosted WebUI](../guides/operations.md#cloud-hosted-webui).
 
-## Storage Scopes
+## Storage Root
 
-<a id="workspace"></a><a id="workspaces"></a><a id="choose-a-cross-agent-sharing-scope"></a>
+<a id="storage-scopes"></a><a id="workspace"></a><a id="workspaces"></a><a id="choose-a-cross-agent-sharing-scope"></a>
 
 
 3.0 uses a **single global memory root** for Runtime, Documents and Memory Spaces. There are no workspace-scoped or custom-pack sub-libraries at runtime.

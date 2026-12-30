@@ -68,7 +68,7 @@ These recordings come from a real WebUI with the live DeepSeek model answering, 
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/ui-guide.md#the-memory-system"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/en/memory.gif" alt="The Memory System: status, runtime memory, a document, the Memory Spaces graph, then an Agent answer with citations" width="880" /></a>
 </p>
 
-**Compose memory on the Plugins page.** One main strategy, its memory sources and optional enhancements, each switch applying at once. Every component has its own page, and storage, backup and interface settings live here too.
+**Compose memory on the Plugins page.** 3.0 ships the Layered strategy as its only bundled main strategy, with three bundled memory Sources and the Skills tools component, each switch applying at once. Installed third-party extensions can appear under Enhancements. Every component has its own page, and storage, backup and interface settings live here too.
 
 <p align="center">
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/ui-guide.md#on-the-plugins-page"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/en/plugins.gif" alt="DSH's Plugins page, then dsh-tingfeng's page: memory composition, the main strategy menu, the Layered strategy's and Memory Spaces' pages, then storage and interface" width="880" /></a>
@@ -105,7 +105,7 @@ npx @deepseek-ai/dsh web
 2. Open **Memory System** in the sidebar. **Status** shows each memory component and Provider.
 3. Tell a conversation something to remember. The turn memory bar under the reply lists what the turn read and wrote, and the brain mark saves a reply to memory.
 4. **Mnemon CLI is bundled in the package**: default Mnemon Native works out of the box with no global install. Set `cliPath` only if you want to point at your own CLI build.
-5. Choose the main strategy and enhancements under **Plugins → dsh-tingfeng**.
+5. Inspect the Layered main strategy, its bundled memory Sources and any installed third-party enhancements under **Plugins → dsh-tingfeng**.
 
 dsh-tingfeng `3.0.0` supports DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and requires Node.js `>=22.13.0`; DSH `0.2.x` is no longer supported. When upgrading from a 0.2 profile, upgrade DSH at the same time and read the [3.0 migration notes](docs/en/guides/migration-3.0.md) (中文：[3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)).
 
@@ -221,7 +221,7 @@ The verification method behind all of this (14 rounds of red-teaming, the probes
 
 ## Official plugins
 
-The Starter pins a tested combination of independently versioned packages. One main strategy runs at a time; the enhancements are off until you turn them on.
+The Starter pins a tested combination of independently versioned packages. 3.0 ships the Layered main strategy, three memory Sources (Runtime memory, Documents, Memory Spaces), the Skills tools component and the bundled local Mnemon Native Provider; it bundles no enhancement packages, while installed third-party extensions can appear under Enhancements.
 
 | Package | Role | Default |
 |---|---|---|

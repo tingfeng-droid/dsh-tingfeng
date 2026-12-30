@@ -181,7 +181,7 @@ dsh plugin --profile web remove dsh-tingfeng
 - For 24 hours after a release, pnpm 11 keeps `update` on the installed version; add the new version by name instead, as [Common problems](#common-problems) describes.
 - In the WebUI and the desktop app, **Memory System → Status → Check versions → Update** installs the exact new version, as `dsh plugin add dsh-tingfeng@<version>` would, so the 24-hour rule does not hold it back. On DSH 0.2.1, dsh-tingfeng 0.5.30 and earlier stop there with `already-installed` instead. Update from them once: for the WebUI, quit DSH, run `dsh plugin --profile web add dsh-tingfeng@<version>` and start DSH again; in the desktop app, uninstall dsh-tingfeng on the Plugins page and add it again with **Add plugin** as `dsh-tingfeng@<version>`. See [Version checks and updates](./operations.md#version-checks-and-updates).
 - Before you move to another DSH release, follow the [upgrade order](../reference/compatibility.md#upgrade-order).
-- Uninstalling removes the plugin registration, never your memory data in global, workspace or custom roots.
+- Uninstalling removes the plugin registration, never your memory data in the configured data directory or default global root.
 
 ### Cloud access
 

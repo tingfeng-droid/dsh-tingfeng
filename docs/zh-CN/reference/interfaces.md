@@ -8,21 +8,21 @@
 
 产品统一使用**记忆空间（memory space）**。Source 导出 `MemorySpace`、`MemorySpaceView`、`MemorySpaceCatalog` 及对应的请求和元数据类型；已发布的 `MemoryBody*` 类型作为弃用别名保留，数据形状不变。
 
-既有 v0.5.x 标识，如 `body-directory`、`memoryBodyId`、`body-directory` 和 `memoryBodyId` / `memoryBodyIds`，仍表示记忆空间。为兼容已安装的工具、Source 页面、Provider 适配器和持久化的 Document/Pack 来源信息，这些标识保持稳定；`.dsh-memory-bodies.json` 文件名与其中的 `bodies` 字段也继续保留。术语调整不会重命名用户创建的空间、修改 ID、移动数据库或改变访问授权。
+既有 v0.5.x 标识，如 `body-directory`、`memoryBodyId` 和 `memoryBodyIds`，仍表示记忆空间。为兼容已安装的工具、Source 页面、Provider 适配器和持久化的 Document/Pack 来源信息，这些标识保持稳定；`.dsh-memory-bodies.json` 文件名与其中的 `bodies` 字段也继续保留。术语调整不会重命名用户创建的空间、修改 ID、移动数据库或改变访问授权。
 
 ## 用户界面入口
 
 | 入口 | 默认 | 说明 |
 |---|---:|---|
 | Sidebar | 是 | 左侧栏的“记忆系统”工作台：状态、运行时、档案、记忆空间 |
-| 会话标签页 | 否 | 在会话内打开同一工作台，自动跟随所属会话的范围 |
+| 会话标签页 | 否 | 在会话内打开同一工作台，跟随所属会话的工作区上下文 |
 | 本回合记忆 | 是 | 已完成回合下方的记忆工具摘要；展开后可跳到对应页面 |
-| 存入记忆 | 是 | 已定稿助手回复旁的操作；确认后调用监督写入 |
+| 存入记忆 | 是 | 已定稿助手回复旁的操作；确认后调用 `supervise`，Host 将候选逐字机械直写到 `default` 记忆空间并返回落定回执，不启动任务 Agent，也不做 LLM 改写 |
 | 插件页中的 dsh-tingfeng 页面 | 是 | 记忆组合、组件页面、存储、界面与备份 |
 | `/mnemon` | — | 对话命令入口 |
 | 模型工具 | — | Root Agent 的结构化读写入口 |
 
-`displayMode` 选择 `sidebar`（默认）或 `builtin`（会话标签页）；`tabEnabled` 控制所选入口是否显示。会话标签页不展示 Sidebar 的范围控件。对话内两个快捷入口在**界面**中分别开关，通过 `mnemon-ui` 设置范围保存。
+`displayMode` 选择 `sidebar`（默认）或 `builtin`（会话标签页）；`tabEnabled` 控制所选入口是否显示。会话标签页跟随所属会话的工作区上下文，不展示 Sidebar 的工作区选择控件。对话内两个快捷入口在**界面**中分别开关，通过 `mnemon-ui` 设置命名空间保存为 `conversationInteraction`。
 
 ## Profile 能力面
 
@@ -30,10 +30,9 @@
 |---|---:|---:|
 | 运行时上下文与生命周期提示 | 是 | 是 |
 | 模型工具与独立任务 Agent | 是 | 是 |
-| `workspace` 范围按 Agent cwd 路由 | 是 | 是 |
+| 以会话 cwd 作为工作区上下文（供档案/sourcePaths 与保留的任务 Agent 使用；存储固定单一全局根） | 是 | 是 |
 | Sidebar / 对话操作 | 是 | 否 |
 | Host 到客户端 RPC | 是 | 否 |
-| Agent idle 后的延迟评分审查 | Host 持续运行时执行 | 一次性进程退出时取消 |
 
 Headless 会获得完整模型工具面。它把命令行任务作为普通用户消息提交，不提供交互式斜杠命令分发；Agent 进入 idle 前已经完成的显式和模型引导写入会持久化。
 
@@ -99,10 +98,10 @@ Headless 会获得完整模型工具面。它把命令行任务作为普通用�
 
 - 空 `/mnemon` 等价于 `status`。
 - `status` 是确定性读取，不启动模型。
-- `recall`、`related` 通过命令所在 live Agent 的限定 Source 路由直接读取，不启动 worker；`remember`、`forget` 使用该 Agent 作为写入 worker 的 parent。
+- `recall`、`related` 通过命令所在 live Agent 的限定 Source 路由直接读取，不启动 worker；`remember`、`forget` 由 Host 机械写入 `default` 记忆空间（`commands.ts:87-105`，`runMechanicalMemoryMutation`），不启动任务 Agent，也不经过 worker 摘要。
 - 命令 recall 最多返回 10 条。
 - `forget` 必须接收一个不含空格的精确 ID。
-- `forget` 仅在收到 `forgotten` 回执时报告删除成功；跳过、失败或未确认的结果返回错误并附 worker 摘要。
+- `forget` 仅在收到 `forgotten` 回执时报告删除成功；跳过、失败或未确认的结果返回错误并附操作结果摘要。
 
 ## 界面注册
 
@@ -111,28 +110,28 @@ Mnemon 在 DSH 中展示的一切都注册到 DSH 自己的界面区域。对话
 | DSH 区域 | 注册 | 行为 |
 |---|---|---|
 | `conversation.chat.turnTail` | list，`id=dsh-tingfeng/turn-tail` | 通过 `turn-activity` 汇总完成回合中的 `mnemon_*` 调用，以及工具活动元数据中每次调用读到或写入的内容；无活动或未完成回合不渲染 |
-| `conversation.chat.turnTail` | list，`id=dsh-tingfeng/skill-tail` | `skills.hints` 开启时：通过 `skill-activity` 列出每个完成回合用到的技能，以及随后复盘的状态和仍在等待的建议；没有内容的回合不渲染 |
-| `conversation.chat.assistant-actions` | list，`id=mnemon-save` | 通过 `assistant-message` 读取已定稿文本；只在用户确认后调用 `supervise` |
+| `conversation.chat.assistant-actions` | list，`id=mnemon-save` | 通过 `assistant-message` 读取已定稿文本；确认后调用 `supervise`，把候选逐字机械写入 `default` 记忆空间 |
 | `conversation.session.header.lineage` | DSH 官方条目的低优先级副本 | 任务 Agent 会话页眉只统计该 Agent 自己的 token，不含其 fork 来源的日志 |
 | `plugins.bundle.config` | keyed，`dsh-tingfeng` | 插件页中 dsh-tingfeng 页面上的全部配置 |
 | `plugins.row.config` | keyed，`dsh-tingfeng#<row>` | 每个随包组件的行打开的页面，含该组件注册的设置 |
 | `plugins.detail.actions` | list，`id=dsh-tingfeng/open-workspace` | 从插件详情页打开记忆系统 |
-| `sidebar.panellist` 与 `main` | `id=mnemon-skills` | `skills.sidebar` 开启时：技能管理在记忆系统之后的独立侧边栏入口与页面，此时记忆系统不再显示技能管理页 |
+
+技能管理是工具组件，页面位于记忆系统的 **工具** 组；不存在单独的技能侧边栏入口。
 
 Mnemon 自己声明两个 keyed 区域，都以组件包名为键：`mnemon.component.settings` 渲染在该组件的页面上，`mnemon.component.status` 是它在状态页上的卡片。官方组件与第三方组件都通过这两个区域注册，见[插件开发](../development/extensions.md)。
 
-`assistant-message` 读取的候选可编辑，长回复会按界面上限截取；确认后会启动独立任务 Agent，写入结果以它的落定回执为准。
+`assistant-message` 读取的候选可编辑，长回复会按界面上限截取；确认后调用 `supervise`，Host 将候选逐字机械写入 `default` 记忆空间并返回落定回执，不启动任务 Agent。
 
 ## 工作区路由
 
 Web 工作台请求携带 `sessionId` 和可选 `workspaceId`。Host 只接受 `workspaceRegistry` 已登记的 ID：
 
-- 确定性读取与人工维护可以路由到 `workspaceId` 选择的查看根；
-- Agent、工具、命令和生命周期仍按 `sessionId` 对应 Agent cwd 路由；
-- `status.workspaceContext` 返回 selected / effective roots 与 `aligned`；
-- 工作台发起的独立任务 Agent 使用查看工作区，不要求当前主会话与其对齐；对话工具仍使用所属会话的 cwd 和本轮 View，不借用工作台的查看范围。
+- 确定性读取与人工维护可以路由到 `workspaceId` 指定的查看工作区（workspace context），它不是存储根目录；
+- Agent、工具、命令和生命周期使用 `sessionId` 对应的工作区上下文；
+- `status.workspaceContext` 返回 selected / effective 工作区路径与 `aligned`；
+- 工作台发起的独立任务 Agent 使用查看工作区，不要求当前主会话与其对齐；对话工具仍使用所属会话的 cwd 和本轮 View，不借用工作台的查看上下文。
 
-Headless 等没有 Web 工作区目录的 profile 不提供任意查看目标；Agent 执行仍直接根据 session cwd 路由 `workspace` 范围。
+Headless 等没有 Web 工作区目录的 profile 不提供任意查看目标；Agent 执行以 session cwd 作为工作区上下文，存储固定为单一全局根目录。
 
 ## RPC 通道
 
@@ -171,7 +170,6 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 | `list` / `entities` | 内容列表与实体聚合 |
 | `search` / `agent-search` / `related` | 直接检索、证据回答与关系遍历 |
 | `turn-activities` / `turn-activity` | 会话或单回合的记忆工具活动 |
-| `skill-activity` | 一段对话按回合列出的技能使用，以及随后每次复盘的状态（scheduled、reviewing、suggested、nothing、error）和仍在等待的建议；有在线 Agent 时由它回答，从历史记录重新打开的对话则读取已存储的会话 |
 | `assistant-message` | 按 messageId 读取已定稿助手文本 |
 | `source-management-catalog` / `source-management-read` / `source-assistance` | 通用 Source 管理：实例目录、声明的读取操作与只读辅助检索 |
 
@@ -185,13 +183,13 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 |---|---|
 | `runtime-memory` | 运行时记忆修改 |
 | `document` | create / update / archive |
-| `supervise` | 用独立任务 Agent 处理候选并返回落定回执 |
+| `supervise` | 将候选逐字机械写入 `default` 记忆空间并返回落定回执（不启动任务 Agent，不调用模型） |
 | `remember` / `link` / `forget` | 长期语义写入、关系与软删除 |
 | `body-create` / `body-update` / `body-delete` / `body-merge` | 创建或连接、编辑、确认后的 Native 删除或远程断开，以及合并记忆空间 |
 | `body-metadata-maintain` | 由任务 Agent 刷新 1 到 20 个 active 记忆空间的名称与说明 |
 | `provider-service-update` | 更新单个 Provider 服务；凭据仅在 Host 保存，响应脱敏 |
 | `embedding-fill` | 为一个 Mnemon Native 空间补齐缺少的向量，使用 Host 的存储根目录与嵌入设置；最多运行一分钟，每步最多十秒，返回补齐与仍缺少的数量 |
-| `source-management-mutate` / `source-assistance` | 通用 Source 管理 mutation，以及按 Source 当前修订确认的 Host 辅助操作；技能管理的辅助操作是 `skill-draft`、`skill-backtest`、`skill-derive-cases` 与 `skill-review-now`，均由任务 Agent 执行 |
+| `source-management-mutate` / `source-assistance` | 通用 Source 管理 mutation，以及按 Source 当前修订确认的 Host 辅助操作。技能管理使用确定性的 Host/Source 本地文件管理操作，不经过任务 Agent：读操作 `overview`、`read`、`file`、`trash-preview`、`preview`、`staged`、`staged-file`；写操作 `save`、`invocation`、`rename`、`rollback`、`remove`、`restore`、`purge`、`empty-trash`、`stage`、`install`、`discard-staged`（`src/host/rpc.ts:570-571,579`） |
 | `version-update` | 更新明确组件；Host 固定命令与参数 |
 
 `provider-services` 通过读通道返回脱敏目录。设置编辑器只知道哪些凭据字段已经配置；保存新的值或显式清除字段，不回读已保存的凭据值。
@@ -286,7 +284,7 @@ Core 发布 `ctx.mnemonMemory: MnemonMemoryService`，实际服务只提供 `ins
 | `dsh-tingfeng-source-memory-spaces/provider-sdk` | Memory Spaces 自己的 Provider 子模块协议 |
 | `dsh-tingfeng-source-memory-spaces/testing` | Provider 驱动测试夹具 |
 
-通用模型工具 具名模型工具、具名模型工具 只执行当前 View 内的 route/offer；原有具名工具保留默认工作流。具名工具作用于其 Source 类型的 Starter 实例（Entry `mnemon-source-<type>`，嵌套在 include 下时也是），或该类型唯一的 Source。多个运行时 Source 都提供 `mutate` 时，`mnemon_runtime_memory` 写入 Starter 的运行时 Source；否则写入 View 唯一允许它写的那个。其他实例的 offer 由 View 列出，供 具名模型工具 使用。浏览器管理使用 `source-management-catalog`、`source-management-read`、`source-management-mutate` 与可选 `source-assistance`，Host/Source 检查实例、确认、修订与当前权限。内部 RPC 名称不是插件 SDK，页面应使用限定实例的管理客户端。见[插件开发](../development/extensions.md)。
+通用模型工具与具名模型工具只执行当前 View 内的 route/offer；原有具名工具保留默认工作流。具名工具作用于其 Source 类型的 Starter 实例（Entry `mnemon-source-<type>`，嵌套在 include 下时也是），或该类型唯一的 Source。多个运行时 Source 都提供 `mutate` 时，`mnemon_runtime_memory` 写入 Starter 的运行时 Source；否则写入 View 唯一允许它写的那个。其他实例的 offer 由 View 列出，供 具名模型工具 使用。浏览器管理使用 `source-management-catalog`、`source-management-read`、`source-management-mutate` 与可选 `source-assistance`，Host/Source 检查实例、确认、修订与当前权限。内部 RPC 名称不是插件 SDK，页面应使用限定实例的管理客户端。见[插件开发](../development/extensions.md)。
 
 ## 国际化范围
 

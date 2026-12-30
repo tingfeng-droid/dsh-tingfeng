@@ -3,11 +3,11 @@ import type { JSX } from 'react'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { CATEGORIES, type Category, type MemorySpaceView } from '../contracts.ts'
 import type { MemorySpacesPageClient } from './api.ts'
-import { message, SidebarModal, EmptyState, SelectField, TaskAgentTag, WriteReceipt } from 'dsh-tingfeng/client'
+import { message, SidebarModal, EmptyState, SelectField, WriteReceipt } from 'dsh-tingfeng/client'
 import { categoryLabel } from './widgets.tsx'
 
 /** `embeddingManaged`, from this Source's status, words a memory saved without a vector; left out, the receipt keeps the caution. */
-export function RememberPage(props: { client: MemorySpacesPageClient; agentAvailable: boolean; memoryBodies: MemorySpaceView[]; writeEnabled: boolean; seed: string; embeddingManaged?: boolean | undefined; onMutate: () => void; onClose: () => void; onView?: () => void }): JSX.Element {
+export function RememberPage(props: { client: MemorySpacesPageClient; rememberAvailable: boolean; memoryBodies: MemorySpaceView[]; writeEnabled: boolean; seed: string; embeddingManaged?: boolean | undefined; onMutate: () => void; onClose: () => void; onView?: () => void }): JSX.Element {
   const t = useT()
   const rememberFormId = useId()
   const candidateId = useId()
@@ -28,14 +28,15 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
     if (memoryBodyId === '' && props.memoryBodies.length > 0) setMemoryBodyId((props.memoryBodies.find(body => body.active) ?? props.memoryBodies[0])!.id)
   }, [memoryBodyId, props.memoryBodies])
   const selectedMemoryBody = props.memoryBodies.find(body => body.id === memoryBodyId)
-  const candidate = content.trim()
+  const candidate = content
+  const empty = candidate.trim() === ''
   // A receipt answers one text: sending the same text again waits for an edit.
   const answered = outcome !== null && outcome.content === candidate
   const busy = supervising || saving
 
   const supervise = async (event: FormEvent) => {
     event.preventDefault()
-    if (candidate === '' || !props.agentAvailable || answered || busy) return
+    if (empty || !props.rememberAvailable || answered || busy) return
     setSupervising(true); setOutcome(null)
     try {
       const response = await props.client.supervise(candidate)
@@ -46,7 +47,7 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
 
   const manualSave = async (event: FormEvent) => {
     event.preventDefault()
-    if (candidate === '' || busy) return
+    if (empty || busy) return
     setSaving(true); setOutcome(null)
     try {
       const response = await props.client.remember({ content: candidate, category, importance, tags: tags.split(',').map(value => value.trim()).filter(Boolean), entities: entities.split(',').map(value => value.trim()).filter(Boolean), source: 'user', ...(memoryBodyId === '' ? {} : { memoryBodyId }) })
@@ -58,10 +59,10 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
 
   const composer = <section className={css.supervisedComposer}>
     <form id={rememberFormId} className={css.supervisedForm} onSubmit={event => void supervise(event)}>
-      <div className={css.candidateHeading}><button type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', padding: 0, cursor: 'pointer' }} aria-expanded={composerOpen} aria-controls={candidateId} onClick={() => setComposerOpen(open => !open)}><label htmlFor={candidateId}>{t('remember.candidate')}</label><span>{composerOpen ? '收起输入框' : '展开输入框'}</span></button><TaskAgentTag available={props.agentAvailable} /></div>
+      <div className={css.candidateHeading}><button type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, background: 'transparent', color: 'inherit', font: 'inherit', padding: 0, cursor: 'pointer' }} aria-expanded={composerOpen} aria-controls={candidateId} onClick={() => setComposerOpen(open => !open)}><label htmlFor={candidateId}>{t('remember.candidate')}</label><span>{composerOpen ? '收起输入框' : '展开输入框'}</span></button></div>
       <div hidden={!composerOpen} data-remember-editor={composerOpen ? 'open' : 'closed'}>
       <textarea id={candidateId} title={t('remember.placeholder')} value={content} onChange={event => setContent(event.target.value)} maxLength={8000} rows={8} placeholder={t('remember.placeholder')} />
-      {!props.agentAvailable && <p className={css.sessionHint}>{t('remember.taskAgentHint')}</p>}
+      {!props.rememberAvailable && <p className={css.sessionHint}>{t('remember.sessionHint')}</p>}
       {outcome !== null && <WriteReceipt action={outcome.action} summary={outcome.summary} error={outcome.error} unembedded={outcome.unembedded} embeddingManaged={outcome.embeddingManaged} onView={props.onView} />}
       </div>
     </form>
@@ -78,10 +79,10 @@ export function RememberPage(props: { client: MemorySpacesPageClient; agentAvail
           <label className={css.fieldWide}>{t('remember.entities')}<input value={entities} onChange={event => setEntities(event.target.value)} placeholder="SQLite, DSH" /></label>
           <label className={css.fieldWide}>{t('remember.tags')}<input value={tags} onChange={event => setTags(event.target.value)} placeholder="architecture, local-first" /></label>
         </div>
-        <div className={css.manualActions}><p>{t('remember.advancedText')}</p><button type="submit" className={css.secondaryButton} disabled={busy || candidate === '' || memoryBodyId === '' || answered}>{saving ? t('remember.saving') : t('remember.advancedAction')}</button></div>
+        <div className={css.manualActions}><p>{t('remember.advancedText')}</p><button type="submit" className={css.secondaryButton} disabled={busy || empty || memoryBodyId === '' || answered}>{saving ? t('remember.saving') : t('remember.advancedAction')}</button></div>
       </form>
     </details>
   </section>
 
-  return <SidebarModal title={t('remember.title')} description={t('remember.description')} busy={busy} onClose={props.onClose} footer={props.writeEnabled ? <div className={css.modalFooterActions}><button type="button" data-dialog-close className={css.secondaryButton} disabled={busy} onClick={props.onClose}>{t(outcome === null ? 'common.cancel' : 'common.close')}</button><button type="submit" form={rememberFormId} className={css.primaryButton} disabled={busy || candidate === '' || !props.agentAvailable || answered}>{supervising ? t('remember.processing') : t('remember.action')}</button></div> : undefined}>{props.writeEnabled ? composer : <EmptyState glyph="⊘" title={t('remember.readOnlyTitle')}>{t('remember.readOnlyText')}</EmptyState>}</SidebarModal>
+  return <SidebarModal title={t('remember.title')} description={t('remember.description')} busy={busy} onClose={props.onClose} footer={props.writeEnabled ? <div className={css.modalFooterActions}><button type="button" data-dialog-close className={css.secondaryButton} disabled={busy} onClick={props.onClose}>{t(outcome === null ? 'common.cancel' : 'common.close')}</button><button type="submit" form={rememberFormId} className={css.primaryButton} disabled={busy || empty || !props.rememberAvailable || answered}>{supervising ? t('remember.processing') : t('remember.action')}</button></div> : undefined}>{props.writeEnabled ? composer : <EmptyState glyph="⊘" title={t('remember.readOnlyTitle')}>{t('remember.readOnlyText')}</EmptyState>}</SidebarModal>
 }

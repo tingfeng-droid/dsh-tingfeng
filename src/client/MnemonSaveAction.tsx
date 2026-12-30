@@ -7,7 +7,7 @@ import type { MnemonKey } from './locales.ts'
 import type { MnemonClientContext } from './dsh-context.ts'
 import { MemoryIcon } from './memory-icon.tsx'
 import { humanBytes, message } from './page-kit.tsx'
-import { SelectField, TaskAgentTag, WriteReceipt, writeOutcome, type FieldOption } from './page-controls.tsx'
+import { SelectField, WriteReceipt, writeOutcome, type FieldOption } from './page-controls.tsx'
 import { NATIVE_PROVIDER_ID } from './memory-spaces-client.ts'
 import css from './MnemonSaveAction.module.css'
 
@@ -22,7 +22,7 @@ interface MnemonSaveActionProps {
   t: (key: MnemonKey, params?: Record<string, unknown>) => string
 }
 
-/** Where a candidate goes: a task Agent decides, or the user names the place. */
+/** Where a candidate goes: the default Memory Space, a working-memory target, or a named Memory Space. */
 type SaveDestination = 'agent' | 'runtime:memory' | 'runtime:user' | `space:${string}`
 
 /** A summary the dialog writes itself, rendered in the language of the moment. */
@@ -33,7 +33,7 @@ interface SaveNote {
   place?: MnemonKey
 }
 
-/** What the task Agent, or the chosen place, did with the text it was given. */
+/** What Host mechanical writing, or the chosen place, did with the text it was given. */
 interface SaveOutcome {
   /** The candidate and place the outcome answers; sending them again waits for an edit or another place. */
   content: string
@@ -65,9 +65,10 @@ function isRuntimePlace(destination: SaveDestination): destination is RuntimePla
 /**
  * The places a candidate can go. A layer takes it while it is on, its Source
  * runs and its writes are not switched off. What the status does not say
- * counts as available, so a partial status never hides the task Agent.
+ * counts as available, so a partial status never hides a usable destination.
+ * The default destination uses the mechanical `supervise` write, not a task Agent.
  */
-function saveDestinations(status: Partial<StatusView> | undefined, taskAgent: boolean | undefined, t: Translate): Array<FieldOption<SaveDestination>> {
+function saveDestinations(status: Partial<StatusView> | undefined, t: Translate): Array<FieldOption<SaveDestination>> {
   const system = status?.memorySystem
   const takes = (sourceTypeId: string): boolean => {
     const layer = system?.configuration.layers[sourceTypeId]
@@ -79,10 +80,10 @@ function saveDestinations(status: Partial<StatusView> | undefined, taskAgent: bo
   // Active spaces, as the Agent sees them. A Mnemon Native space takes writes only while its CLI is found.
   const spaces = spacesOn ? (status?.memoryBodies ?? []).filter(body => body.active !== false && body.providerEnabled !== false && body.provider.capabilities.remember
     && ((body.provider.typeId ?? body.provider.id) !== NATIVE_PROVIDER_ID || status?.commandFound !== false)) : []
-  // The task Agent writes to Memory Spaces only: it needs one, or a ready Provider to create one with.
+  // The default destination writes to Memory Spaces only: it needs one, or a ready Provider to create one with.
   const providerReady = spaces.length > 0 || status?.commandFound !== false || (status?.providerServices ?? []).some(provider => provider.enabled && provider.configured)
   return [
-    { value: 'agent', label: t('saveAction.to.agent'), detail: t('saveAction.to.agentDetail'), disabled: taskAgent === false || !spacesOn || !providerReady },
+    { value: 'agent', label: t('saveAction.to.agent'), detail: t('saveAction.to.agentDetail'), disabled: !spacesOn || !providerReady },
     ...(runtimeOn ? (Object.keys(RUNTIME_PLACES) as RuntimePlace[]).map(value => ({ value, label: t(RUNTIME_PLACES[value]) })) : []),
     ...spaces.map(body => ({ value: `space:${body.id}` as const, label: body.name, detail: t('saveAction.to.space', { provider: body.provider.label }) })),
   ]
@@ -138,7 +139,7 @@ async function saveDirectly(client: MnemonClient, destination: Exclude<SaveDesti
  * file keeps its entries within 70% of its limit, less the new one.
  */
 function runtimePlaceNote(destination: SaveDestination, content: string, usage: RuntimeUsage | undefined, taskAgent: boolean | undefined, agentOpen: boolean, t: Translate): { text: string; blocked: boolean } | undefined {
-  if (!isRuntimePlace(destination) || content === '') return undefined
+  if (!isRuntimePlace(destination) || content.trim() === '') return undefined
   const user = destination === 'runtime:user'
   const target = t(RUNTIME_PLACES[destination])
   const entry = content.replace(/\s+/gu, ' ')
@@ -158,7 +159,7 @@ function runtimePlaceNote(destination: SaveDestination, content: string, usage: 
   const used = humanBytes(room.used)
   const limit = humanBytes(room.limit)
   if (user) {
-    // A full profile is condensed by a task Agent, and keeps no archive.
+    // A full profile is condensed by the background task model, and keeps no archive.
     if (taskAgent === false) return { text: t('saveAction.place.userFull'), blocked: true }
     if (keep === 0) return { text: t('saveAction.place.userTooLong', { size: humanBytes(bytes), max: humanBytes(Math.max(0, kept)) }) + orAgent, blocked: true }
     return { text: t('saveAction.place.userCondense', { used, limit, keep: humanBytes(keep) }), blocked: false }
@@ -167,10 +168,11 @@ function runtimePlaceNote(destination: SaveDestination, content: string, usage: 
 }
 
 /**
- * Save-to-memory action on finalized assistant messages. A task Agent decides
- * whether the (editable) reply is worth keeping and where it goes, or the user
- * names the place and the text goes there through that place's own write. The
- * dialog shows the same receipt as Save to memory on the Memory Spaces page.
+ * Save-to-memory action on finalized assistant messages. The default
+ * destination mechanically writes the (editable) reply verbatim to the
+ * `default` Memory Space through `supervise`, or the user names another place
+ * and the text goes there through that place's own write. The dialog shows the
+ * same receipt as Save to memory on the Memory Spaces page.
  */
 export const MnemonSaveAction = memo(function MnemonSaveAction({ messageId, sessionId, connection, settingsScope, localeRuntime, t }: MnemonSaveActionProps): JSX.Element {
   const subscribeLocale = useCallback((listener: () => void) => localeRuntime.subscribe(listener), [localeRuntime])
@@ -255,10 +257,10 @@ export const MnemonSaveAction = memo(function MnemonSaveAction({ messageId, sess
     return () => { alive = false }
   }, [open, connection, sessionId, messageId, managementWritable])
 
-  const content = candidate?.trim() ?? ''
-  const options = saveDestinations(status, taskAgent, t)
+  const content = candidate ?? ''
+  const options = saveDestinations(status, t)
   const usable = options.filter(option => option.disabled !== true)
-  // The user's choice, else the first place open: the task Agent while it can write, then working memory.
+  // The user's choice, else the first usable place: the default destination while it can write, then working memory.
   const destination: SaveDestination = chosen ?? usable[0]?.value ?? 'agent'
   const selected = options.find(option => option.value === destination)
   const runtimeTarget = isRuntimePlace(destination) ? destination : undefined
@@ -282,7 +284,7 @@ export const MnemonSaveAction = memo(function MnemonSaveAction({ messageId, sess
   const answered = outcome !== null && outcome.error === undefined && outcome.content === content && outcome.destination === destination
   // A working-memory place waits for its usage, so its note comes before the save.
   const placeReady = runtimeTarget === undefined || usage !== undefined
-  const canSubmit = content !== '' && !submitting && writeEnabled === true && selected !== undefined && selected.disabled !== true
+  const canSubmit = content.trim() !== '' && !submitting && writeEnabled === true && selected !== undefined && selected.disabled !== true
     && placeReady && placeNote?.blocked !== true && !answered
 
   const submit = (): void => {
@@ -301,7 +303,7 @@ export const MnemonSaveAction = memo(function MnemonSaveAction({ messageId, sess
         (reason: unknown) => ({ content, destination: target, error: message(reason) }))
       .then((result: SaveOutcome) => {
         inFlightRef.current = undefined
-        // The task Agent's request is keyed by its reply and can be sent again
+        // A successful default write is keyed by its reply and can be sent again
         // safely. A direct write has no such guard, so a dialog opened again
         // meanwhile, or later, still gets its receipt.
         if (openRef.current && (target !== 'agent' || requestVersionRef.current === requestVersion)) setOutcome(result)
@@ -363,7 +365,6 @@ export const MnemonSaveAction = memo(function MnemonSaveAction({ messageId, sess
           <div className={css.candidate}>
             <div className={css.candidateHeading}>
               <label htmlFor={candidateId}>{t('saveAction.candidate')}</label>
-              {writeEnabled === true && !direct && taskAgent !== undefined && usable.length > 0 && <TaskAgentTag available={taskAgent && selected?.disabled !== true} t={t} />}
             </div>
             <textarea id={candidateId} rows={12} value={candidate} onChange={event => setCandidate(event.target.value)} autoFocus />
             {truncated && <small className={css.truncated}>{t('saveAction.truncated', { limit: PREVIEW_LIMIT })}</small>}

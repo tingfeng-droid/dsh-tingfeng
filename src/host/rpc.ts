@@ -101,11 +101,12 @@ const ASSISTANCE: Record<string, readonly string[]> = {
   'documents': ['mutate', 'archive'],
   'memory-spaces': ['agent-search', 'supervise', 'body-create', 'body-metadata-maintain'],
 }
+const MECHANICAL_ASSISTANCE = new Set(['mutate', 'supervise', 'archive'])
 function assistance(source: MemorySourceManagementInstance, lifecycle?: MnemonLifecycle, runtime?: ScopedRuntime): readonly string[] {
   const controls = source.sourceTypeId === 'memory-spaces' ? ['activation'] : []
   if (lifecycle === undefined || !isDefaultSourceInstance(source.sourceInstanceKey, source.sourceTypeId)) return controls
   const taskAvailable = lifecycle.snapshot(runtime?.scope.sessionId, runtime?.scope.workspaceId).taskAgentAvailable
-  return [...controls, ...(ASSISTANCE[source.sourceTypeId] ?? []).filter(operation => operation === 'mutate' || taskAvailable)]
+  return [...controls, ...(ASSISTANCE[source.sourceTypeId] ?? []).filter(operation => MECHANICAL_ASSISTANCE.has(operation) || taskAvailable)]
 }
 async function catalog(runtime: ScopedRuntime, lifecycle?: MnemonLifecycle) {
   if (runtime.graph.memoryComposition.current() === undefined) return { generationId: 'unavailable', sources: [] }
@@ -157,8 +158,8 @@ async function assisted(runtime: ScopedRuntime, lifecycle: MnemonLifecycle, type
       try {
         return await runtime.source(typeId).mutate('mutate', request, signal)
       } catch (error) {
-        // A conversation whose Agent is not loaded makes room as its Agent would:
-        // a task Agent archives the least recently used Document, then writes.
+        // A conversation whose Agent is not loaded makes room mechanically:
+        // mutateDocumentTask archives the least recently used Document without a model, then writes.
         if (!runtime.aligned || sessionId === '' || !sourceFailure(error, 'document-capacity')) throw error
         return lifecycle.mutateDocumentTask(sessionId, request, workspaceRoot, signal)
       }

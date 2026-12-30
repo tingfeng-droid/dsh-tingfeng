@@ -17,7 +17,7 @@ config:
       instanceId: local-facts
 ```
 
-The host must already provide `ctx.mnemonMemory`; a Strategy decides how this Source enters the LLM View. For programmatic composition, import `installMemorySpaces` and pass explicit typed child modules. It returns `Promise<void>`; no private Host or Snapshot escapes. Omitting the child list is an error, not automatic dependency discovery. The default `dsh-tingfeng` bundle supplies the existing nine Providers and existing storage settings separately.
+The host must already provide `ctx.mnemonMemory`; a Strategy decides how this Source enters the LLM View. For programmatic composition, import `installMemorySpaces` and pass explicit typed child modules. It returns `Promise<void>`; no private Host or Snapshot escapes. Omitting the child list is an error, not automatic dependency discovery. The default `dsh-tingfeng` bundle supplies the bundled local Mnemon Native Provider and the Starter's storage settings separately.
 
 Host archive workflows can read `body-directory` with `{ writeScope: { viewId, grant } }`, using `MemorySpaceWriteScopeRequest` from `./contracts`. The optional catalog `writeScope` returns the View id, exact Source instance and authorized `memoryBodyIds`; it shares `remember` authority for known namespaces and spaces created by that View. Empty scopes remain empty. The Host must bind the input to its initiating View and Source, validate the response identity, and recheck live capabilities before writing. Older Sources that omit the response require a conservative pinned-namespace fallback; read grants must never be interpreted as unlimited authority.
 
@@ -29,7 +29,7 @@ The `./contracts` entry names the Native layout under a storage root (`data/<spa
 
 ## Configuration ownership
 
-The public package entry exports `resolveEmbedding`, `resolvePersistenceStrategy`, and `resolveRecallQuality`. They validate and normalize this Source's settings without I/O or mounting a Fiber. The Starter uses the same rules and recall defaults; it still owns legacy setting keys, storage scope, and its Host timeout policy. Independent Source configuration retains its own instance defaults and timeout limits.
+The public package entry exports `resolveEmbedding`, `resolvePersistenceStrategy`, and `resolveRecallQuality`. They validate and normalize this Source's settings without I/O or mounting a Fiber. The Starter uses the same rules and recall defaults; the Starter/Host owns the single global storage root (legacy `storageScope` and `customPacks` are accepted and ignored) and its Host timeout policy. Independent Source configuration retains its own instance defaults and timeout limits; the Source has no storage-scope semantics.
 
 The `./contracts` entry exports `MEMORY_PLACEMENT_CAPABILITIES`, the capabilities a persistence strategy's rules may require of a Provider, from which the `MemoryPlacementCapability` type is derived. `resolvePersistenceStrategy` accepts exactly these, and the Starter's settings schema takes the same list.
 

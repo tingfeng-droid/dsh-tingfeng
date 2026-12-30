@@ -46,7 +46,7 @@ const id = workspaceStorageId(workspace)
 
 Both require an absolute path without NUL characters. Canonicalization resolves existing symlinks/junctions and retains not-yet-created descendants under their nearest existing ancestor. Filesystem errors other than a missing path propagate; a file cannot be an ancestor of a missing descendant. An existing file path retains its existing identity, so these helpers are not directory validators.
 
-`workspaceStorageId` returns the lowercase SHA-256 hex digest of the canonical path. In the built-in `storageScope: "workspaces"` layout it identifies the directory under `<central root>/workspaces/`. It depends on this machine's resolved path, not a portable project ID: moving a workspace can select a different ID. Neither helper creates, migrates or deletes files, discovers the configured storage root, or grants access to another Source. Per-component storage scope and migration remain separate features.
+`workspaceStorageId` returns the lowercase SHA-256 hex digest of the canonical path. It remains exported as a compatibility and path-hash helper; it no longer identifies an active `<central root>/workspaces/` layout, because 3.0 fixes one global storage root and has no per-component storage scope or migration. It depends on this machine's resolved path, not a portable project ID: moving a workspace can select a different ID. Neither helper creates, migrates or deletes files, discovers the configured storage root, or grants access to another Source.
 
 ## Source lifecycle
 
@@ -162,7 +162,7 @@ A bundle row can remain installed after dsh-tingfeng is removed. Its entry must 
 
 | Optional slot | Slot | Contribution |
 |---|---|---|
-| `selection` extension | `selection` | Source key order and writable subset; does not create Sources or change physical storage scope |
+| `selection` extension | `selection` | Source key order and writable subset; does not create Sources, move stored data or change the configured storage root |
 | `projection` extension | `projection` | One shared projection cap; not incremental injection or summarization |
 | `capture` extension | `capture` | In-turn instructions, targets and explicit recording Action ids; no background Agent or direct writes |
 

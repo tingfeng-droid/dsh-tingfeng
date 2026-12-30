@@ -845,7 +845,7 @@ describe('MnemonSettingsCard', () => {
 
     // The configuration page keeps only what belongs to no component.
     expect(screen.getAllByRole('button', { name: /^用户画像范围 /u })).toHaveLength(1)
-    expect(selector('用户画像范围').textContent).toBe('跟随存储范围')
+    expect(selector('用户画像范围').textContent).toBe('与数据目录同目录')
     choose('用户画像范围', '全局共享')
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['runtimeUserScope'], value: 'global' }]))
     expect(selector('用户画像范围').textContent).toBe('全局共享')

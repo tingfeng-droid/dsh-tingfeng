@@ -181,7 +181,7 @@ dsh plugin --profile web remove dsh-tingfeng
 - 新版本发布后的 24 小时内，pnpm 11 的 `update` 会停留在已安装的版本，这时请带版本号安装新版本，见[常见问题](#常见问题)。
 - 在网页和桌面版中，**记忆系统 → 状态 → 检查版本 → 更新**会像 `dsh plugin add dsh-tingfeng@<版本>` 那样安装确切的新版本，因此不受 24 小时规则的限制。在 DSH 0.2.1 上，dsh-tingfeng 0.5.30 及更早的版本会在这里停在 `already-installed`。从这些版本更新一次即可：网页先退出 DSH，运行 `dsh plugin --profile web add dsh-tingfeng@<版本>`，再启动 DSH；桌面版在插件页**卸载** dsh-tingfeng，再通过**添加插件**以 `dsh-tingfeng@<版本>` 重新安装。见[版本检查与更新](./operations.md#版本检查与更新)。
 - 换用另一个 DSH 版本之前，请按[升级顺序](../reference/compatibility.md#升级顺序)操作。
-- 卸载只移除插件注册，不会删除全局、工作区或自定义目录中的任何记忆数据。
+- 卸载只移除插件注册，不会删除配置数据目录或默认全局根中的任何记忆数据。
 
 ### 云端访问
 

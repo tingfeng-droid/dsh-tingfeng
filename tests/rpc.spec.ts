@@ -232,17 +232,32 @@ describe('Mnemon RPC Source boundaries', () => {
 })
 
 describe('Host assistance and channels', () => {
-  it('advertises only available, instance-bound assistance', async () => {
+  it('advertises mechanical assistance without a task Agent and model assistance only when available', async () => {
     const f = protocolFixture()
-    const read = createReadHandler(f.runtime, lifecycle({ snapshot: () => ({ taskAgentAvailable: false }) }))
-    const catalog = await read('source-management-catalog', {})
-    expect(catalog).toMatchObject({ ok: true, value: { sources: [
+    const unavailable = lifecycle({ snapshot: () => ({ taskAgentAvailable: false }) })
+    const read = createReadHandler(f.runtime, unavailable)
+    const withoutTask = await read('source-management-catalog', {})
+    expect(withoutTask).toMatchObject({ ok: true, value: { sources: [
       expect.objectContaining({ assistance: ['mutate'] }),
+      expect.objectContaining({ assistance: ['mutate', 'archive'] }),
+      expect.objectContaining({ assistance: ['activation', 'supervise'] }),
+    ] } })
+    const withTask = await createReadHandler(f.runtime, lifecycle())('source-management-catalog', {})
+    expect(withTask).toMatchObject({ ok: true, value: { sources: [
       expect.objectContaining({ assistance: ['mutate'] }),
-      expect.objectContaining({ assistance: ['activation'] }),
+      expect.objectContaining({ assistance: ['mutate', 'archive'] }),
+      expect.objectContaining({ assistance: ['activation', 'agent-search', 'supervise', 'body-create', 'body-metadata-maintain'] }),
     ] } })
     expect(await createWriteHandler(f.runtime, lifecycle())('source-assistance', { sourceInstanceKey: 'source:other-runtime', operation: 'mutate', input: {}, expectedRevision: 'r1', confirmed: true })).toMatchObject({ ok: false })
     expect(await createWriteHandler(f.runtime, lifecycle())('source-assistance', { sourceInstanceKey: 'source:mnemon-source-runtime', operation: 'mutate', input: {}, expectedRevision: 'old', confirmed: true })).toMatchObject({ ok: false })
+
+    const archiveDocument = vi.fn(async () => ({ action: 'archived' }))
+    const superviseTask = vi.fn(async () => ({ action: 'stored' }))
+    const write = createWriteHandler(f.runtime, lifecycle({ snapshot: () => ({ taskAgentAvailable: false }), archiveDocument, superviseTask }))
+    expect(await write('source-assistance', { sourceInstanceKey: 'source:mnemon-source-documents', operation: 'archive', input: { id: 'doc-1' }, expectedRevision: 'r1', confirmed: true })).toMatchObject({ ok: true })
+    expect(archiveDocument).toHaveBeenCalledWith('', 'doc-1', '/fixture/workspace', undefined)
+    expect(await write('source-assistance', { sourceInstanceKey: 'source:mnemon-source-memory-spaces', operation: 'supervise', input: { content: 'Keep this' }, expectedRevision: 'r1', confirmed: true })).toMatchObject({ ok: true })
+    expect(superviseTask).toHaveBeenCalledWith('', 'Keep this', undefined, '/fixture/workspace', undefined)
   })
 
   it('routes all Runtime writes through the selected scope, independently of session alignment', async () => {
@@ -295,7 +310,7 @@ describe('Host assistance and channels', () => {
     expect(mutateDocument).not.toHaveBeenCalled()
   })
 
-  it('makes room for a Document through a task Agent when the session\'s Agent is not loaded', async () => {
+  it('makes room for a Document mechanically when the session\'s Agent is not loaded', async () => {
     const f = protocolFixture()
     Object.assign(f.route, { liveSession: false })
     const capacity = Object.assign(new Error('Would exceed active document capacity: 11 bytes (limit 10). Archive the least-recently-used active document before retrying.'), { code: 'document-capacity', candidates: [{ id: 'old' }] })
@@ -303,7 +318,7 @@ describe('Host assistance and channels', () => {
     const write = createWriteHandler(f.runtime, lifecycle({ mutateDocumentTask }))
     f.sources.documents!.mutate.mockRejectedValueOnce(capacity)
     expect(await write('document', { sessionId: 's1', action: 'create', title: 'Boot', content: '# Boot' })).toMatchObject({ ok: true })
-    // The task Agent archives the least recently used Document, as a loaded Agent does.
+    // The Host archives the least recently used Document mechanically without a model.
     expect(mutateDocumentTask).toHaveBeenCalledWith('s1', expect.objectContaining({ action: 'create', title: 'Boot' }), '/fixture/workspace', undefined)
     // Other failures, and a page without a conversation, keep the Source's answer.
     f.sources.documents!.mutate.mockRejectedValueOnce(new Error('document not found: x'))

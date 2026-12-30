@@ -6,7 +6,7 @@ You meet dsh-tingfeng in three places. The conversation shows what each turn rea
 
 | Where | What you do there | How to open it |
 |---|---|---|
-| [In a conversation](#in-a-conversation) | See the memory and skills a reply used, and open them in one click; save a reply to memory | Under each finished reply |
+| [In a conversation](#in-a-conversation) | See the memories a reply used, and open them in one click; save a reply to memory | Under each finished reply |
 | [The Memory System](#the-memory-system) | Check status; browse, search and edit runtime memory, documents and memory spaces; manage skills | **Memory System** in the sidebar, or a session tab |
 | [On the Plugins page](#on-the-plugins-page) | Choose the strategy; set up components, storage and the interface | **Plugins → dsh-tingfeng**, or the gear in the Memory System header |
 
@@ -43,11 +43,11 @@ Temporary progress, guesses and secrets are not written.
 
 Each finished reply has a brain-shaped **Save to memory** in its action strip, the same mark as the Memory System; the database icon beside it is DSH's usage, not memory. Selecting it reads that reply and opens a dialog:
 
-- The title is **Save to memory**, with one line on what happens to the text. A tag beside the candidate reports whether the background task model route is available; saved text itself never calls it.
+- The title is **Save to memory**, with one line on what happens to the text. The candidate editor opens the text for review, and **Save to** below chooses where it goes; saved text does not depend on a model route unless you choose the user profile while it needs condensing.
 - **Candidate (editable)** starts with the whole reply; usually you keep only the sentence worth remembering. **Cancel** changes nothing.
 - **Save to** picks where it goes:
   - **Default Memory Space (default)** is the default while a Memory Space Provider can take writes. **Save** writes the candidate verbatim to the `default` Memory Space as a mechanical direct write: it creates no task Agent, removes no duplicates and neither distils nor rewrites the text.
-  - **Working memory (MEMORY.md)**, **User profile (USER.md)** or an active Memory Space by name: **Save** writes the text there at once, through the same write as that place's page. Working memory and the user profile keep it as one line. Before saving, the dialog says when the text is too long for one entry or for the file, and when the file is full: working memory then keeps part of its entries and moves the rest out, and the user profile is condensed mechanically.
+  - **Working memory (MEMORY.md)**, **User profile (USER.md)** or an active Memory Space by name: **Save** writes the text there at once, through the same write as that place's page. Working memory and the user profile keep it as one line. Before saving, the dialog says when the text is too long for one entry or for the file, and when the file is full: working memory then keeps part of its entries and moves the rest out, and the user profile is condensed to the budget by the background task model without keeping an archive; with no background task model available, saving to the user profile is blocked and asks you to prune entries first.
   - A place is listed while its layer is on, its component runs and its writes are not switched off.
   - Without a Memory Space Provider, the dialog starts on **Working memory** while it is listed. With no place open at all, it says so and saving stays closed.
 - A receipt follows: the outcome (**Saved**, **Updated**, **Submitted; the Provider confirms later**, **Skipped**, **Partly saved**, **Not finished** or **Failed**), a summary of where the text went, and a link to it: **View in Memory Spaces**, or Runtime Memory for working memory and the user profile. A memory saved without a vector gets a line saying so: semantic matching misses it until the vector is filled in from the Mnemon Native embedding settings on [Memory Spaces' page](#memory-spaces-page), and keyword search still finds it. While **Manage embedding settings in DSH** is off, as it is by default, the line is a plain note that no embedding service is available; while it is on, the line is a caution that the embedding service set up there did not produce a vector. **Cancel** becomes **Close**. Sending the same text to the same place again needs an edit. With **Default Memory Space (default)**, edited text replaces the earlier candidate for that message; another place, or a send that failed, takes it as it is.
@@ -58,22 +58,17 @@ Each finished reply has a brain-shaped **Save to memory** in its action strip, t
 
 **Save to memory** at the top of Memory Spaces opens the Memory Spaces dialog, without the conversation's **Save to** choice. The turn memory bar and the Save to memory button are on by default and can be turned off under [Interface](#interface). In the conversation-tab placement, these entries open the Memory System tab of the conversation they came from; with several eligible tabs in split panes, open the intended one yourself.
 
-### Turn skills line
-
-**A turn that used release-notes, with the Turn skills line: release-notes, suggested 1**
-
-
 ## The Memory System
 
 **Status, runtime memory, a document, the Memory Spaces overview and graph, then an Agent answer with citations**
 
-The Memory System has five pages, named by the components that provide them: **Status**, **Runtime memory**, **Project Documents**, **Memory Spaces** and **Skills**. An installed Source adds its own page the same way. Turning off a Source or its memory layer hides its tabs; turning it back on restores them. If the open page is turned off, the view returns to Status. The configuration entry stays available, and an enabled Source that fails to run keeps its diagnostic tab. The header shows the connection and the composing main strategy, for example *Connected · Layered strategy*, the storage scope, **Refresh** and a gear that opens the Plugins page. **Refresh** reloads the open page, so pages carry no refresh or sync buttons of their own.
+The Memory System has five pages, named by the components that provide them: **Status**, **Runtime memory**, **Project Documents**, **Memory Spaces** and **Skills**. An installed Source adds its own page the same way. Turning off a Source or its memory layer hides its tabs; turning it back on restores them. If the open page is turned off, the view returns to Status. The configuration entry stays available, and an enabled Source that fails to run keeps its diagnostic tab. The header shows the connection and the composing main strategy, for example *Connected · Layered strategy*, the storage root, **Refresh** and a gear that opens the Plugins page. **Refresh** reloads the open page, so pages carry no refresh or sync buttons of their own.
 
 When the panel is at most 520px wide, the title and actions share the first row and the workspace selector uses a second row. The connection dot, refresh, gear and any Back to chat action remain available. Remote read-only guidance uses a **Notices** summary: select it to expand the full text, or select it again to collapse it. This choice stays while switching pages. Errors, composition diagnostics and restart reminders remain visible. Wider panels show the full notices as before.
 
 By default the Memory System is a sidebar entry that keeps its page when you come back. Opened from a turn's item, a page lands on that item; a tab in the header opens the page fresh. Under **Interface → Memory System opens in**, choose **Conversation tab** to open it inside a conversation instead; the pages are the same. **Back to chat** and Escape return to the conversation.
 
-Leaving the panel or hiding its browser tab pauses automatic inspection and polling. Returning refreshes the visible context while preserving a draft that still belongs to it; an operation you already started can finish. The skills line lets the conversation render first, shares one activity read across its turns, and keeps an empty result when you switch away and back without a new turn. Pending reviews resume when their conversation is visible again. Skill edits and manual reviews update existing turn bars; temporarily unavailable history is retried when you return.
+Leaving the panel or hiding its browser tab pauses automatic polling. Returning refreshes the visible context while preserving a draft that still belongs to it; an operation you already started can finish.
 
 ### Status
 
@@ -113,9 +108,9 @@ When the Agent writes the user profile, `branches` must be omitted or empty. For
 
 **Project Documents opened from a turn, with “Decision: queue event ingestion” selected**
 
-Documents hold complete narratives: designs, investigations, procedures and handoffs. Select a DSH workspace first; documents belong to a workspace even when storage is global.
+Documents hold complete narratives: designs, investigations, procedures and handoffs. 3.0 stores Documents in one global store (the same `documents/index.json`) shared by all workspaces; selecting a workspace in the Memory System header sets workspace context for request scope and `sourcePaths`.
 
-Conversation tools bind Project Documents to the session workspace (`session.header.cwd`). Ordinary subagents inherit the parent workspace: changing a command directory, including a delegated task's initial directory, does not move the Documents destination. If a conversation in project A delegates commands in project B, its Documents still belong to A's selected storage. To create a Document for B, open a conversation in B's DSH workspace or select B in Memory System and use manual Documents management. With `workspace` / `workspaces`, this identity selects the separate store; `global` / `custom` can share one physical store.
+Conversation tools use the session workspace (`session.header.cwd`) as that request context. Ordinary subagents inherit the parent workspace: changing a command directory, including a delegated task's initial directory, does not move the Documents destination. If a conversation in project A delegates commands in project B, its Documents requests still use A's workspace context. To create a Document for B, open a conversation in B's DSH workspace or select B in Memory System and create it manually.
 
 - Switch between **Active** and **Archived**. The reader keeps the title, retrieval description, provenance, revision, hash, size and full Markdown.
 - Search matches the title, description and body. Lists are newest first; updating an older document does not move it.
@@ -190,10 +185,10 @@ On DSH 0.2.1, the **Plugins** page lists built-in plugin settings and experiment
 
 | Where | Contains | Applies |
 |---|---|---|
-| Memory composition | Main strategy; one switch per memory source and enhancement | At once, to future turns |
-| Storage | Storage scope, data directory, backup and migration | Scope and directory with their **Apply**; ZIP import and export at once |
+| Memory composition | Main strategy; one switch per installed memory source or enhancement | At once, to future turns |
+| Storage | Data directory, backup and migration | Data directory with its **Apply**; ZIP import and export at once |
 | Interface | Memory System entry, turn memory bar, save to memory | At once |
-| Runtime memory's page | User profile scope; capacity limits | Scope at once; capacities with **Apply** |
+| Runtime memory's page | User profile data source/location; capacity limits | User profile location at once; capacities with **Apply** |
 | Memory Spaces' page | Memory providers and the Mnemon Native embedding | Switches at once; typed connections with **Apply** |
 | Layered strategy's page | Task Agent model | Choices apply at once |
 
@@ -222,11 +217,11 @@ The gear on a row, the gear beside **Main strategy**, and a component's name any
 
 **Memory Spaces' page: Mnemon Native**
 
-- **Runtime memory's page**: **User profile scope** and **Capacity limits**. *Shared globally* combines a global `USER.md` with workspace or custom `MEMORY.md`, without moving either. Set each capacity in bytes and choose **Apply**, or **Discard changes** to restore the saved values. Lowering a limit does not delete existing entries; see [Runtime Memory budgets](../reference/configuration.md#runtime-memory-budgets).
+- **Runtime memory's page**: **User profile data source/location** and **Capacity limits**. *Shared globally* uses `USER.md` from the default global root while `MEMORY.md` stays in the configured data directory, without moving either. Set each capacity in bytes and choose **Apply**, or **Discard changes** to restore the saved values. Lowering a limit does not delete existing entries; see [Runtime Memory budgets](../reference/configuration.md#runtime-memory-budgets).
 - **Memory Spaces' page**: the **Memory providers**. Mnemon Native is the only bundled Provider in 3.0 and, expanded, holds only its embedding settings; external Provider plugins are no longer bundled, and storage is fixed at one global storage root.
 - **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; Document archive is also mechanical, and 3.0 has no automatic background review switches or parameters.
 
-**Skills' page under Plugins: local skill management, local skill pack import/export and Sidebar entry**
+**Skills' page under Plugins: local skill management and local skill pack import/export**
 
 <details>
 <summary>Mnemon Native embedding</summary>
@@ -237,14 +232,14 @@ Expand the Mnemon Native card. **Manage embedding settings in DSH** makes the sa
 
 ### Storage
 
-**Storage: the scope, the default data directory, backup, and the Interface settings**
+**Storage: the default data directory, backup, and the Interface settings**
 
 **Storage** names the components that keep their data in its directory; each name opens that component's page.
 
-- **Storage scope**: **Global** shares one directory across workspaces; **Workspace** keeps each workspace's memory in its own `.mnemon`; **Centralized · isolated by workspace** keeps each workspace in `workspaces/<workspace-path-hash>/` under one root. [Storage scopes](../reference/configuration.md#storage-scopes) describes each, the custom directory included.
+- [Storage root](../reference/configuration.md#storage-scopes) explains the single global root and its compatibility rules.
 - **Memory reconciliation** merges what two machines wrote differently; **Check remote** under **Git sync** leads here. **Reconcile** asks an agent for a plan, **What to accomplish** states your goal, and only an accepted plan is applied, all of it or the operations you tick. [Memory reconciliation](./operations.md#memory-reconciliation) explains each step.
-- **Data directory**: **Default** or **Custom**, and the row shows the one directory memory uses. Default is `MNEMON_DATA_DIR` or `~/.mnemon`. Custom opens a field for an absolute path or one starting with `~/`; under Centralized it sets the root. An empty field waits for a path; choosing **Default** is how you return to the default. On hosts with a native DSH chooser, **Choose directory** fills the same draft; cancellation changes nothing, and saving still requires **Apply**. Other hosts keep the manual field.
-- Scope and directory apply together with **Apply**, which states the consequence: memory reads and writes the new location, and existing data is never moved, merged or deleted.
+- **Data directory**: **Default** or **Custom**, and the row shows the one directory memory uses. Default is `MNEMON_DATA_DIR` or `~/.mnemon`. Custom opens a field for an absolute path or one starting with `~/`; that path is the single global storage root. An empty field waits for a path; choosing **Default** is how you return to the default. On hosts with a native DSH chooser, **Choose directory** fills the same draft; cancellation changes nothing, and saving still requires **Apply**. Other hosts keep the manual field.
+- **Apply** applies the data directory and states the consequence: memory reads and writes the new location, and existing data is never moved, merged or deleted.
 
 **Backup and migration: an exported ZIP previewed before a safe import**
 
@@ -269,10 +264,10 @@ Below the configuration, DSH lists the components the Starter includes under the
 
 | Concept | Selected by | Affects |
 |---|---|---|
-| **Inspected workspace** | The Memory System header | Which `<workspace>/.mnemon` the pages show and edit |
-| **Effective workspace** | The current conversation's working directory | Which root conversation tools, commands and lifecycle hooks use |
+| **Inspected workspace** | The Memory System header | Workspace context for Documents/sourcePaths and retained task Agents; it does not select a storage root |
+| **Effective workspace** | The current conversation's working directory | Workspace context for conversation tools, commands and lifecycle hooks; storage stays the single global root |
 
-You can inspect project B while talking in project A. The conversation stays on A; retained task Agent work such as Ask Agent, Tidy names and descriptions and Provider selection for new spaces started from the Memory System runs scoped to B. Save to memory and Document archive are mechanical direct operations and create no task Agent. Remote Provider namespaces never change with the DSH workspace. Global and custom storage resolve to one root and need no alignment.
+You can inspect project B while talking in project A. The conversation stays on A; retained task Agent work such as Ask Agent, Tidy names and descriptions and Provider selection for new spaces started from the Memory System runs scoped to B. Save to memory and Document archive are mechanical direct operations and create no task Agent. Remote Provider namespaces never change with the DSH workspace. All components use the same configured global storage root, so no storage alignment is needed.
 
 <a id="theme-skin-overrides"></a>
 

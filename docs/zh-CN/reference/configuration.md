@@ -19,7 +19,7 @@ Web profile 的 patch 通常是 `~/.dsh/profiles/web/cordis.patch.yml`。旧宿�
 | 界面位置 | 设置 | 保存为 |
 |---|---|---|
 | 记忆组合 | 主策略；每个记忆来源各一个开关；各组件声明的选项 | `memoryView.strategyTypeId` 与 `memoryView.entries.<entry>.config`；组件的开关状态由 DSH 插件管理器写为对应 Entry 的 `disabled` 行 |
-| 存储 | 存储范围、数据目录、备份与迁移；Git 同步开关 | `storageScope`、`dataDir`、`syncEnabled` |
+| 存储 | 数据目录、备份与迁移；Git 同步开关 | `dataDir`、`syncEnabled` |
 | 界面 | 记忆系统入口、回合记忆栏、存入记忆按钮 | `displayMode`、`conversationInteraction.turnBar`、`conversationInteraction.saveAction` |
 | 运行时记忆页面 | 用户画像范围 | `runtimeUserScope` |
 | 记忆空间页面 | 记忆 Provider；Mnemon Native 嵌入（自动、Ollama 或 OpenAI 兼容） | `state/memory-providers.json` 中的 Provider 注册表；`embedding` |
@@ -33,9 +33,8 @@ OpenViking user key 没有 admin 权限时，可组合服务字段 `discoveryUse
 
 ```yaml
 mnemon:
-  storageScope: global # global | workspace | custom | workspaces
   runtimeUserScope: storage # storage | global
-  # dataDir: ~/mnemon-data       # custom 时必填
+  # dataDir: ~/mnemon-data       # 全局存储根目录
   # cliPath: /opt/homebrew/bin/mnemon
   # store: legacy-store          # 兼容发现提示，不是常规路由目标
   timeoutMs: 10000
@@ -79,9 +78,9 @@ mnemon:
 
 | 配置 | 默认值 | 范围 | 实现语义 |
 |---|---:|---|---|
-| `storageScope` | `global` | `global` / `workspace` / `custom` / `workspaces` | 统一控制 Runtime、Documents、Memory Spaces 和预留 state 根目录 |
-| `runtimeUserScope` | `storage` | `storage` / `global` | 让 USER.md 跟随当前存储根，或叠加全局 USER.md，同时保持项目 MEMORY.md 与其他层使用所选范围 |
-| `dataDir` | 未设置 | 绝对路径、`~` 或 `~/...` | `custom` 时必填；`workspaces` 时为可选集中根目录；旧配置只设置它时自动解析为 `custom` |
+| `storageScope` | `global` | 仍兼容旧值 | 仅保留兼容解析；3.0 固定使用单一全局存储根，运行期忽略此键 |
+| `runtimeUserScope` | `storage` | `storage` / `global` | 让 USER.md 与 MEMORY.md 同留在配置的数据目录，或让 USER.md 使用默认全局根，同时 MEMORY.md 与其他层仍留在数据目录 |
+| `dataDir` | 未设置 | 绝对路径、`~` 或 `~/...` | 可选的单一全局存储根；未设置时按 `MNEMON_DATA_DIR`、`~/.mnemon` 解析 |
 | `cliPath` | 自动发现 | 可执行路径 | 显式指定 Mnemon CLI |
 | `store` | 未设置 | `[A-Za-z0-9][A-Za-z0-9_-]*` | 用于旧 Store 的兼容发现/首选提示；语义操作由 Memory Space 路由 |
 | `timeoutMs` | `10000` | 100–120000 ms | 单次 CLI 硬超时 |
@@ -116,7 +115,7 @@ mnemon:
 | `conversationInteraction.turnBar` | `true` | boolean | 回复下方的回合记忆栏，立即生效 |
 | `conversationInteraction.saveAction` | `true` | boolean | 已完成回复上的**存入记忆**操作及其确认框，立即生效 |
 
-所有值都保存在 `mnemon` 条目下并实时生效：界面的 `mnemon-ui` 设置范围保存为 `conversationInteraction`，`mnemon-view` 设置范围保存为 `memoryView`，`mnemon-skills` 设置范围保存为 `skills`。存储根只会在新运行图初始化成功后原子切换。
+所有值都保存在 `mnemon` 条目下并实时生效：界面的 `mnemon-ui` 设置保存为 `conversationInteraction`，记忆组合保存为 `memoryView`。存储根只会在新运行图初始化成功后原子切换。
 
 Git 同步的默认提交者跟随 Host 在 `state/sync/git` 中解析的 Git 身份；`state/sync-git.json` 中的自定义身份优先。旧的占位姓名/邮箱组合也跟随 Git，只有未配置的字段才使用占位值。优先级与作者被拒绝后的恢复步骤见 [Git 仓库同步](../guides/operations.md#git-仓库同步)。
 
@@ -204,9 +203,9 @@ DSH 负责浏览器认证或配对，以及 Host/Origin 校验。远程页面使
 
 完整的代理、启动 token、可信 authority、重启与验证流程见[云端 WebUI](../guides/operations.md#cloud-hosted-webui)。
 
-## 存储范围
+## 存储根目录
 
-<a id="workspace"></a><a id="workspaces"></a><a id="选择跨-agent-共享范围"></a>
+<a id="storage-scopes"></a><a id="存储范围"></a><a id="workspace"></a><a id="workspaces"></a><a id="选择跨-agent-共享范围"></a>
 
 
 3.0 对运行时记忆、项目档案与冷库记忆统一使用**单一全局记忆根目录**，运行期不再按工作区拆分独立子库，也不再使用 custom 子包根。
@@ -477,7 +476,7 @@ mnemon:
   dataDir: /Volumes/AgentData/mnemon
 ```
 
-在各会话内使用相同的工作区隔离：
+在会话标签页中打开记忆系统：
 
 ```yaml
 mnemon:

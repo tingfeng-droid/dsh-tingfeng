@@ -89,7 +89,9 @@ function MemorySpacesSourceView(props: MemorySourcePageProps & { page: Page }): 
   if (client === undefined) return null
   const writable = props.writable === true && status?.writeEnabled === true
   const activationEnabled = status?.writeEnabled === true && (writable || client.canAssist('activation'))
-  const agentAvailable = client.canAssist('supervise')
+  const metadataAvailable = client.canAssist('body-metadata-maintain')
+  const rememberAvailable = client.canAssist('supervise')
+  const placementAvailable = client.canAssist('body-create')
   const explore = (query: string) => { setSeed(query); setPage('explore') }
   const remember = (content = '') => { setSeed(content); setRememberOpen(true) }
   const forget = async (insight: Insight) => { await client.forget(insight.id, insight.memoryBodyId); refresh() }
@@ -101,15 +103,15 @@ function MemorySpacesSourceView(props: MemorySourcePageProps & { page: Page }): 
       <PageHeader title={t('nav.spaces')} description={t('overview.description')} {...(writable ? {} : { meta: activationEnabled ? t('common.activationOnly') : t('common.readOnly') })} action={<div className={css.memoryHeaderActions}><button type="button" className={appearanceClass(css.primaryButton, sidebarCss.memoryWriteButton)} disabled={!writable} onClick={() => remember()}>{t('nav.rememberAction')}</button>{preferences !== undefined && <button type="button" className={css.secondaryButton} onClick={() => setStrategyOpen(true)}>{t('strategy.action')}</button>}</div>} />
       <div className={sidebarCss.memoryNavigation}><div className={sidebarCss.memoryTabs} role="tablist" aria-label={t('nav.memory.aria')}>{TABS.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={page === tab.id} data-active={page === tab.id ? '' : undefined} onClick={() => setPage(tab.id)}>{t(tab.key)}</button>)}</div></div>
     </section>}
-    {page === 'spaces' && <OverviewPage active={props.active ?? true} client={client} metadataClient={client} revision={revision} reloadKey={reloads} activationEnabled={activationEnabled} writeEnabled={writable} agentAvailable={agentAvailable} fallbackBodies={bodies} fallbackDirectory={status?.memoryBodyDirectory} catalogKnown={status?.memoryBodies !== undefined} onMutate={refresh} onAgentRefresh={refresh} onBodyReconnect={refresh} onBodyMetadata={refresh} onExplore={explore} />}
+    {page === 'spaces' && <OverviewPage active={props.active ?? true} client={client} metadataClient={client} revision={revision} reloadKey={reloads} activationEnabled={activationEnabled} writeEnabled={writable} agentAvailable={metadataAvailable} fallbackBodies={bodies} fallbackDirectory={status?.memoryBodyDirectory} catalogKnown={status?.memoryBodies !== undefined} onMutate={refresh} onAgentRefresh={refresh} onBodyReconnect={refresh} onBodyMetadata={refresh} onExplore={explore} />}
     {page === 'explore' && <ExplorePage client={client} agentClient={client} agentAvailable={client.canAssist('agent-search')} status={status} seed={seed} writeEnabled={writable} onForget={forget} onRevealElement={revealElement} />}
     {page === 'entities' && <EntitiesPage client={client} revision={revision} writeEnabled={writable} onForget={forget} onExplore={explore} />}
     {page === 'content' && <ListPage client={client} revision={revision} writeEnabled={writable} onForget={forget} onClone={insight => remember(insight.content)} onExplore={explore} />}
-    {rememberOpen && <RememberPage client={client} agentAvailable={agentAvailable} memoryBodies={bodies} writeEnabled={writable} seed={seed} embeddingManaged={status?.embeddingManaged} onMutate={refresh} onClose={() => setRememberOpen(false)} onView={() => { setRememberOpen(false); setPage('content') }} />}
+    {rememberOpen && <RememberPage client={client} rememberAvailable={rememberAvailable} memoryBodies={bodies} writeEnabled={writable} seed={seed} embeddingManaged={status?.embeddingManaged} onMutate={refresh} onClose={() => setRememberOpen(false)} onView={() => { setRememberOpen(false); setPage('content') }} />}
     {strategyOpen && preferences !== undefined && <PersistenceStrategyDialog client={client} settingsScope={{ setPath: async (path, value) => {
       if (path.length !== 1 || path[0] !== 'persistenceStrategy') throw new Error('Preference path is outside this Source')
       await preferences.replace(JSON.parse(JSON.stringify({ persistenceStrategy: value })) as MemoryJsonValue)
-    } }} config={preferences.value as unknown as MemoryPlacementPageConfig} writable={preferences.writable} agentAvailable={agentAvailable} onClose={() => setStrategyOpen(false)} />}
+    } }} config={preferences.value as unknown as MemoryPlacementPageConfig} writable={preferences.writable} agentAvailable={placementAvailable} onClose={() => setStrategyOpen(false)} />}
   </>
 }
 

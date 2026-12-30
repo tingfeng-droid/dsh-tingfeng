@@ -71,7 +71,7 @@ Sharing does not broadcast conversations or files. Mnemon-enabled agents can sha
         +-- git/                  # disposable Git mirror of the sync branch; never a Pack component
 ```
 
-`storageScope` selects this whole root, not just the Mnemon databases; [Storage scopes](./configuration.md#storage-scopes) gives the root each scope resolves to. The opt-in `runtimeUserScope=global` is the sole split-root exception: Runtime reads USER.md from the global root while MEMORY.md and every other component remain under the selected root. Workbench tasks use the inspected workspace; conversation tools and lifecycle hooks use their owning session's cwd and pinned View. Host path resolution never creates files or changes old roots.
+`dataDir` selects this whole root (falling back to `MNEMON_DATA_DIR` and then `~/.mnemon`), not just the Mnemon databases; [Storage root](./configuration.md#storage-scopes) describes the single global root. The opt-in `runtimeUserScope=global` is the sole split-root exception: Runtime reads USER.md from the default global root while MEMORY.md and every other component remain in the configured data directory. Workbench views and session cwd are workspace context only, not storage roots: workbench tasks use the inspected workspace, and conversation tools and lifecycle hooks use their owning session's cwd and pinned View. Host path resolution never creates files or changes old roots.
 
 The files under `state/`:
 
@@ -140,10 +140,10 @@ These lines annotate the unchanged entry content. `old_text` / `oldText` must ma
 
 | Target | Default limit | Maintenance method |
 |---|---:|---|
-| `USER.md` | 4 KiB | A local no-tool worker merges conservatively; content never enters a Memory Space |
+| `USER.md` | 4 KiB | A background task model (no tools) merges conservatively; content never enters a Memory Space |
 | `MEMORY.md` | 10 KiB | The Host archives exact committed entries, then deterministically packs the remainder it keeps in runtime memory; with no Memory Space that can take them, the entries it does not keep go to `runtime/archived/` |
 
-Both limits are configurable as `runtimeMemory.userLimitBytes` and `runtimeMemory.memoryLimitBytes`; see [Runtime Memory budgets](./configuration.md#runtime-memory-budgets). With the Layered strategy, capacity maintenance starts when an authorized write would exceed the limit; other strategies reject that write instead. Named tools, generic Actions, background child Agents and browser management share the same Host workflow. Browser writes use the selected storage scope without requiring an open user conversation. Archive failures preserve runtime memory and return an error. With no Memory Space that could take the archive at all, the Runtime Source moves the entries it does not keep to `runtime/archived/` instead, under the same lock and before it commits. Standalone Sources retain their own storage semantics; custom Strategies do not implicitly inherit default archival.
+Both limits are configurable as `runtimeMemory.userLimitBytes` and `runtimeMemory.memoryLimitBytes`; see [Runtime Memory budgets](./configuration.md#runtime-memory-budgets). With the Layered strategy, capacity maintenance starts when an authorized write would exceed the limit; other strategies reject that write instead. Named tools, generic Actions, background child Agents and browser management share the same Host workflow. Browser writes use the configured single global storage root/data directory without requiring an open user conversation. Archive failures preserve runtime memory and return an error. With no Memory Space that could take the archive at all, the Runtime Source moves the entries it does not keep to `runtime/archived/` instead, under the same lock and before it commits. Standalone Sources retain their own storage semantics; custom Strategies do not implicitly inherit default archival.
 
 Capacity is measured from the stored content and entry delimiters in UTF-8 bytes, excluding prompt-only metadata. A single item is limited to 8 KiB. On an overflowing `add`, `replace`, or `remove`, the Host rechecks the source revision before any Provider write. With one eligible writable Memory Space it routes without a model; with several spaces, workers see only bounded routing excerpts and return destination ids, never rewritten memory. Mnemon Native reuses exact content from a readonly namespace snapshot, groups identical pending entries, and imports the remaining originals once per destination through a schema-v1 draft with `--no-diff`. Similar but distinct facts cannot be skipped or semantically replace each other during archival. Other Providers use their adapter write semantics. The Host requires one exact terminal receipt per source (and exact Recall evidence for a skipped duplicate), then selects the retained entries by importance within a byte budget and commits that remainder together with the pending mutation under the original revision fence. A Provider cannot share the local filesystem transaction, so a later revision conflict or concurrent external write may leave already archived duplicates; existing runtime memory entries remain protected by the revision fence.
 
@@ -173,12 +173,7 @@ User profiles, ordinary conversation, temporary progress, raw large logs, and se
 
 ### Scope
 
-The physical sharing scope of Documents is determined by `storageScope`:
-
-- `workspace` / `workspaces`: normally isolated with the project;
-- `global` / `custom`: multiple workspaces may share the same `documents/index.json`.
-
-Therefore, “Project Documents” describes the content type and does not guarantee physical isolation by workspace. The current session workspace constrains only `sourcePaths` on new writes.
+Documents are fixed in the single global storage root: every workspace shares the same `documents/index.json`. The session workspace constrains only `sourcePaths` on new writes and the request scope; it does not provide physical isolation by workspace.
 
 ### Capacity and Hot/Cold Tiering
 
