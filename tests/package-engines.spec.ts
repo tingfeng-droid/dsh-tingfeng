@@ -61,6 +61,10 @@ describe('3.0.0 package metadata and runtime gates', () => {
   it('defaults indexSync debounce to 60000 and preserves explicit 300000', () => {
     const parsedDefault = Config({} as never) as { indexSync: { debounceMs: number } }
     expect(parsedDefault.indexSync.debounceMs).toBe(60_000)
+    // A partial block that sets another indexSync field still gets the schema default.
+    const partial = Config({ indexSync: { enabled: true } } as never) as { indexSync: { enabled: boolean; debounceMs: number } }
+    expect(partial.indexSync.enabled).toBe(true)
+    expect(partial.indexSync.debounceMs).toBe(60_000)
     expect(resolveConfig({}).indexSync.debounceMs).toBe(60_000)
     expect(resolveConfig({}).embedding.enabled).toBe(false)
     const explicit = resolveConfig({ indexSync: { debounceMs: 300_000 } } as never)

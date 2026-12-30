@@ -16,7 +16,6 @@ import type { HostAgent, HostContextShape, HostSubagentRun } from '../src/host/d
 import { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import { LiveMnemonRuntime } from '../src/host/runtime.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
-import { startGuardedChild } from '../src/host/guarded-child.ts'
 import { startSubagent } from '../src/host/subagent-start.ts'
 import { startWithContinuationTurns } from '../src/host/continuation-turn.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
@@ -83,19 +82,17 @@ async function fixture(provider: 'spawn' | 'fork', hold: boolean | ((options: Ge
   const children: HostAgent[] = []
   ctx.on('agent/created', ({ agent }) => { if (agent.id !== parent.id) children.push(agent as unknown as HostAgent); return undefined })
   const begin = () => { stop = lifecycle.start(); return stop }
-  const start = (signal = new AbortController().signal, creator = parent as unknown as HostAgent): Promise<HostSubagentRun> => startGuardedChild(host, creator,
-    () => startWithContinuationTurns(host, creator, () => startSubagent(host.subagents, host.agents, provider, {
-      parent: creator, label: 'Synthetic guarded child', prompt: [{ type: 'text', text: 'Perform a synthetic review.' }], signal,
+  const start = (signal = new AbortController().signal, creator = parent as unknown as HostAgent): Promise<HostSubagentRun> =>
+    startWithContinuationTurns(host, creator, () => startSubagent(host.subagents, host.agents, provider, {
+      parent: creator, label: 'Synthetic isolated child', prompt: [{ type: 'text', text: 'Perform a synthetic review.' }], signal,
       toolFilter: { allow: ['allowed'] }, persona: 'Synthetic isolated reviewer.',
-    }, host)),
-    execution => execution.name === 'run_code' || execution.name === 'allowed' ? undefined : 'outside allowlist',
-    { purpose: 'ownership test child' })
+    }, host))
   return { ctx, host, parent, coordinator, lifecycle, runtime, memory, children, begin, start, counts: () => ({ modelCalls, allowedCalls, outsideCalls }), async close() {
     stop?.(); coordinator.dispose(); runtime.dispose(); await ctx.fiber.dispose(); await rm(directory, { recursive: true, force: true })
   } }
 }
 
-it.each(['spawn', 'fork'] as const)('adopts roots and runs an isolated guarded %s child using real Host ownership', async provider => {
+it.each(['spawn', 'fork'] as const)('adopts roots and runs an isolated %s child using real Host ownership', async provider => {
   const f = await fixture(provider)
   try {
     f.begin()
@@ -157,20 +154,15 @@ it.each(['spawn', 'fork'] as const)('stops a running %s child on abort and relea
   } finally { await run?.dispose(); await f.close() }
 })
 
-it.each((['spawn', 'fork'] as const).flatMap(provider => (['guard', 'section'] as const).map(failure => ({ provider, failure }))))('admits no prompt or model call when $provider publication $failure fails', async ({ provider, failure }) => {
+it.each(['spawn', 'fork'] as const)('admits no prompt or model call when %s section publication fails', async provider => {
   const f = await fixture(provider)
   try {
     f.begin()
-    if (failure === 'section') {
-      const original = SystemPrompt.prototype.section
-      vi.spyOn(SystemPrompt.prototype, 'section').mockImplementation(function (this: SystemPrompt, options) {
-        if (options.text === 'Synthetic isolated reviewer.') throw new Error('Synthetic publication failure')
-        return original.call(this, options)
-      })
-    } else f.ctx.on('agent/created', ({ agent }) => {
-      vi.spyOn(agent.ctx.tools, 'guard').mockImplementation(() => { throw new Error('Synthetic publication failure') })
-      return undefined
-    }, { prepend: true })
+    const original = SystemPrompt.prototype.section
+    vi.spyOn(SystemPrompt.prototype, 'section').mockImplementation(function (this: SystemPrompt, options) {
+      if (options.text === 'Synthetic isolated reviewer.') throw new Error('Synthetic publication failure')
+      return original.call(this, options)
+    })
     await expect(f.start()).rejects.toThrow('Synthetic publication failure')
     expect(f.counts()).toEqual({ modelCalls: 0, allowedCalls: 0, outsideCalls: 0 })
     expect(f.children.every(child => f.host.agents.get(child.id) === undefined)).toBe(true)

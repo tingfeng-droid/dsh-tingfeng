@@ -10,7 +10,6 @@ export interface ModelRoute {
   model: string
 }
 import type { EdgeType, Insight, MemorySpaceCatalog, MemorySpaceMetadataSample, PreparedMemoryPlacement, RememberRequest, SearchRequest } from 'dsh-tingfeng-source-memory-spaces/contracts'
-import { mutationResultCommitted } from './receipts.ts'
 import { SourceSession } from './source-session.ts'
 import { runtimeCapacityWrite, strategyDrives, viewStrategy } from './strategy-workflows.ts'
 import { receipt as mutationReceipt } from '../sdk/input.ts'
@@ -20,12 +19,11 @@ import { emptyDocumentSnapshot, foreignMachines, parseReconcileResult, pendingOp
 import { DEFAULT_MEMORY_VIEW_BUDGET, type ComposableMemoryView, type MemoryEvidence, type MemoryJsonValue, type MemoryMutationReceipt, type MemoryOperationScope, type MemorySourceManagementRequest, type MemorySourceManagementResult } from '../core/contracts/index.ts'
 import { agentScope, type MnemonAgentRuntimeSource, type MnemonRuntimeGraph } from './runtime.ts'
 import type { ComposableMemoryTurn } from '../core/turns.ts'
-import { startGuardedChild, type GuardedChildHost } from './guarded-child.ts'
 import { startWithContinuationTurns } from './continuation-turn.ts'
 import { childComposition, startSubagent, type SubagentStartAgents } from './subagent-start.ts'
 import { assertDshOutputSchema, assertDshOutputValue } from './subagent-output-schema.ts'
 import { ANSWER_PERSONA, ANSWER_SCHEMA, indentedText, naturalEvidence, METADATA_MAINTENANCE_PERSONA, METADATA_MAINTENANCE_SCHEMA, metadataSampleText, PROVIDER_PLACEMENT_PERSONA, providerPlacementSchema } from './subagent-prompts.ts'
-import { isTool, object, optionalObject, recoverStructuredResult, strings, subagentFailureDetail, type CapturedSubagentResult, type CapturedToolReceipt, type ToolReceiptRecovery } from './subagent-receipts.ts'
+import { object, optionalObject, strings, subagentFailureDetail, type CapturedSubagentResult, type CapturedToolReceipt } from './subagent-receipts.ts'
 import { archivableElsewhere } from './archive-destinations.ts'
 import { runtimeArchiveSource, runtimeLocked, type RuntimeModelResult, type RuntimeWriteContext } from './runtime-capacity.ts'
 import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
@@ -51,7 +49,7 @@ function evidenceInsights(evidence: MemoryEvidence): RecallInsight[] {
 
 /**
  * Every task dsh-tingfeng delegates to a child Agent starts with one line of its own, such as
- * `[dsh-tingfeng:delegated review]` (#393). DSH records the task as the child's prompt from a
+ * `[dsh-tingfeng:delegated answer]` (#393). DSH records the task as the child's prompt from a
  * person, so a plugin that reads sessions, such as one that collects a workspace's work, can
  * rely on this line, documented as stable, to leave Mnemon's own children out.
  */
@@ -61,7 +59,7 @@ function evidenceInsights(evidence: MemoryEvidence): RecallInsight[] {
 // DELEGATED_TASK_LINE below stop agreeing with what was already written.
 export const DELEGATED_TASK_PREFIX = '[@tingfeng/dsh-tingfeng:delegated '
 /** Every kind of task dsh-tingfeng delegates, as its line names it. */
-export const DELEGATED_OPERATIONS = ['write', 'answer', 'review', 'placement', 'migration', 'compaction', 'document-archive', 'metadata-maintenance', 'reconcile'] as const
+export const DELEGATED_OPERATIONS = ['answer', 'placement', 'migration', 'compaction', 'metadata-maintenance', 'reconcile'] as const
 export type DelegatedOperation = typeof DELEGATED_OPERATIONS[number]
 /** The line as the reference documents it for readers of DSH sessions. */
 export const DELEGATED_TASK_LINE = /^\[@tingfeng\/dsh-tingfeng:delegated [a-z-]+\]$/u
@@ -93,7 +91,7 @@ interface HostToolRegistry {
   register(definition: ToolDefinition): unknown
 }
 
-interface HostResultToolRuntime extends GuardedChildHost {
+interface HostResultToolRuntime {
   tools: HostToolRegistry
   agents?: SubagentStartAgents
   on(name: string, listener: (...args: never[]) => unknown): unknown
@@ -122,34 +120,6 @@ export interface RecallResult {
   /** Core read identity/usage; truncated also includes the Host's final admission limits. */
   memoryEvidence?: Omit<MemoryEvidence, 'items'>
   hint?: string
-}
-
-/**
- * The insights a write committed, as its `mnemon_remember` receipts name them.
- *
- * Only `mnemon_remember` commits an insight: a link or a document write answers
- * with its own id, and naming that in this list would point a handle at
- * something the cold library cannot show. Two receipts for the same row collapse
- * to one, so a write that answered twice does not appear twice.
- */
-export function writtenInsights(receipts: readonly CapturedToolReceipt[]): Array<{ id: string; memoryBodyId?: string }> {
-  const unique = new Map<string, { id: string; memoryBodyId?: string }>()
-  for (const receipt of receipts) {
-    if (!isTool(receipt.name, 'mnemon_remember')) continue
-    const value = optionalObject(receipt.value)
-    if (value === undefined || !writeLanded(value)) continue
-    if (typeof value.id !== 'string' || value.id === '') continue
-    const memoryBodyId = typeof value.memoryBodyId === 'string' && value.memoryBodyId !== '' ? value.memoryBodyId : undefined
-    unique.set(`${memoryBodyId ?? ''}\u0000${value.id}`, { id: value.id, ...(memoryBodyId === undefined ? {} : { memoryBodyId }) })
-  }
-  return [...unique.values()]
-}
-
-/** Whether a write receipt put the memory in its space, or handed it to a Provider that confirms later. */
-function writeLanded(value: Record<string, unknown>): boolean {
-  if (mutationResultCommitted(value)) return true
-  const state = [value.action, value.status, value.state].find((entry): entry is string => typeof entry === 'string')?.trim().toLocaleLowerCase()
-  return state === 'accepted' || state === 'queued' || state === 'pending' || state === 'processing'
 }
 
 export function isSubagent(agent: HostAgent | undefined): boolean {
@@ -641,8 +611,8 @@ export class MnemonSubagentCoordinator {
    * 0.2.x that root listed every registration, so a plain lookup was the whole
    * answer. DSH 0.3.0 may select a PTC root instead, whose `get()` resolves only
    * its `run_code` entry: every other registration is a program binding that
-   * `get()` never reports. Treating that as "no tools available" made the idle
-   * review and the delegated-write path skip themselves in Code Mode, so a root
+   * `get()` never reports. Treating that as "no tools available" made the
+   * delegated memory paths skip themselves in Code Mode, so a root
    * that offers `run_code` is taken to expose every registration as a binding.
    */
   private availableTools(parent: HostAgent, tools: readonly string[]): string[] {
@@ -663,8 +633,6 @@ export class MnemonSubagentCoordinator {
     signal: AbortSignal,
     preferredProvider: 'spawn' | 'fork' = 'spawn',
     persona: string = ANSWER_PERSONA,
-    recovery?: ToolReceiptRecovery,
-    guard?: (execution: ToolExecution) => string | undefined,
     route?: ModelRoute,
   ): Promise<{ provider: string; runId: string; result: HostSubagentResult; receipts: CapturedToolReceipt[]; writes: CapturedToolReceipt[] }> {
     if (this.disposed) throw new Error('dsh-tingfeng subagent coordinator is disposed')
@@ -679,7 +647,6 @@ export class MnemonSubagentCoordinator {
     let pending: (CapturedSubagentResult & { parent: symbol }) | undefined
     let activeResultExecution: object | undefined
     const staged = new WeakMap<object, CapturedSubagentResult>()
-    const recoverableTools = new Set(recovery?.terminalTools ?? [])
     const committedReceipts: CapturedToolReceipt[] = []
     // Code Mode sub-dispatches are provisional until their enclosing run_code
     // execution publishes a successful authoritative result.
@@ -730,13 +697,6 @@ export class MnemonSubagentCoordinator {
           pending = undefined
           if (result.isError !== true && captured === undefined) captured = { agentId: entry.agentId, value: entry.value }
         }
-        if (execution.name === undefined || !recoverableTools.has(execution.name) || result.isError === true || !Object.hasOwn(result, 'value')) return
-        const agent = execution.agent
-        if (agent === undefined || !isSubagent(agent)) return
-        const receipt: CapturedToolReceipt = { agentId: agent.id, name: execution.name, arguments: execution.arguments, value: result.value }
-        const enclosing = parentTokenOf(execution)
-        if (enclosing === undefined) committedReceipts.push(receipt)
-        else stagedReceipts.set(enclosing, [...(stagedReceipts.get(enclosing) ?? []), receipt])
       }) as never)
       if (typeof observer !== 'function') throw new Error('dsh-tingfeng subagent result observer registration did not return a disposer')
       disposeResultObserver = observer as () => unknown
@@ -786,17 +746,11 @@ This is the only completion channel for this run. Do not finish with a plain-tex
           persona: completionPersona,
         }, host)
       })
-      // A DSH without Agent ownership or scoped tool guards runs the child as before.
-      run = guard !== undefined ? await startGuardedChild(this.resultRuntime, parent, start, guard, { purpose: operation, optional: true }) : await start()
+      run = await start()
       const activeRun = run
       const result = await activeRun.result
       if (captured !== undefined && captured.agentId !== activeRun.id) throw new Error('Mnemon subagent result was recorded by a different child')
-      let structured = captured?.value ?? result.structured
-      if (structured === undefined && result.stopReason === 'completed') {
-        // Do not rerun a mutation after a missed handoff. A matching successful
-        // tool receipt is already the host's authoritative commit evidence.
-        structured = recoverStructuredResult(recovery, committedReceipts.filter(receipt => receipt.agentId === activeRun.id))
-      }
+      const structured = captured?.value ?? result.structured
       if (structured !== undefined) assertDshOutputValue(outputSchema, structured)
       if (result.stopReason !== 'completed') {
         const detail = subagentFailureDetail(activeRun, result)

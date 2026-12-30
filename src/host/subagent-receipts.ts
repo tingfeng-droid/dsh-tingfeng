@@ -3,22 +3,6 @@
  * it called, which can stand in for a result it did not record, and the bounded detail of a failure.
  */
 import type { HostSubagentResult, HostSubagentRun } from "./dsh.ts"
-import { mutationResultCommitted } from './receipts.ts'
-import type { MemoryToolName } from './protocol.ts'
-import { WRITE_ACTIONS } from './subagent-prompts.ts'
-
-/** Whether a call or a receipt names one of these memory tools, each a row of the tool table. */
-export function isTool(name: string | undefined, ...tools: readonly MemoryToolName[]): boolean {
-  return tools.some(tool => tool === name)
-}
-
-const WRITE_ACTION_SET = new Set<string>(WRITE_ACTIONS)
-
-const WRITE_TOOL_FALLBACK_ACTION: Readonly<Record<string, string>> = {
-  mnemon_remember: 'stored',
-  mnemon_link: 'linked',
-  mnemon_forget: 'forgotten',
-} satisfies Partial<Record<MemoryToolName, string>>
 
 export interface CapturedSubagentResult {
   agentId: string
@@ -28,10 +12,6 @@ export interface CapturedSubagentResult {
 export interface CapturedToolReceipt extends CapturedSubagentResult {
   name: string
   arguments: unknown
-}
-
-export interface ToolReceiptRecovery {
-  terminalTools: readonly string[]
 }
 
 export function object(value: unknown): Record<string, unknown> {
@@ -95,52 +75,4 @@ export function addString(target: Set<string>, value: unknown): void {
 
 function addStrings(target: Set<string>, value: unknown): void {
   if (Array.isArray(value)) for (const entry of value) addString(target, entry)
-}
-
-function receiptMemorySpaceIds(receipt: CapturedToolReceipt): string[] {
-  const ids = new Set<string>()
-  const args = optionalObject(receipt.arguments)
-  const value = optionalObject(receipt.value)
-  for (const record of [args, value]) {
-    addString(ids, record?.memoryBodyId)
-    addString(ids, record?.targetMemoryBodyId)
-    addStrings(ids, record?.memoryBodyIds)
-    addStrings(ids, record?.sourceMemoryBodyIds)
-  }
-  return [...ids]
-}
-
-function recoverWriteResult(receipts: readonly CapturedToolReceipt[]): Record<string, unknown> | undefined {
-  const receipt = receipts.at(-1)
-  if (receipt === undefined) return undefined
-  const value = optionalObject(receipt.value)
-  const completion = optionalObject(value?.memoryReceipt)?.completion
-  const candidateAction = typeof value?.action === 'string' && WRITE_ACTION_SET.has(value.action) ? value.action : undefined
-  const action = typeof completion === 'string' && completion !== 'committed'
-    ? WRITE_ACTION_SET.has(completion) ? completion : 'unknown'
-    : candidateAction ?? WRITE_TOOL_FALLBACK_ACTION[receipt.name]
-  if (action === undefined) return undefined
-  const memoryBodyIds = new Set<string>()
-  const documentIds = new Set<string>()
-  for (const entry of receipts) {
-    for (const id of receiptMemorySpaceIds(entry)) memoryBodyIds.add(id)
-    addStrings(documentIds, optionalObject(entry.value)?.documentIds)
-  }
-  const summary = typeof value?.summary === 'string'
-    ? value.summary
-    : typeof value?.message === 'string' ? value.message : ''
-  return {
-    summary,
-    action,
-    memoryBodyIds: [...memoryBodyIds],
-    ...(documentIds.size === 0 ? {} : { documentIds: [...documentIds] }),
-  }
-}
-
-/** Recover a terminal tool's observed result without promoting handler success to durable completion. */
-export function recoverStructuredResult(recovery: ToolReceiptRecovery | undefined, receipts: readonly CapturedToolReceipt[]): Record<string, unknown> | undefined {
-  if (recovery === undefined) return undefined
-  const terminalTools = new Set(recovery.terminalTools)
-  const matching = receipts.filter(receipt => terminalTools.has(receipt.name))
-  return recoverWriteResult(matching)
 }
