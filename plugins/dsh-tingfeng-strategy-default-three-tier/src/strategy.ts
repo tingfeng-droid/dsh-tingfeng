@@ -59,7 +59,7 @@ export const DEFAULT_THREE_TIER_VIEW_STRATEGY = defineMemoryStrategy({
     maxRoutes: 32,
     maxActions: 32,
     extensionSlots: ['selection', 'projection', 'capture'],
-    workflows: ['idle-review', 'runtime-capacity'],
+    workflows: ['runtime-capacity'],
   },
   compose(request, sources, contributions = []) {
     const diagnostics = unsupportedRoleDiagnostics(sources)

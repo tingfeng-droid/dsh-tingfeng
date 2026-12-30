@@ -18,14 +18,14 @@ As DSH does for every plugin that carries its own configuration, the Web interfa
 
 | Where in the UI | Settings | Saved as |
 |---|---|---|
-| Memory composition | Main strategy; one switch per memory source and enhancement; each component's declared options | `memoryView.strategyTypeId` and `memoryView.entries.<entry>.config`; each component's on/off is its Entry's `disabled` row, written by DSH's plugin manager |
+| Memory composition | Main strategy; one switch per memory source; each component's declared options | `memoryView.strategyTypeId` and `memoryView.entries.<entry>.config`; each component's on/off is its Entry's `disabled` row, written by DSH's plugin manager |
 | Storage | Storage scope, data directory, backup and migration; the Git sync switch | `storageScope`, `dataDir`, `syncEnabled` |
 | Interface | Memory System opens in, turn memory bar, save to memory | `displayMode`, `conversationInteraction.turnBar`, `conversationInteraction.saveAction` |
 | Runtime memory's page | User profile scope | `runtimeUserScope` |
 | Memory Spaces' page | Memory providers; Mnemon Native embedding (auto, Ollama or OpenAI-compatible) | The Provider registry in `state/memory-providers.json`; `embedding` |
-| Layered strategy's page | Task Agent model; idle review | `taskAgentModel`; `idleReview` |
+| Layered strategy's page | Task Agent model | `taskAgentModel` |
 
-Switches and selectors apply at once; typed values such as the storage directory, the embedding connection, review limits and component options wait for **Apply**. A Provider's reusable service fields (endpoints, credentials, executables) live in the Provider registry, not in Mnemon's YAML; enabling or saving a Provider discovers its namespaces into **Memory Spaces → Overview**, and turning it off removes only those local mappings. Other advanced settings are edited in YAML.
+Switches and selectors apply at once; typed values such as the storage directory, the embedding connection and component options wait for **Apply**. A Provider's reusable service fields (endpoints, credentials, executables) live in the Provider registry, not in Mnemon's YAML; enabling or saving a Provider discovers its namespaces into **Memory Spaces → Overview**, and turning it off removes only those local mappings. Other advanced settings are edited in YAML.
 
 OpenViking user keys without admin access can opt into one-owner discovery using the service field `discoveryUser` together with `endpoint`, `apiKey`, and `account`. Leave it empty to retain admin enumeration. These service fields stay in the Memory Spaces provider registry; they are not new top-level Mnemon YAML settings. See [OpenViking setup and compatibility](../guides/memory-providers.md#operational-boundaries).
 
@@ -65,18 +65,6 @@ mnemon:
   lifecycleEnabled: true
   recallMode: guided
   writebackMode: guided
-  idleReviewMs: 30000
-  idleReview:
-    persistWatermark: false
-    enabled: true
-    runtimeMemory: true # false: Documents only
-    provider: spawn
-    fallback: spawn
-    agentTeams: pause # pause | scoped
-    minIntervalMs: 300000
-    maxPerSession: 20
-    maxContextChars: 24000
-    maxTokens: 4096
   tabEnabled: true
   writeEnabled: true
   taskAgentModel:
@@ -115,25 +103,15 @@ mnemon:
 | `recallQuality.maxRankedResults` | `4` | 0–50 | Maximum Provider-ranked rows without calibrated confidence admitted by `strict-v1`; interleaved with medium rows by rank |
 | `recallQuality.maxUnknownResults` | `2` | 0–50 | Maximum unscored or undeclared-scale rows admitted by `strict-v1` after scored evidence |
 | `routingGuidance` | `true` | boolean | Whether to register an additional tiered-routing system section |
-| `lifecycleEnabled` | `true` | boolean | Whether to enable the pre-step cue and score-based idle review |
+| `lifecycleEnabled` | `true` | boolean | Whether to enable the pre-step cue |
 | `recallMode` | `guided` | `guided` / `off` | Whether to inject one durable on-demand recall cue per session; does not remove explicit recall |
-| `writebackMode` | `guided` | `guided` / `off` | Whether to inject one durable runtime-memory cue per session and enable scored, dirty-admitted idle review; does not remove explicit writes |
-| `idleReviewMs` | `30000` | 5000–600000 ms | Required continuous idle time after the threshold is reached |
-| `idleReview.enabled` | `true` | boolean | Independent automatic-review switch |
-| `idleReview.runtimeMemory` | `true` | boolean | Lets review change runtime memory (USER.md and MEMORY.md); `false` limits it to creating Documents |
-| `idleReview.persistWatermark` | `false` | boolean | Retain attempt quota and cooling time for the same persisted parent session in its runtime storage root |
-| `idleReview.provider` | `spawn` | `spawn` / `fork` | Bounded checkpoint or inherited parent context |
-| `idleReview.fallback` | `spawn` | `spawn` / `skip` | Missing/incompatible fork handling before startup only |
-| `idleReview.agentTeams` | `pause` | `pause` / `scoped` | Pause while Team tools are installed or explicitly allow guarded review; verified with each supported DSH and its official Teams |
-| `idleReview.minIntervalMs` | `300000` | 5000–86400000 ms | Minimum interval between attempts |
-| `idleReview.maxPerSession` | `20` | 0–200 | Attempt cap per loaded parent Agent, or persisted parent session when opted in; includes failures/cancellations |
-| `idleReview.maxContextChars` | `24000` | 1000–1000000 | Spawn checkpoint character limit |
-| `idleReview.maxTokens` | `4096` | 128–131072 | Per-response model output limit |
+| `writebackMode` | `guided` | `guided` / `off` | Whether to inject one durable runtime-memory cue per session; does not remove explicit writes |
+| `idleReviewMs`, `idleReview.*` | Removed | — | 3.0 removed the background idle-review engine entirely; legacy Profile keys remain accepted for compatibility but start no timer, model call or behavior |
 | `displayMode` | `sidebar` | `sidebar` / `builtin`; legacy `buildin` accepted | Where the Memory System opens: standalone Sidebar or a conversation tab using the same workspace UI; legacy spelling is migrated to `builtin` |
 | `tabEnabled` | `true` | boolean | Whether to mount the selected entry and workbench; Host RPC, commands, and Agent tools remain registered when off |
 | `writeEnabled` | `true` | boolean | Whether to expose semantic write tools, write RPC, and write commands |
 | `syncEnabled` | `false` | boolean | Whether this installation syncs to a Git repository at all. Off by default, and off is silent: the Storage row is a title and a switch, no status is read and no Git command runs. Repository, branch, directory, commit identity, token and automatic sync interval (`autoBackupMinutes`) stay in `state/sync-git.json`, never here |
-| `taskAgentModel` | `{ mode: inherit }` | `inherit` / `fixed`; `followConversation`: boolean | Model route for independent task Agents and the idle review worker: `inherit` (**Follow global**), `inherit` with `followConversation: true` (**Follow the conversation**), or `fixed` (**Custom**) with both `provider` and `model`. See [Background Task Agent Model Route](#background-task-agent-model-route) |
+| `taskAgentModel` | `{ mode: inherit }` | `inherit` / `fixed`; `followConversation`: boolean | Model route for independent task Agents: `inherit` (**Follow global**), `inherit` with `followConversation: true` (**Follow the conversation**), or `fixed` (**Custom**) with both `provider` and `model`. See [Background Task Agent Model Route](#background-task-agent-model-route) |
 | `remoteAccess` | `read-only` | `read-only` / `trusted-host` | Startup-only grant for non-loopback Mnemon management, enforced by the API Gateway projection |
 | `conversationInteraction.turnBar` | `true` | boolean | The turn memory bar under replies; applies at once |
 
@@ -161,7 +139,7 @@ The defaults preserve the released 10240 / 4096 / 8192 behavior. Saving the bloc
 
 Storage byte limits count entry content and delimiters. The model snapshot's importance and age annotations do not consume storage capacity; they do consume the Strategy's existing projection character budget. They add no ranking, relevance filter or separate configuration.
 
-Automatic Runtime Actions, including idle review, can retain or raise an existing entry's importance but cannot lower it. Capacity planning and compaction preserve the same rule. A replacement receipt says when the original importance was retained. Explicit edits on the Runtime memory page can still lower importance. Existing saved entries are not reclassified.
+Automatic Runtime Actions, such as runtime capacity maintenance, can retain or raise an existing entry's importance but cannot lower it. Capacity planning and compaction preserve the same rule. A replacement receipt says when the original importance was retained. Explicit edits on the Runtime memory page can still lower importance. Existing saved entries are not reclassified.
 
 The Runtime memory page shows each file's size against its limit.
 
@@ -199,11 +177,11 @@ The endpoint must be an absolute HTTP(S) URL without credentials, query paramete
 
 Each memory Source has one switch in **Memory composition**. It turns the Source's DSH Entry on or off through DSH's plugin manager, which saves the choice as the Entry's `disabled` row in the profile patch. On permits the main strategy to use the Source when needed; it does not force recall or writes on every turn. Off stops that Source's context injection, tools, background work and data-plane Web and RPC operations together.
 
-The Host registers a named tool family while at least one live Source with that `manifest.typeId` is registered globally. Removing the last `memory-spaces`, `documents`, or `runtime` instance removes its 10, 3, or 1 named tools; registering that type again restores them. With all three types the Mnemon inventory has 17 tools; without Memory Spaces it has 7. The two generic View tools and `mnemon_subagent_result` stay registered independently. A workspace's narrower View or the legacy layer flag still controls execution authority and does not remove another workspace's global tools.
+The Host registers a named tool family while at least one live Source with that `manifest.typeId` is registered globally. 3.0 registers exactly 7 named tools for the model (`mnemon_recall`, `mnemon_remember`, `mnemon_forget`, `mnemon_link`, `mnemon_runtime_memory`, `mnemon_document_search`, `mnemon_document_manage`); the generic View routing tools are removed. A workspace's narrower View or the legacy layer flag still controls execution authority and does not remove another workspace's global tools.
 
-On initial Loader-managed startup, named families wait for `Loader.await()` and publish in historical registration order. Generic View and result tools are available immediately. Later activation appends the returning family without restarting surviving registrations. DSH independently orders the model wire schemas.
+On initial Loader-managed startup, named families wait for `Loader.await()` and publish in historical registration order. The result tool is available immediately. Later activation appends the returning family without restarting surviving registrations. DSH independently orders the model wire schemas.
 
-Configuration transactions publish only their final Source set, including rollback, so intermediate unload/reload steps do not change model schemas. Existing Agents observe the ordinary DSH tool-registry updates on their next model request. Delegated children allow only currently registered task tools; idle review skips when no applicable Runtime or Documents write target remains.
+Configuration transactions publish only their final Source set, including rollback, so intermediate unload/reload steps do not change model schemas. Existing Agents observe the ordinary DSH tool-registry updates on their next model request. Delegated children allow only currently registered task tools; a write is skipped when no applicable Runtime or Documents target remains.
 
 **Memory composition with one switch per memory Source and enhancement**
 
@@ -285,13 +263,13 @@ After the Memory Space directory has been established, long-term semantic operat
 
 ## Background Task Agent Model Route
 
-Tidy names and descriptions, Ask Agent, Save to memory in the Memory System and in conversations, and document archiving create a clean independent top-level task Agent. It uses the selected workspace as its cwd, works even when no main Agent session is selected, and does not inherit the main conversation history. Finishing the task disposes the Agent instance; session records already saved by DSH remain on disk, and Mnemon does not automatically delete them. DSH keeps its session with the origin it gives its own subagents, so neither the sidebar nor the ACP session list shows it as a conversation ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)).
+Tidy names and descriptions, Ask Agent, document archiving, Provider smart selection for new spaces, and manually triggered memory reconciliation and space metadata maintenance create a clean independent top-level task Agent; Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent. It uses the selected workspace as its cwd, works even when no main Agent session is selected, and does not inherit the main conversation history. Finishing the task disposes the Agent instance; session records already saved by DSH remain on disk, and Mnemon does not automatically delete them. DSH keeps its session with the origin it gives its own subagents, so neither the sidebar nor the ACP session list shows it as a conversation ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)).
 
-**Background tasks → Task Agent model** on the Layered strategy's page offers three choices for these task Agents and the idle review worker:
+**Background tasks → Task Agent model** on the Layered strategy's page offers three choices for these task Agents and background maintenance workers:
 
-- **Follow global** (`mode: inherit`, the default) gives the task Agents the DSH Provider / Model selected for new sessions, which DSH sets to the model last picked in any conversation, then falls back to a complete route from the current available main Agent. The idle review worker and the other workers a conversation delegates take that conversation's route.
-- **Follow the conversation** (`mode: inherit` with `followConversation: true`) uses the route DSH gives the conversation that asked for the work to its own delegated work, idle review included: the provider, model and reasoning effort of its last request, or the route it was created with before the first. While that conversation is not open, it follows global. `followConversation` is a key of its own, so a release without it reads the route as **Follow global**.
-- **Custom** (`mode: fixed`) stores a complete Provider + Model, both required, and overrides only Mnemon background tasks; it does not change the conversation Agent. It also pins the idle review worker and the bounded workers for write, answer, provider placement, migration, compaction, archive and metadata maintenance.
+- **Follow global** (`mode: inherit`, the default) gives the task Agents the DSH Provider / Model selected for new sessions, which DSH sets to the model last picked in any conversation, then falls back to a complete route from the current available main Agent. The other workers a conversation delegates take that conversation's route.
+- **Follow the conversation** (`mode: inherit` with `followConversation: true`) uses the route DSH gives the conversation that asked for the work to its own delegated work: the provider, model and reasoning effort of its last request, or the route it was created with before the first. While that conversation is not open, it follows global. `followConversation` is a key of its own, so a release without it reads the route as **Follow global**.
+- **Custom** (`mode: fixed`) stores a complete Provider + Model, both required, and overrides only Mnemon background tasks; it does not change the conversation Agent. It also pins the bounded workers for answer, provider placement, migration, compaction, archive, metadata maintenance and manual memory reconciliation.
 
 When semantic judgment requires a bounded worker inside that task Agent, such as the smart selection of a Provider for a new space, the worker inherits the task Agent route. Conversation Recall and Related are direct Host reads and use no model route.
 
@@ -303,9 +281,9 @@ mnemon:
     model: deepseek-chat
 ```
 
-DSH's live catalog reports each model's input modalities, and the picker labels image-capable models **Image input**. Choosing one does not make Mnemon background jobs ingest images: Tidy names and descriptions, Ask Agent, Save to memory, smart selection and document archiving still submit text and bounded evidence. In the main conversation, DSH-owned image blocks keep their attachment references when dsh-tingfeng adds lifecycle guidance, while activity thresholds count text blocks only. Raw image bytes are never copied into runtime memory, documents or memory spaces.
+DSH's live catalog reports each model's input modalities, and the picker labels image-capable models **Image input**. Choosing one does not make Mnemon background jobs ingest images: Tidy names and descriptions, Ask Agent, smart selection, document archiving and manual memory reconciliation still submit text and bounded evidence. In the main conversation, DSH-owned image blocks keep their attachment references when dsh-tingfeng adds lifecycle guidance, while activity thresholds count text blocks only. Raw image bytes are never copied into runtime memory, documents or memory spaces.
 
-When the active Strategy does not drive idle review or runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. The General Strategy drives neither. The settings page explains this dependency and retains your choices for switching back to a supporting Strategy; enabling the review switch alone cannot opt a Strategy into these workflows. Manual actions keep their existing permissions.
+When the active Strategy does not drive runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. 3.0 ships only the Layered strategy, which drives capacity maintenance. The settings page explains this dependency; manual actions keep their existing permissions.
 
 ## Cold-library short handles
 

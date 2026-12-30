@@ -2,7 +2,7 @@
 
 [简体中文](../../zh-CN/guides/capabilities.md) | **English** | [Documentation](../README.md)
 
-dsh-mnemon is the memory system for DeepSeek Harness (DSH). It does not force every kind of knowledge into one database. It keeps frequent context, complete project narratives and long-term evidence apart, lets a main strategy decide how they reach each turn, and brings nine long-term memory Providers into one workflow.
+dsh-tingfeng is the memory system for DeepSeek Harness (DSH). It does not force every kind of knowledge into one database. It keeps frequent context, complete project narratives and long-term evidence apart, lets the bundled Layered strategy decide how they reach each turn, and backs Memory Spaces with the bundled local Mnemon Native Provider.
 
 The short rule: **keep every-turn context in runtime memory, complete narratives in Project Documents, and evidence you need across tasks in Memory Spaces.**
 
@@ -12,19 +12,16 @@ The short rule: **keep every-turn context in runtime memory, complete narratives
 |---|---|---|---|
 | Keep preferences, conventions and environment facts in every turn | **Runtime memory** | The Host maintains `USER.md` and `MEMORY.md` projections | Yes, after you confirm |
 | Keep complete designs, investigations, procedures and handoffs | **Project Documents** | The Host manages Markdown, search, capacity and revisions | Creating and editing do; reading and searching do not |
-| Create a durable space on one of nine backends | **Memory Spaces → Overview → Create Memory Space** | You choose an enabled Provider | Yes |
+| Create a durable memory space | **Memory Spaces → Overview → Create Memory Space** | Backed by the bundled Mnemon Native Provider | Yes |
 | Decide the Provider for spaces a task Agent creates | **Memory Spaces → Provider for new spaces** | One fixed Provider, or Host rules first and then the task Agent among the eligible ones | Saving the setting does |
 | Find raw durable evidence | **Memory Spaces → Recall → Direct search** | Active spaces answer concurrently with their native recall | No |
 | Turn evidence into an answer | **Memory Spaces → Recall → Ask Agent** | A clean task Agent receives only the bounded evidence | No |
-| Qualify, deduplicate, distil and write a candidate | **Save to memory** under a reply or on Memory Spaces | A clean task Agent behind Host-enforced tools, paths, locks and receipts, with a receipt for you | Only if the Agent decides to write |
+| Save a memory | **Save to memory** under a reply or on Memory Spaces | Host mechanical direct write, no model call; an unspecified space goes to `default`, content is kept verbatim, and the receipt names the destination | Yes, after you confirm |
 | Title and describe several spaces | **Memory Spaces → Overview → Tidy names and descriptions** | One isolated task per space | Local catalog metadata only |
 | Move a document out of hot capacity | **Project Documents → Archive** | A task Agent indexes a cold reference before the Host moves the original; without a Memory Space, the Host archives it locally without one | Yes |
 | See what memory a turn used | **Turn memory** under the reply | The documents and memories each tool read or wrote, each opening where it lives | No |
 | Change how memory is composed | **Plugins → dsh-mnemon → Memory composition** | Switches apply to future turns | Configuration only |
 | Switch, use, edit and restore DSH skills | **Memory System → Skills** | The Host reads and writes the `SKILL.md` folders under a hash fence, keeping every version | Yes, each write leaves a version |
-| Improve skills from real conversations | **Skills → Evolution**, after turning on Self-evolution | A task Agent reviews finished conversations, suggests changes and drafts them; drafts are backtested before you adopt | Only on **Adopt** |
-| Test a skill | **Skills → Evals** | A simulated run per case, graded check by check by a judge | Cases and runs only |
-| Find and install skills | **Skills → Market** | skills.sh search, GitHub repositories, Agent Skills sites and catalogs; every install previewed | Yes, after you confirm |
 
 ## Three kinds of memory
 
@@ -32,39 +29,21 @@ The short rule: **keep every-turn context in runtime memory, complete narratives
 |---|---|---|---|
 | **Runtime memory** | Frequent preferences, collaboration rules and project facts | Compact injection on every turn | `runtime/memories.json`; the Markdown files are projections |
 | **Project Documents** | Long-form knowledge that must keep structure and provenance | Search first, then full text on demand | `documents/index.json` plus managed Markdown |
-| **Memory Spaces** | Facts, decisions, entities and relationships across sessions | Bounded evidence recalled from active spaces | A Mnemon Native store or the selected external Provider |
+| **Memory Spaces** | Facts, decisions, entities and relationships across sessions | Bounded evidence recalled from active spaces | Built-in Mnemon Native store (one global storage root) |
 
-Each is its own Source plugin. Runtime memory and Project Documents keep local storage; Memory Spaces swaps backends through Providers without touching the other two. External Sources can join through the same public contracts. See [Architecture](../development/architecture.md).
+Each is its own Source plugin. Runtime memory, Project Documents and Memory Spaces all keep local storage; multiple Memory Spaces under the same Mnemon Native Provider keep their own listing, activation, isolation and recall. See [Architecture](../development/architecture.md).
 
-## Strategies and enhancements
+## Layered strategy
 
-One **main strategy** composes each turn. **Enhancements** add to whichever main strategy runs, through standard slots, and can be combined. All are chosen under **Plugins → dsh-mnemon**.
+The bundled **Layered strategy** composes each turn: runtime memory stays resident; Project Documents and Memory Spaces are searched or recalled on demand; runtime capacity maintenance runs in the background. View the strategy and components under **Plugins → dsh-tingfeng**. 3.0 ships only this main strategy; the General strategy, Light context, Active capture and Scoped composition enhancements are removed (see [3.0 migration](./migration-3.0.md)). The strategy page keeps the Task Agent model choice for background tasks.
 
-| Component | What it does | Options |
-|---|---|---|
-| **Layered strategy** (default) | Keeps runtime memory resident; searches Documents and recalls Memory Spaces on demand; runs idle review and capacity maintenance | Task Agent model and idle review on its page |
-| **General strategy** | Offers every available source in one budget; the model decides how to use each; no automatic review or capacity maintenance | Resident Sources; Additional guidance |
-| **Active capture** | In-turn guidance to keep useful facts. It is guidance, not an autonomous recorder | Recording targets, instruction and operations |
-| **Light context** | A shared ceiling on resident context. It is not token accounting | Resident character ceiling |
-| **Scoped composition** | Orders the sources that take part and limits which may be written. It creates no storage | Sources in priority order; writable Sources |
+## Long-term memory Provider
 
-Switching strategies never moves data. A turn keeps the composition it started with. See [Configuration](../reference/configuration.md) for how these choices are saved.
+Memory Spaces are backed by the bundled **Mnemon Native** Provider (local CLI and SQLite; CLI 0.2.10 ships with the package, so no global install is needed). 3.0 keeps only this Provider and no longer ships or federates multiple external Providers.
 
-## Nine long-term memory Providers
-
-| Provider | Form | Best fit | Scope |
-|---|---|---|---|
-| **Mnemon Native** | Official local CLI and SQLite | Full graph, exact writes, local-first default | Global, workspace or custom root |
-| **OpenViking** | HTTP and `viking://` | Existing resource trees, verified exact writes and semantic retrieval | Target URI and user identity |
-| **Honcho** | HTTP workspace and peers | Team and Agent-peer conclusions | Provider workspace |
-| **Mem0** | Platform or self-hosted HTTP | Existing Mem0 user and Agent memories | User and agent identity |
-| **Hindsight** | HTTP memory bank | Banks, entities and a native graph | Bank id |
-| **Holographic** | Local structured fact files | Auditable local entity and semantic facts | Follows the workspace; path override allowed |
-| **RetainDB** | HTTP project and user | Project- and user-scoped memory | Project and user identity |
-| **ByteRover** | Local `brv` CLI | Code knowledge and curation workflows | Follows the workspace; directory override allowed |
-| **Supermemory** | HTTP container | Document ingestion and container sharing | Container tag |
-
-Memory Spaces' page under **Plugins → dsh-mnemon** holds each Provider's reusable service settings and switch; the Memory System's Memory Spaces page holds the spaces themselves. Providers are off until enabled. Only Mnemon Native needs the Mnemon CLI; when it is missing, another ready Provider can serve Memory Spaces. See [Providers](./memory-providers.md).
+- Storage is fixed at one global root: `dataDir` first, then `MNEMON_DATA_DIR`, defaulting to `.mnemon` under `os.homedir()`.
+- Multiple spaces under the same Provider can be activated independently, searched per space and merged; spaces stay isolated.
+- Legacy `storageScope` and `customPacks` keys are accepted for compatibility and ignored at runtime. See [Providers](./memory-providers.md).
 
 ## Who does the work
 
@@ -72,13 +51,14 @@ Memory Spaces' page under **Plugins → dsh-mnemon** holds each Provider's reusa
 
 **Independent task Agents.** These never reuse the main conversation's history or context window:
 
-- **Save to memory** qualifies, routes, deduplicates, distils, writes and reports a receipt;
+- **Save to memory** is a mechanical direct write with no model call; an unspecified space goes to `default`, content is kept verbatim, and the receipt names the destination;
 - **Ask Agent** answers from bounded recalled evidence;
 - **Tidy names and descriptions** runs one title and description task per selected space;
 - **Document archive** indexes a cold reference before the Host moves the original, or archives locally without one when no Memory Space can take it;
-- **Provider for new spaces**, with smart selection, calls a model only when rules leave several candidates.
+- **Provider for new spaces**, with smart selection, calls a model only when rules leave several candidates;
+- **Manual memory reconciliation and space metadata maintenance** are user-triggered buttons on the web page, retained as explicitly approved manual entries.
 
-Task Agents follow the model DSH keeps for new sessions, the one picked last in any conversation. **Task Agent model**, under Background tasks on the Layered strategy's page, can instead follow the conversation that asked for the work, as review does, or use a Provider and model of its own; see [Configuration](../reference/configuration.md#background-task-agent-model-route). Tasks are isolated: a failure shows on its own space or operation and never blocks the page.
+Task Agents follow the model DSH keeps for new sessions, the one picked last in any conversation. **Task Agent model**, under Background tasks on the Layered strategy's page, can instead follow the conversation that asked for the work, or use a Provider and model of its own; see [Configuration](../reference/configuration.md#background-task-agent-model-route). Tasks are isolated: a failure shows on its own space or operation and never blocks the page.
 
 ## Where it shows up
 

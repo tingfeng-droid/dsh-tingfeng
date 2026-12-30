@@ -105,7 +105,7 @@ export function RuntimeSettings(props: ShippedSettingsServices & { page: MemoryC
 export function ThreeTierSettings(props: ShippedSettingsServices & { page: MemoryComponentSettingsProps }): JSX.Element {
   const { scope, connection, page, t } = props
   const snapshot = useScope(scope)
-  // 任务模型选择保留在高级配置；后台 idleReview 定时复盘已在 3.0 移除。
+  // 任务模型选择保留在高级配置；后台定时复盘已在 3.0 移除。
   const taskAgent = useTaskAgentModel({ scope, connection, sessionId: page.sessionId, workspaceId: page.workspace?.id })
   const disabled = !page.writable || snapshot.status === 'loading' || !snapshot.writable
   return <section className={css.panelSection} aria-labelledby="mnemon-three-tier-background">

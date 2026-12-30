@@ -18,14 +18,14 @@ Web profile 的 patch 通常是 `~/.dsh/profiles/web/cordis.patch.yml`。旧宿�
 
 | 界面位置 | 设置 | 保存为 |
 |---|---|---|
-| 记忆组合 | 主策略；每个记忆来源与增强各一个开关；各组件声明的选项 | `memoryView.strategyTypeId` 与 `memoryView.entries.<entry>.config`；组件的开关状态由 DSH 插件管理器写为对应 Entry 的 `disabled` 行 |
+| 记忆组合 | 主策略；每个记忆来源各一个开关；各组件声明的选项 | `memoryView.strategyTypeId` 与 `memoryView.entries.<entry>.config`；组件的开关状态由 DSH 插件管理器写为对应 Entry 的 `disabled` 行 |
 | 存储 | 存储范围、数据目录、备份与迁移；Git 同步开关 | `storageScope`、`dataDir`、`syncEnabled` |
 | 界面 | 记忆系统入口、回合记忆栏、存入记忆按钮 | `displayMode`、`conversationInteraction.turnBar`、`conversationInteraction.saveAction` |
 | 运行时记忆页面 | 用户画像范围 | `runtimeUserScope` |
 | 记忆空间页面 | 记忆 Provider；Mnemon Native 嵌入（自动、Ollama 或 OpenAI 兼容） | `state/memory-providers.json` 中的 Provider 注册表；`embedding` |
-| 分层策略页面 | 任务 Agent 模型；空闲审查 | `taskAgentModel`；`idleReview` |
+| 分层策略页面 | 任务 Agent 模型 | `taskAgentModel` |
 
-开关与选择器立即生效；存储目录、嵌入连接、审查参数与组件选项等需要输入的值要点击**应用**。Provider 可复用的服务字段（服务地址、凭据、可执行文件）保存在 Provider 注册表中，而不是 Mnemon 的 YAML；启用或保存 Provider 时，会把它已有的命名空间发现到**记忆空间 → 概览**，关闭时只移除这些本地映射。其他高级项需要直接修改 YAML。
+开关与选择器立即生效；存储目录、嵌入连接与组件选项等需要输入的值要点击**应用**。Provider 可复用的服务字段（服务地址、凭据、可执行文件）保存在 Provider 注册表中，而不是 Mnemon 的 YAML；启用或保存 Provider 时，会把它已有的命名空间发现到**记忆空间 → 概览**，关闭时只移除这些本地映射。其他高级项需要直接修改 YAML。
 
 OpenViking user key 没有 admin 权限时，可组合服务字段 `discoveryUser`、`endpoint`、`apiKey`、`account`，显式发现单个用户的记忆空间；`discoveryUser` 留空仍枚举 admin。服务字段保存在 Memory Spaces 的 Provider 注册表，不是新的 Mnemon 顶层 YAML 设置。参见 [OpenViking 配置与兼容性](../guides/memory-providers.md#运维边界)。
 
@@ -65,18 +65,6 @@ mnemon:
   lifecycleEnabled: true
   recallMode: guided
   writebackMode: guided
-  idleReviewMs: 30000
-  idleReview:
-    persistWatermark: false
-    enabled: true
-    runtimeMemory: true # false：只建项目档案
-    provider: spawn
-    fallback: spawn
-    agentTeams: pause # pause | scoped
-    minIntervalMs: 300000
-    maxPerSession: 20
-    maxContextChars: 24000
-    maxTokens: 4096
   tabEnabled: true
   writeEnabled: true
   taskAgentModel:
@@ -115,25 +103,15 @@ mnemon:
 | `recallQuality.maxRankedResults` | `4` | 0–50 | `strict-v1` 最多接纳的 Provider 排名结果数；不表示标准化置信度，与中相关度结果按排名交错选择 |
 | `recallQuality.maxUnknownResults` | `2` | 0–50 | `strict-v1` 在有分数证据之后最多接纳的无 score 或未声明量纲条数 |
 | `routingGuidance` | `true` | boolean | 是否注册额外的分层路由 system section |
-| `lifecycleEnabled` | `true` | boolean | 是否启用 pre-step cue 和评分空闲审查 |
+| `lifecycleEnabled` | `true` | boolean | 是否启用 pre-step cue |
 | `recallMode` | `guided` | `guided` / `off` | 是否在每个会话注入一次可持续复用的按需 recall cue；不移除显式召回 |
-| `writebackMode` | `guided` | `guided` / `off` | 是否在每个会话注入一次可持续复用的运行时记忆 cue，并启用评分加 dirty admission 的空闲审查；不移除显式写入 |
-| `idleReviewMs` | `30000` | 5000–600000 ms | 达标后需要连续空闲的时间 |
-| `idleReview.enabled` | `true` | boolean | 自动审查独立开关 |
-| `idleReview.runtimeMemory` | `true` | boolean | 允许审查修改运行时记忆（USER.md 与 MEMORY.md）；`false` 时只创建项目档案 |
-| `idleReview.persistWatermark` | `false` | boolean | 在实际运行时存储根目录中，为同一持久父会话保留尝试限额和冷却时间 |
-| `idleReview.provider` | `spawn` | `spawn` / `fork` | 有界检查点或继承父上下文 |
-| `idleReview.fallback` | `spawn` | `spawn` / `skip` | 仅启动前处理 fork 缺失/不兼容 |
-| `idleReview.agentTeams` | `pause` | `pause` / `scoped` | 安装 Team 工具时暂停，或显式启用受 guard 保护的审查；已在每个受支持的 DSH 及其官方 Teams 上验证 |
-| `idleReview.minIntervalMs` | `300000` | 5000–86400000 ms | 两次尝试的最短间隔 |
-| `idleReview.maxPerSession` | `20` | 0–200 | 当前加载父 Agent 的尝试上限；显式启用持久化后按父会话保留；包括失败/取消 |
-| `idleReview.maxContextChars` | `24000` | 1000–1000000 | spawn 检查点字符上限 |
-| `idleReview.maxTokens` | `4096` | 128–131072 | 每次模型响应输出上限 |
+| `writebackMode` | `guided` | `guided` / `off` | 是否在每个会话注入一次可持续复用的运行时记忆 cue；不移除显式写入 |
+| `idleReviewMs`、`idleReview.*` | 已移除 | — | 3.0 已整体移除后台空闲审查引擎；老 Profile 中的这些键仍被兼容解析但不产生任何定时器、模型调用或行为 |
 | `displayMode` | `sidebar` | `sidebar` / `builtin`；兼容旧值 `buildin` | 记忆系统入口：独立 Sidebar 或会话内标签页，共用同一工作台；旧拼写自动迁移为 `builtin` |
 | `tabEnabled` | `true` | boolean | 是否挂载所选入口和工作台；关闭后 Host RPC、命令和 Agent 工具保持注册 |
 | `writeEnabled` | `true` | boolean | 是否暴露语义写工具、写 RPC 和写命令 |
 | `syncEnabled` | `false` | boolean | 本机是否同步到 Git 仓库。默认关闭，关闭时保持沉默：存储页那一行只有标题与开关，不读取状态，也不执行 Git 命令。仓库、分支、目录、提交身份、令牌与自动同步间隔（`autoBackupMinutes`）保存在 `state/sync-git.json`，不在这里 |
-| `taskAgentModel` | `{ mode: inherit }` | `inherit` / `fixed`；`followConversation`：boolean | 独立任务 Agent 与空闲审查 worker 的模型路由：`inherit`（**跟随全局**）、`inherit` 加 `followConversation: true`（**跟随会话**），或必须同时保存 `provider` 与 `model` 的 `fixed`（**自定义**）。见[后台任务 Agent 的模型路由](#后台任务-agent-的模型路由) |
+| `taskAgentModel` | `{ mode: inherit }` | `inherit` / `fixed`；`followConversation`：boolean | 独立任务 Agent 的模型路由：`inherit`（**跟随全局**）、`inherit` 加 `followConversation: true`（**跟随会话**），或必须同时保存 `provider` 与 `model` 的 `fixed`（**自定义**）。见[后台任务 Agent 的模型路由](#后台任务-agent-的模型路由) |
 | `remoteAccess` | `read-only` | `read-only` / `trusted-host` | 非 loopback Mnemon 管理授权，仅启动时读取，由 API Gateway 映射执行 |
 | `conversationInteraction.turnBar` | `true` | boolean | 回复下方的回合记忆栏，立即生效 |
 | `conversationInteraction.saveAction` | `true` | boolean | 已完成回复上的**存入记忆**操作及其确认框，立即生效 |
@@ -160,7 +138,7 @@ mnemon:
 
 存储字节上限计算条目正文和分隔符。模型快照中的重要性与时间跨度注释不占用存储容量，但会占用 Strategy 已有的投影字符预算；它们不增加排序、相关性过滤或独立配置。
 
-自动 Runtime Action（包括空闲复盘）只能保留或提高已有条目的重要度，不能降低；容量规划与压缩提交也遵循同一规则。替换回执会说明是否保留了原重要度。用户仍可在运行时记忆页面显式降低重要度，已有条目不会被自动重新分类。
+自动 Runtime Action（例如运行时容量维护）只能保留或提高已有条目的重要度，不能降低；容量规划与压缩提交也遵循同一规则。替换回执会说明是否保留了原重要度。用户仍可在运行时记忆页面显式降低重要度，已有条目不会被自动重新分类。
 
 运行时记忆页面显示每个文件的已用大小与上限。
 
@@ -198,11 +176,11 @@ Endpoint 必须是不含凭据、查询参数或片段的 HTTP(S) 绝对 URL。M
 
 每个记忆 Source 在**记忆组合**中有一个开关。它通过 DSH 插件管理器打开或关闭该 Source 的 DSH Entry，并在 profile patch 中保存为对应 Entry 的 `disabled` 行。打开表示允许主策略在需要时使用该 Source，并不强制每一轮召回或写入；关闭会同时停止它的上下文注入、工具、后台任务与数据面 Web/RPC 操作。
 
-只要全局还注册着至少一个具有相同 `manifest.typeId` 的活动 Source，Host 就保留对应的命名工具族。移除最后一个 `memory-spaces`、`documents` 或 `runtime` 实例，分别移除其 10、3 或 1 个命名工具；重新注册该类型会恢复工具。三类齐全时 Mnemon 共注册 17 个工具，缺少 Memory Spaces 时为 7 个。两个通用 View 工具与 `mnemon_subagent_result` 独立保留。工作区更窄的 View 或旧版分层标记仍控制执行授权，不会移除其他工作区的全局工具。
+只要全局还注册着至少一个具有相同 `manifest.typeId` 的活动 Source，Host 就保留对应的命名工具族。3.0 固定向模型注册 7 个具名工具（`mnemon_recall`、`mnemon_remember`、`mnemon_forget`、`mnemon_link`、`mnemon_runtime_memory`、`mnemon_document_search`、`mnemon_document_manage`），通用 View 路由工具已删除。工作区更窄的 View 或旧版分层标记仍控制执行授权，不会移除其他工作区的全局工具。
 
-首次通过 Loader 启动时，命名工具族等待 `Loader.await()` 就绪后按原有注册顺序发布；通用 View 工具和结果工具立即可用。后续重新启用会追加恢复的工具族，不会重新注册仍在运行的工具。DSH 独立决定模型请求中的工具 schema 顺序。
+首次通过 Loader 启动时，命名工具族等待 `Loader.await()` 就绪后按原有注册顺序发布；结果工具可立即使用。后续重新启用会追加恢复的工具族，不会重新注册仍在运行的工具。DSH 独立决定模型请求中的工具 schema 顺序。
 
-配置事务只发布最终 Source 集合，回滚也遵循这一边界，中间的卸载与重载不会改变模型 schema。已有 Agent 在下一次模型请求时收到正常的 DSH 工具目录更新。委派子 Agent 的任务允许列表只包含当前已注册的工具；没有适用的 Runtime 或 Documents 写入目标时，空闲审查会跳过。
+配置事务只发布最终 Source 集合，回滚也遵循这一边界，中间的卸载与重载不会改变模型 schema。已有 Agent 在下一次模型请求时收到正常的 DSH 工具目录更新。委派子 Agent 的任务允许列表只包含当前已注册的工具；没有适用的 Runtime 或 Documents 写入目标时，对应写入会跳过。
 
 **记忆组合：每个记忆来源与增强各有一个开关**
 
@@ -284,13 +262,13 @@ Memory Space 目录建立后，长期语义操作使用明确的记忆空间 ID�
 
 ## 后台任务 Agent 的模型路由
 
-整理名称与说明、Agent 查询、记忆系统与对话中的存入记忆和档案归档会创建一个不继承主对话历史的独立顶层任务 Agent。它使用当前查看工作区作为 cwd；即使没有选中主 Agent session，也能落到左上角选定工作区。任务完成后释放的是 Agent 实例，DSH 已保存的本地会话记录会保留；Mnemon 不自动删除这些记录。DSH 保存它的会话时带着 DSH 给自身子代理的来源标记，侧栏和 ACP 会话列表都不会把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。
+整理名称与说明、Agent 查询、档案归档、新空间的 Provider 智能选择，以及手动触发的记忆调和整理与空间简介维护会创建一个不继承主对话历史的独立顶层任务 Agent；「存入记忆」与记忆空间写入已改为机械直写，不创建任务 Agent。它使用当前查看工作区作为 cwd；即使没有选中主 Agent session，也能落到左上角选定工作区。任务完成后释放的是 Agent 实例，DSH 已保存的本地会话记录会保留；Mnemon 不自动删除这些记录。DSH 保存它的会话时带着 DSH 给自身子代理的来源标记，侧栏和 ACP 会话列表都不会把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。
 
-“分层策略”页面的“后台任务 → 任务 Agent 模型”为这些任务 Agent 与空闲审查 worker 提供三个选项：
+“分层策略”页面的“后台任务 → 任务 Agent 模型”为这些任务 Agent 与后台维护 worker 提供三个选项：
 
-- **跟随全局**（`mode: inherit`，默认）：任务 Agent 使用 DSH“创建新会话”时的默认 Provider / Model，DSH 会把它设为最近一次在任意会话中选择的模型；该路由不可用时才沿用当前可用主 Agent 的完整模型路由。空闲审查 worker 以及会话委派的其他 worker 使用所属会话的路由。
-- **跟随会话**（`mode: inherit` 加 `followConversation: true`）：使用 DSH 给发起该工作的会话自身委派（包括空闲审查）所用的路由，即其最近一次请求的 provider、模型与推理等级，第一次请求之前则用创建时的路由。该会话未打开时跟随全局。`followConversation` 是独立的配置键，不认识它的版本会按**跟随全局**读取。
-- **自定义**（`mode: fixed`）：保存完整的 Provider + Model（两者都必填），只覆盖 Mnemon 后台任务，不改变对话主 Agent。它还会钉住空闲审查 worker，以及写入、证据问答、Provider 选择、迁移、压缩、归档和元信息维护 worker 的路由。
+- **跟随全局**（`mode: inherit`，默认）：任务 Agent 使用 DSH“创建新会话”时的默认 Provider / Model，DSH 会把它设为最近一次在任意会话中选择的模型；该路由不可用时才沿用当前可用主 Agent 的完整模型路由。会话委派的其他 worker 使用所属会话的路由。
+- **跟随会话**（`mode: inherit` 加 `followConversation: true`）：使用 DSH 给发起该工作的会话自身委派所用的路由，即其最近一次请求的 provider、模型与推理等级，第一次请求之前则用创建时的路由。该会话未打开时跟随全局。`followConversation` 是独立的配置键，不认识它的版本会按**跟随全局**读取。
+- **自定义**（`mode: fixed`）：保存完整的 Provider + Model（两者都必填），只覆盖 Mnemon 后台任务，不改变对话主 Agent。它还会钉住证据问答、Provider 选择、迁移、压缩、归档、元信息维护与手动记忆调和整理 worker 的路由。
 
 独立任务 Agent 内部如需语义判断（例如为新空间智能选择 Provider），仍可调度受限 worker；该 worker 继承任务 Agent 的模型路由。对话中的 Recall 与 Related 是 Host 直接读取，不使用任何模型路由。
 
@@ -302,9 +280,9 @@ mnemon:
     model: deepseek-chat
 ```
 
-DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、存入记忆、智能选择与档案归档仍只提交文本与有界证据。在主对话中，dsh-tingfeng 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
+DSH 的实时模型目录会报告各模型的输入模态，选择器为支持图片的模型标记**图片输入**。选中它不代表 Mnemon 后台任务会摄取图片：整理名称与说明、Agent 查询、智能选择、档案归档与手动记忆调和整理仍只提交文本与有界证据。在主对话中，dsh-tingfeng 追加生命周期指引时会保留 DSH 管理的图片块及其附件引用，活动阈值只计算文本块。原始图片字节不会复制进运行时记忆、项目档案或记忆空间。
 
-当前策略不驱动空闲审查或运行时容量维护时，**记忆系统**会直接列出未运行的维护任务，无需先选择会话。General 策略不驱动这两项维护。设置页会说明生效条件，并保留配置供切回支持相应能力的策略后使用；仅开启审查开关不会让策略自动支持这些任务。手动操作继续遵循原有权限。
+当前策略不驱动运行时容量维护时，**记忆系统**会直接列出未运行的维护任务，无需先选择会话。3.0 只随附带运行时容量维护的分层策略。设置页会说明生效条件；手动操作继续遵循原有权限。
 
 ## 冷库短编号
 

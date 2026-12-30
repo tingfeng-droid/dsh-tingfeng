@@ -93,7 +93,7 @@ npx @deepseek-ai/dsh plugin --profile web add dsh-tingfeng
      disabled: false
    ```
 
-6. 重启 DSH，保存一项设置（例如技能的自进化开关），再次重启后确认仍生效。此配置修复不会移动或删除运行时记忆、项目档案、记忆空间或技能文件。
+6. 重启 DSH，保存一项常用设置（例如界面显示模式），再次重启后确认仍生效。此配置修复不会移动或删除运行时记忆、项目档案、记忆空间或技能文件。
 
 只删除嵌套的 `config` 块不能消除重复 ID。只有一次 bundle 插入时，包内嵌套的默认配置可以正常覆盖，无需删除。如果确实由 home patch 或命令行覆盖控制设置，应修改其所属配置层；不要套用这份针对重复插入的恢复步骤。
 
@@ -168,7 +168,7 @@ dsh plugin --profile headless add dsh-tingfeng
 dsh --profile headless "回答前先检查持久化的项目上下文。"
 ```
 
-Headless 会挂载与 Web Agent 相同的运行时上下文、项目档案、记忆空间工具、生命周期提示和受监督写入路径，但不会挂载工作台、对话按钮、RPC 通道或交互式斜杠命令界面。两者的差别见 [Profile 能力面](../reference/interfaces.md#profile-能力面)，例如一次性任务退出时会取消尚未开始的空闲审查；Headless 按工作区保存记忆的位置见 [`workspace` 范围](../reference/configuration.md#workspace)。
+Headless 会挂载与 Web Agent 相同的运行时上下文、项目档案、记忆空间工具与生命周期提示，写入走机械直写路径，但不会挂载工作台、对话按钮、RPC 通道或交互式斜杠命令界面。两者的差别见 [Profile 能力面](../reference/interfaces.md#profile-能力面)；3.0 起记忆固定保存在单一全局存储根目录。
 
 ### 更新与卸载
 

@@ -8,22 +8,19 @@ The system has three domain concepts: a **Source** owns memory and its operation
 
 ```mermaid
 flowchart TB
-  Starter["dsh-mnemon Starter · cordis.patch.yml"] --> Host["Host · ctx.mnemonMemory"]
+  Starter["dsh-tingfeng Starter · cordis.patch.yml"] --> Host["Host · ctx.mnemonMemory"]
   Starter --> Runtime["dsh-tingfeng-source-runtime"]
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
-  Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · Layered, the default"]
-  Starter --> General["fixture-layered-strategy · alternative, disabled"]
-  Starter --> Helpers["three shipped enhancements · disabled"]
-  Helpers -. selection / projection / capture .-> Strategy
-  Spaces --> Providers["dsh-tingfeng-provider-* · private child Fibers"]
+  Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · Layered, the only bundled main strategy"]
+  Spaces --> Providers["dsh-tingfeng-provider-mnemon-native · private child Fibers"]
 ```
 
-Solid edges show Starter installation ownership; the dotted edge shows Strategy contributions that take effect only after the user enables them, not business calls. DSH creates the top-level Entries/Fibers. Sources, Strategies and their contributions use the same `installMemory(ctx, ...)` SDK and Cordis-owned disposer. Core provides only `ctx.mnemonMemory`; it does not implement a Memory Spaces Fiber or publish `ctx.mnemonMemorySpace`.
+Solid edges show Starter installation ownership, not business calls. DSH creates the top-level Entries/Fibers. Sources, Strategies and their contributions use the same `installMemory(ctx, ...)` SDK and Cordis-owned disposer. Core provides only `ctx.mnemonMemory`; it does not implement a Memory Spaces Fiber or publish `ctx.mnemonMemorySpace`.
 
 Memory Spaces authors its **own** child Fibers and Provider protocol. Each configured Provider is an explicitly installed module; two Source instances can use the same child id without sharing their registry or credentials. No dependency scan or global Provider registry selects implementations.
 
-Like a Spring Boot starter, the default distribution chooses dependencies and explicit defaults. It does not turn Source business code into Core. Users still install only `dsh-mnemon`; 18 plugin packages can be independently built, tested and published. The Starter installs every official package. The General strategy and three Strategy enhancements ship as disabled Entries: an enhancement joins the View once its switch is on, and the General strategy composes it only after it is chosen as the main strategy. Replacing the main strategy is always an explicit choice.
+Like a Spring Boot starter, the default distribution chooses dependencies and explicit defaults. It does not turn Source business code into Core. Users install only `dsh-tingfeng`; the repository holds the root package plus 6 plugin packages (7 packages in total, all versioned 3.0.0) that can be independently built, tested and published. The Starter installs every bundled package: one Layered strategy, three memory Sources and one local Mnemon Native Provider. 3.0 no longer ships the General strategy or enhancement plugins.
 
 | Owner | Owns | Does not own |
 |---|---|---|
@@ -38,9 +35,9 @@ Like a Spring Boot starter, the default distribution chooses dependencies and ex
 
 ## Built-in storage scope
 
-Storage layout is part of the root package's Host infrastructure. The same resolver handles `global`, `workspace`, `custom` and `workspaces`; Core carries the selected operation scope and enforces View authority. Filesystem canonicalization, environment/home defaults and workspace directory hashes stay in Host code, without a storage contribution API or a separate package.
+Storage layout is part of the root package's Host infrastructure. Since 3.0 storage is fixed at one global root: `dataDir` first, then `MNEMON_DATA_DIR`, defaulting to `.mnemon` under `os.homedir()`; legacy `storageScope` and `customPacks` keys are accepted for compatibility and ignored, with no per-workspace stores. Core carries the operation scope and enforces View authority; filesystem canonicalization and environment/home defaults stay in Host code, without a storage contribution API or a separate package.
 
-The Host passes the resolved directory to each default Source. Sources continue to own their formats, transactions and Provider state; a layout change does not move their data. The opt-in global USER.md uses a separate global root while project data stays under the chosen workspace root. Settings and read-only inventory use the same layout resolver.
+The Host passes the resolved single root to each default Source. Sources continue to own their formats, transactions and Provider state; old user files under `~/.mnemon/workspaces` are never deleted. Session source filtering (`excludedWorkspaces`) remains; multiple Memory Spaces under the same Mnemon Native Provider keep full listing, activation, isolation, recall and merge behavior. Settings and read-only inventory use the same resolver.
 
 Where the Host copies or counts a Source's files, as a Mnemon Pack, Git sync and the storage inventory on the Status page do, it takes each Source's file names, locks and parsers from that Source's `./contracts`:
 
@@ -56,14 +53,13 @@ Only the Pack's own checks of an incoming file stay in the Host: the entries of 
 |---|---|---|
 | `dsh-tingfeng-source-runtime` | Runtime JSON, USER/MEMORY projections, branch filtering, capacity | Exact working context, eager |
 | `dsh-tingfeng-source-documents` | Managed Markdown, index, search, revision and archive | Bounded narrative cover and search route |
-| `dsh-tingfeng-source-memory-spaces` | Space directory, private Providers, capability/quality policy | Bounded durable-evidence cover and recall/related routes |
-| `dsh-tingfeng-source-skills` | DSH skill folders under a hash fence; versions, evolution ledger, eval sets, recorded conversations, market sources | None: management-only; skills reach the model through DSH's own `skill` tool |
+| `dsh-tingfeng-source-memory-spaces` | Space directory, bundled Mnemon Native Provider, capability/quality policy | Bounded durable-evidence cover and recall/related routes |
+| `dsh-tingfeng-source-skills` | DSH skill folders under a hash fence, local versions and local skill-pack import/export | None: management-only; skills reach the model through DSH's own `skill` tool |
 | `dsh-tingfeng-strategy-default-three-tier` | No memory storage | The Layered strategy: selects the three roles and allocates projection/routes/actions |
-| `default-three-tier` | No memory storage | Offered instead of Layered: admits every available Source in one shared budget and lets the model route |
 
-The nine independent Provider plugin packages are `dsh-tingfeng-provider-{mnemon-native,openviking,honcho,mem0,hindsight,holographic,retaindb,byterover,supermemory}`. A Provider runs *inside* Memory Spaces as its storage/retrieval driver, not as a new Core contribution. A Git/Notion/health plugin should normally be a Source; an alternate way to combine them is a Strategy.
+The only bundled Provider plugin package is `dsh-tingfeng-provider-mnemon-native`. A Provider runs *inside* Memory Spaces as its storage/retrieval driver, not as a new Core contribution; 3.0 removed multi-Provider federation and external Provider plugins. A Git/Notion/health plugin should normally be a Source; an alternate way to combine them is a Strategy.
 
-The unextended Layered strategy rejects duplicate roles. Enable `strategy-scoped` to compose multiple instances explicitly; disabling restores that ambiguity check rather than guessing by load order. The `selection`, `projection` and `capture` extension slots are standard: both shipped main strategies declare them, so an enhancement keeps working when the main strategy changes. Core only carries bounded contributions and enforces the existing budget and authority contract.
+The unextended Layered strategy rejects duplicate roles rather than guessing by load order; 3.0 removed the General strategy, Light context, Active capture and Scoped composition enhancements, and `strategy-scoped` composition no longer exists. Core only enforces bounded contributions and the budget/authority contract.
 
 ## View data flow
 
@@ -105,7 +101,7 @@ sequenceDiagram
 
 ## Lifecycle and failures
 
-Host `MemoryExecutions` pairs each Core turn with its runtime binding. Agent lifecycles and background coordinators use the same owner: concurrent maintenance shares one View, and a foreground handoff waits for child/tool cleanup before resolving the current runtime. The lifecycle decides whether to cancel idle review; the owner does not cancel unrelated authorized writes or grant new authority.
+Host `MemoryExecutions` pairs each Core turn with its runtime binding. Agent lifecycles and background coordinators use the same owner: concurrent maintenance shares one View, and a foreground handoff waits for child/tool cleanup before resolving the current runtime. The lifecycle decides whether to cancel a cancelled background maintenance task; the owner does not cancel unrelated authorized writes or grant new authority.
 
 Candidate composition is validated before publication. A rejected additional candidate does not silently replace the Serving generation. Explicit removal of a required contribution retires that generation and prevents new turns from acquiring it. Existing turns and in-flight operations retain leases until they finish; then the old Source runtime and private resources drain.
 
@@ -113,7 +109,7 @@ Each turn pins one immutable View. Writes yield receipts; later turns see new re
 
 Prompt assembly prepares the View early for trusted Strategy instructions. The accepted Agent pre-step also ensures that its own durable turn has a View, so a prompt interceptor or late lifecycle registration cannot leave memory tools without their turn pin. The existing Wake delivers available tool names and exact Route/Action ids; a child that recovers a missing pin receives that Wake too. Rejected or cancelled steps release the pin, and a composition unavailable for this turn remains unavailable until the next turn.
 
-A child captures its delegated View and generation at dispatch, retaining both until disposal even if the parent completes or the Serving generation changes. Each child execution has its own turn identity and retrieval budget; it never falls back to the parent's latest View. Wake is appended after shared context as a `dsh-mnemon` plugin message, without reinjecting or interpolating other plugins' context.
+A child captures its delegated View and generation at dispatch, retaining both until disposal even if the parent completes or the Serving generation changes. Each child execution has its own turn identity and retrieval budget; it never falls back to the parent's latest View. Wake is appended after shared context as a `dsh-tingfeng` plugin message, without reinjecting or interpolating other plugins' context.
 
 ## WebUI and management
 
@@ -121,11 +117,11 @@ Default Sources own their bilingual copy and layout assets under `presentation/`
 
 Each Source owns its optional `./client` DSH module, pages, management operations and tests. It registers through the public Source-page SDK into the workspace's `mnemon.source.page` Slot. DSH still owns Client lifecycle and React rendering.
 
-A component's own settings follow the same rule on its page under Plugins: it registers them from its `./client` into the `mnemon.component.settings` region, as Memory Spaces does with its Providers and embedding. Where they need dsh-mnemon's configuration or Host operations, the page lends the settings under that component's key a scoped `host`, not the settings service or the transport. dsh-mnemon also keeps Memory Spaces' settings as a fallback, which draws the page whenever Memory Spaces' own client registers none (while it is off, while its client loads, if that client fails, and beside a version that predates its own settings) and which its own registration replaces; see [Extension development](./extensions.md#a-components-own-settings-and-status-card).
+A component's own settings follow the same rule on its page under Plugins: it registers them from its `./client` into the `mnemon.component.settings` region, as Memory Spaces does with its Providers and embedding. Where they need dsh-tingfeng's configuration or Host operations, the page lends the settings under that component's key a scoped `host`, not the settings service or the transport. dsh-tingfeng also keeps Memory Spaces' settings as a fallback, which draws the page whenever Memory Spaces' own client registers none (while it is off, while its client loads, if that client fails, and beside a version that predates its own settings) and which its own registration replaces; see [Extension development](./extensions.md#a-components-own-settings-and-status-card).
 
-The Host supplies a scoped management client and sanitized instance metadata, not raw RPC/Host Context or an LLM grant. Reads and confirmed revision-fenced mutations address one Source. Default workflow assistance (such as Document-to-Space archival) lives in Host coordination and uses those same public operations. Skill evolution works the same way: the Host captures each turn's steps, scores the window, schedules a review for the next pause and runs reviews, drafts and backtests as task Agents, recording every outcome through the Skills Source's revision-fenced operations; the Source never calls a model. Its settings are a live `mnemon-skills` scope, so they reach the running evolution and the client without rebuilding the runtime graph.
+The Host supplies a scoped management client and sanitized instance metadata, not raw RPC/Host Context or an LLM grant. Reads and confirmed revision-fenced mutations address one Source. Default workflow assistance (such as Document-to-Space archival) lives in Host coordination and uses those same public operations. Skill management works the same way: the Host reads and writes skill files and versions through the Skills Source's revision-fenced public operations; the Source never calls a model. 3.0 removed skill self-evolution reviews, backtest drafts and the skill market, keeping local skill management and pre-install checks.
 
-One shared workspace has two mutually exclusive DSH placements. Sidebar contributes the matching `mnemon` entry to the public `sidebar.panellist` and `main` slots of the [supported DSH releases](../reference/compatibility.md). DSH owns the button, icon size, label, selected state and main-panel navigation. The `shell.overlay` registration retains Source child-render authority and portals the workspace into a persistent native main seat, preserving page state across panel switches and the independent Better Sidebar seat. Replacement layouts without the native panel contracts retain the existing launcher and overlay fallback. Sidebar opens without a conversation, keeps its own workspace selection, coordinates with Taskboard/SSH and returns through `layout.selectPanel(null)`. The conversation tab (`builtin`) uses `conversation.view` and the owning session's storage scope for reads, writes and tasks, with no independent workspace picker. Both placements render the same Source-owned child Slots. No separate React root, fallback page registry or cloned business page exists.
+One shared workspace has two mutually exclusive DSH placements. Sidebar contributes the matching `mnemon` entry to the public `sidebar.panellist` and `main` slots of the [supported DSH releases](../reference/compatibility.md). DSH owns the button, icon size, label, selected state and main-panel navigation. The `shell.overlay` registration retains Source child-render authority and portals the workspace into a persistent native main seat, preserving page state across panel switches and the independent Better Sidebar seat. Replacement layouts without the native panel contracts retain the existing launcher and overlay fallback. Sidebar opens without a conversation, keeps its own workspace selection, coordinates with Taskboard/SSH and returns through `layout.selectPanel(null)`. The conversation tab (`builtin`) uses `conversation.view` and the same global storage root for reads, writes and tasks, with no independent workspace picker. Both placements render the same Source-owned child Slots. No separate React root, fallback page registry or cloned business page exists.
 
 ## Security boundaries
 
@@ -154,8 +150,7 @@ These are the boundaries the Host keeps around processes, files, the WebUI and t
 - The WebUI follows the Host's writable settings snapshot instead of inferring capability from transport locality; an unavailable settings channel renders an explicit diagnostic rather than an empty page.
 - The WebUI neither reads SQLite, starts processes, calls remote providers, nor supplies arbitrary update commands; provider network access remains inside the Host.
 - Workers use persona, tool allowlists, and `maxDepth: 1`. A stable result tool accepts only the current child's revocable request ID and validates each operation's result schema.
-- Distillation and supervised writeback workers cannot call `mnemon_forget`. Idle review has only the create-only Documents tool for document writes, so it cannot replace user originals or archive documents to make room. These restrictions are enabled by default and do not require an enhancement plugin.
-- Idle review writes each pass to one layer: after it creates a Document, working-memory changes are refused, and after a working-memory change, a Document is refused. `idleReview.runtimeMemory: false` removes its runtime memory tool entirely.
+- Save to memory, memory-tool writes and `/mnemon` writes are mechanical direct writes with no LLM writer; content is stored verbatim, still fenced by `writeEnabled`, length limits, the idempotent replay map and space permission checks. Manual memory reconciliation and space metadata maintenance remain user-approved buttons and run only within their scoped task permissions.
 - Queries, candidates, Document bodies, and historical memory are treated as untrusted data.
 
 ## Compatibility and future evolution

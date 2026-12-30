@@ -43,23 +43,23 @@ Thanks to the upstream author for the original work.
 
 ## Why dsh-tingfeng
 
-An Agent that starts every session from scratch keeps asking what it was already told. Putting everything into one memory store is no better: it either floods each turn or misses what matters. dsh-tingfeng gives DeepSeek Harness memory that is layered, visible and composable, and skills that improve with use.
+An Agent that starts every session from scratch keeps asking what it was already told. Putting everything into one memory store is no better: it either floods each turn or misses what matters. dsh-tingfeng gives DeepSeek Harness memory that is layered, visible and composable, together with local skill management.
 
 - **The right memory for each turn.** Preferences and working facts stay in context. Project documents and long-term evidence are searched only when a question needs them.
 - **You can see what a turn used.** Under each reply, the turn memory bar lists the documents and memories the turn read and wrote, and one click opens each in the Memory System. The Memory System shows everything that is stored and lets you edit it.
-- **Save to memory in one click.** When a conversation turns up a fact worth keeping, the brain mark under the reply hands it to a task Agent, which removes duplicates, distils it and writes it to the right Memory Space, or saves it where you choose: working memory, your profile or a Memory Space. The receipt says where it went.
-- **Compose it on the Plugins page.** Choose a main strategy and optional enhancements, and switch them without moving any data. Every component has its own page for its settings.
-- **Keep data where you want it.** Local by default with Mnemon Native, or one of eight third-party Providers. Storage can be global, per workspace, centralized or in a directory you choose, with ZIP backup.
+- **Save to memory in one click.** When a conversation turns up a fact worth keeping, the brain mark under the reply triggers a Host mechanical direct write with no model call; an unspecified destination goes to the `default` Memory Space with content kept verbatim, or you can save where you choose: working memory, your profile or a Memory Space. The receipt says where it went.
+- **Compose it on the Plugins page.** The bundled Layered strategy composes the three memory sources, and every component has its own page for its settings; turning components off or changing the composition moves no data.
+- **Keep data where you want it.** Memory is stored by the bundled local Mnemon Native Provider in one global storage root, configurable through `dataDir`, with ZIP backup.
 - **Extend it.** Sources and Strategies are ordinary DSH plugins built on public SDKs. An installed component gets the same pages and switches as the shipped ones.
 
 ## See it in action
 
 These recordings come from a real WebUI with the live DeepSeek model answering, on a seeded, fictional project, Lumen. Waits for the model play faster, marked in the lower right corner.
 
-**Save a new fact to memory.** A reply reports a new measurement. Select the brain mark under it, cut the candidate down to the sentence worth keeping and send it to the task Agent; the receipt names the Memory Space it went to and opens it in one click.
+**Save a new fact to memory.** A reply reports a new measurement. Select the brain mark under it, cut the candidate down to the sentence worth keeping, and confirm; the Host writes it mechanically with no model call, the receipt names the Memory Space it went to and opens it in one click.
 
 <p align="center">
-  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/ui-guide.md#save-to-memory"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/en/save.gif" alt="Save to memory: edit the candidate, look at where it can go and keep Let the Agent decide, send it to the task Agent, then view the new memory from the Saved receipt" width="880" /></a>
+  <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/ui-guide.md#save-to-memory"><img src="https://raw.githubusercontent.com/tingfeng-droid/dsh-tingfeng/main/docs/assets/webui-v0.5.32/en/save.gif" alt="Save to memory: edit the candidate, look at where it can go, confirm the mechanical direct write, then view the new memory from the Saved receipt" width="880" /></a>
 </p>
 
 **See all memory in one place.** Status, runtime memory, Project Documents and Memory Spaces live in the Memory System. The graph links memories through the entities they mention, and Ask Agent answers with the memories it cites, by content.
@@ -232,19 +232,19 @@ The Starter pins a tested combination of independently versioned packages. One m
 | [dsh-tingfeng-strategy-default-three-tier](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-default-three-tier/README.md) | Layered strategy: resident runtime memory, the rest on demand | Selected |
 | [dsh-tingfeng-source-skills](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-skills/README.md) | Skills: local skill management and local skill pack import/export | On |
 
-Memory Spaces Providers: **[Mnemon Native](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-provider-mnemon-native/README.md)** (default, local, shipped in the package). The external Providers (OpenViking, Honcho, Mem0, Hindsight, Holographic, RetainDB, ByteRover, Supermemory) each publish on their own and install separately — they are neither in this repository nor bundled. See the [Provider guide](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/memory-providers.md).
+Memory Spaces Provider: **[Mnemon Native](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-provider-mnemon-native/README.md)** (local, bundled; the only Provider shipped and supported in 3.0 — multi-Provider federation and external Provider plugins were removed). See the [Provider guide](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/memory-providers.md).
 
 ## Build your own
 
-Define a Source or Strategy with `dsh-tingfeng/extension-sdk`, add an enhancement through the standard slots, or write a Memory Spaces driver with `dsh-tingfeng-source-memory-spaces/provider-sdk`. A component can also add its own settings and Status card to the pages dsh-tingfeng shows. Your repository owns its manifest, dependencies, tests and build; DSH installs and mounts it, and choosing it as the main strategy is a separate decision.
+Define a Source or Strategy with `dsh-tingfeng/extension-sdk`, or write a Memory Spaces driver with `dsh-tingfeng-source-memory-spaces/provider-sdk`. A component can also add its own settings and Status card to the pages dsh-tingfeng shows. Your repository owns its manifest, dependencies, tests and build; DSH installs and mounts it, and choosing it as the main strategy is a separate decision.
 
 Start with the [plugin author guide](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/development/extensions.md). Discuss new capabilities and Providers in an Issue before a pull request; see [CONTRIBUTING](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/CONTRIBUTING.md).
 
 ## Data and trust
 
-- Runtime memory and Project Documents are local files; Mnemon Native is local. Third-party Providers use their own services and scopes.
+- Runtime memory, Project Documents and Mnemon Native Memory Spaces all live in one local global storage root.
 - Turning a component off does not erase its memory, and changing the storage location does not move data. Use ZIP backup to carry it.
-- Skills keeps its evolution data (suggestions, test cases and the conversations reviews read, with secrets redacted) in the local storage root, outside backups. An Agent follows a skill from the market as written, so preview it before installing.
+- Skills keeps only local skill management and local skill pack import/export; an imported skill is followed by the Agent as written, so preview it and check its origin before installing.
 - Git sync publishes the same Mnemon Pack payload as readable files to a repository you own, so another machine can pull it, with **Sync now**, **Check remote** before anything is written, or **Automatic sync**. When two machines wrote one subject differently, both wordings stay until you accept and apply a **Memory reconciliation** plan; see [Git repository sync](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/operations.md#git-repository-sync).
 - Saved Provider credentials stay on the Host and are never exported. Backups still contain private memory; protect them.
 - Sources and Strategies are trusted in-process JavaScript, not sandboxed code. Remembered history never outranks current instructions.

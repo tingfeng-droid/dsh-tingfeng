@@ -10,22 +10,19 @@
 
 ```mermaid
 flowchart TB
-  Starter["dsh-mnemon 默认安装包 · cordis.patch.yml"] --> Host["宿主 · ctx.mnemonMemory"]
+  Starter["dsh-tingfeng 默认安装包 · cordis.patch.yml"] --> Host["宿主 · ctx.mnemonMemory"]
   Starter --> Runtime["dsh-tingfeng-source-runtime"]
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
-  Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · 分层策略，默认"]
-  Starter --> General["fixture-layered-strategy · 可选主策略，默认停用"]
-  Starter --> Helpers["三种随附增强 · 默认停用"]
-  Helpers -. 选择 / 投影 / 记录 .-> Strategy
-  Spaces --> Providers["dsh-tingfeng-provider-* · 私有子 Fiber"]
+  Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · 分层策略，唯一随附主策略"]
+  Spaces --> Providers["dsh-tingfeng-provider-mnemon-native · 私有子 Fiber"]
 ```
 
-图中实线表示 Starter 安装归属，虚线表示用户开启后才生效的策略贡献，不是业务调用链。DSH 创建顶层 Entry/Fiber；Source、Strategy 与策略贡献使用同一套 `installMemory(ctx, ...)` SDK 注册，由 Cordis 负责卸载。Core 只提供 `ctx.mnemonMemory`，不替 Memory Spaces 实现 Fiber，也不提供 `ctx.mnemonMemorySpace`。
+图中实线表示 Starter 安装归属，不是业务调用链。DSH 创建顶层 Entry/Fiber；Source、Strategy 与策略贡献使用同一套 `installMemory(ctx, ...)` SDK 注册，由 Cordis 负责卸载。Core 只提供 `ctx.mnemonMemory`，不替 Memory Spaces 实现 Fiber，也不提供 `ctx.mnemonMemorySpace`。
 
 Memory Spaces **自己定义内部 Fiber 与 Provider 协议**。每个 Provider 都来自明确安装并配置的子模块；两个 Source 实例可以使用同名子节点，各自持有独立目录和凭据。不存在扫描依赖自动选择实现、全局 Provider 注册表等隐式装配。
 
-借鉴 Spring Boot Starter，默认发行包负责选依赖、给默认配置，不把 Source 业务收回 Core。用户仍只安装 `dsh-mnemon`；18 个插件包可独立开发、测试与发布。Starter 安装全部官方包，其中通用策略与三个策略增强以停用 Entry 随附：增强在开关打开后参与 View，通用策略只有被选为主策略后才组合 View。更换主策略始终需要显式选择。
+借鉴 Spring Boot Starter，默认发行包负责选依赖、给默认配置，不把 Source 业务收回 Core。用户只需安装 `dsh-tingfeng`；仓库包含根包与 6 个插件包（共 7 个包，版本统一 3.0.0），插件包可独立开发、测试与发布。Starter 安装全部随附包：一个分层策略、三个记忆 Source 与一个本地 Mnemon Native Provider；3.0 不再随附通用策略与增强插件。
 
 | 归属 | 负责 | 不负责 |
 |---|---|---|
@@ -40,9 +37,9 @@ Memory Spaces **自己定义内部 Fiber 与 Provider 协议**。每个 Provider
 
 ## 内置存储范围
 
-存储布局属于根包的 Host 基础设施。同一解析器处理 `global`、`workspace`、`custom` 与 `workspaces`；Core 传递选定的操作范围并执行 View 权限约束。文件系统路径归一化、环境变量与用户目录默认值、工作区目录哈希留在 Host，不新增存储贡献 API 或独立发布包。
+存储布局属于根包的 Host 基础设施。3.0 起存储固定为单一全局根目录：优先 `dataDir`，其次 `MNEMON_DATA_DIR`，默认 `os.homedir()` 下的 `.mnemon`；旧 `storageScope`、`customPacks` 配置仅兼容解析并忽略，不再按工作区拆分成多个独立库。Core 传递操作范围并执行 View 权限约束；文件系统路径归一化、环境变量与用户目录默认值留在 Host，不新增存储贡献 API 或独立发布包。
 
-Host 将解析后的目录交给各默认 Source。Source 继续拥有自己的格式、事务和 Provider 状态；切换布局不搬迁其数据。显式选择全局 USER.md 时仅用户档案使用全局根，项目数据仍留在所选工作区根。设置和只读清单使用同一布局解析器。
+Host 将解析后的单一根目录交给各默认 Source。Source 继续拥有自己的格式、事务和 Provider 状态；旧用户原有的 `~/.mnemon/workspaces` 文件不会被删除。会话来源过滤 `excludedWorkspaces` 仍保留；同一 Mnemon Native Provider 下多个记忆空间的列举、启停、隔离与检索/合并能力完整保留。设置和只读清单使用同一解析器。
 
 Host 复制或统计 Source 的文件时（Mnemon Pack、Git 同步和状态页的存储清单），从该 Source 的 `./contracts` 读取其文件名、锁文件与解析器：
 
@@ -58,14 +55,13 @@ Host 复制或统计 Source 的文件时（Mnemon Pack、Git 同步和状态页�
 |---|---|---|
 | `dsh-tingfeng-source-runtime` | Runtime JSON、USER/MEMORY 投影、分支过滤与容量 | eager 精确工作上下文 |
 | `dsh-tingfeng-source-documents` | 受管 Markdown、索引、搜索、修订与归档 | 有界叙事封面与搜索 route |
-| `dsh-tingfeng-source-memory-spaces` | 记忆空间目录、内部 Provider、能力与召回质量策略 | 有界持久证据封面与 recall/related route |
-| `dsh-tingfeng-source-skills` | 以文件哈希为界的 DSH 技能文件夹；版本、进化账本、评测集、记录的对话与市场来源 | 无：只用于管理；技能经由 DSH 自带的 `skill` 工具进入模型 |
+| `dsh-tingfeng-source-memory-spaces` | 记忆空间目录、内置 Mnemon Native Provider、能力与召回质量策略 | 有界持久证据封面与 recall/related route |
+| `dsh-tingfeng-source-skills` | 以文件哈希为界的 DSH 技能文件夹与本地版本/本地技能包导入导出 | 无：只用于管理；技能经由 DSH 自带的 `skill` 工具进入模型 |
 | `dsh-tingfeng-strategy-default-three-tier` | 不存储记忆 | 分层策略：选择三种角色，分配投影、route 与 action |
-| `default-three-tier` | 不存储记忆 | 可替代分层策略：在同一份预算内接入全部可用 Source，由模型决定路由 |
 
-九个独立 Provider 插件包为 `dsh-tingfeng-provider-{mnemon-native,openviking,honcho,mem0,hindsight,holographic,retaindb,byterover,supermemory}`。Provider 运行在 Memory Spaces **内部**，负责存储/检索驱动，不是 Core 的新贡献种类。Git、Notion、健康记录通常应实现 Source；不同的组合方式应实现 Strategy。
+唯一随附的 Provider 插件包是 `dsh-tingfeng-provider-mnemon-native`。Provider 运行在 Memory Spaces **内部**，负责存储/检索驱动，不是 Core 的新贡献种类；3.0 裁掉了多 Provider 联邦与外部 Provider 插件。Git、Notion、健康记录通常应实现 Source；不同的组合方式应实现 Strategy。
 
-未加扩展的分层策略对同一默认角色出现多个实例报歧义错误。可启用 `strategy-scoped` 显式组合多个实例；停用后恢复默认歧义检查，不按加载顺序猜测。`selection`、`projection` 与 `capture` 三个扩展槽是标准槽，两个随附主策略都声明了它们，因此更换主策略后增强仍然生效。Core 只传递有界贡献并执行原有预算/权限校验，不理解这些槽的业务语义。
+未加扩展的分层策略对同一默认角色出现多个实例报歧义错误，不按加载顺序猜测；3.0 已移除通用策略、轻量上下文、主动记录与范围组合增强，不再有 `strategy-scoped` 组合方式。Core 只执行有界贡献与预算/权限校验，不理解具体策略的业务语义。
 
 ## View 数据流
 
@@ -107,7 +103,7 @@ sequenceDiagram
 
 ## 生命周期与失败
 
-Host 的 `MemoryExecutions` 统一持有 Core 回合及对应的运行时绑定。Agent 生命周期与后台协调器使用同一份所有权：并发维护共享一个 View，新回合等待子任务及工具清理完成后，再选择当前运行时。是否中止闲置整理仍由生命周期决定；执行所有者不会中止无关的已授权写入，也不会增加权限。
+Host 的 `MemoryExecutions` 统一持有 Core 回合及对应的运行时绑定。Agent 生命周期与后台协调器使用同一份所有权：并发维护共享一个 View，新回合等待子任务及工具清理完成后，再选择当前运行时。是否中止已取消的后台维护任务仍由生命周期决定；执行所有者不会中止无关的已授权写入，也不会增加权限。
 
 候选组合先验证，再发布。额外候选被拒绝时，不会悄悄替换 Serving 运行代；显式移除当前依赖的贡献时，该运行代退役，不再接新回合。已开始的回合和操作持有租约，结束后再排空旧 Source 及其私有资源。
 
@@ -115,7 +111,7 @@ Host 的 `MemoryExecutions` 统一持有 Core 回合及对应的运行时绑定�
 
 提示词组装会提前准备 View，以注入可信的 Strategy 指令。Agent 接受执行步骤时也会确保自己的持久回合已有 View，避免提示词拦截器或稍晚注册的生命周期留下没有回合绑定的记忆工具。既有 Wake 交付可用工具名和精确的 Route/Action id；子 Agent 恢复缺失的绑定时也会收到该 Wake。拒绝或取消的步骤释放绑定，本回合不可用的组合仍要等到下一回合才会重新尝试。
 
-子 Agent 在派发时捕获委托 View 及运行代，保留至自身释放，不因父回合结束或 Serving 换代而改变。每次子执行具有独立回合身份与检索预算，不会回退到父 Agent 的最新 View。Wake 以 `dsh-mnemon` 自有插件消息追加在共享上下文之后，不重复注入或插值其他插件的上下文。
+子 Agent 在派发时捕获委托 View 及运行代，保留至自身释放，不因父回合结束或 Serving 换代而改变。每次子执行具有独立回合身份与检索预算，不会回退到父 Agent 的最新 View。Wake 以 `dsh-tingfeng` 自有插件消息追加在共享上下文之后，不重复注入或插值其他插件的上下文。
 
 ## WebUI 与管理面
 
@@ -123,11 +119,11 @@ Host 的 `MemoryExecutions` 统一持有 Core 回合及对应的运行时绑定�
 
 Source 自己拥有可选的 `./client` DSH 模块、页面、管理协议与测试，通过公开 Source 页面 SDK 注册到工作台的 `mnemon.source.page` Slot。Client 生命周期与 React 渲染仍由 DSH 管理。
 
-组件自己的设置在它于插件页中的组件页上遵循同样的原则：组件从自己的 `./client` 注册到 `mnemon.component.settings` 区域，记忆空间的 Provider 与嵌入就是这样提供的。这些设置需要 dsh-mnemon 的配置或 Host 操作时，页面借给注册在该组件键下的设置一个限定范围的 `host`，而不是设置服务或传输层。dsh-mnemon 还把记忆空间的设置保留为后备：只要记忆空间自己的客户端没有注册设置（记忆空间关闭时、其客户端加载期间、客户端出错时，以及搭配本身没有设置的旧版本时），页面就由后备绘制，记忆空间自己的注册会替代它；详见[扩展开发](./extensions.md#组件自己的设置与状态卡片)。
+组件自己的设置在它于插件页中的组件页上遵循同样的原则：组件从自己的 `./client` 注册到 `mnemon.component.settings` 区域，记忆空间的 Provider 与嵌入就是这样提供的。这些设置需要 dsh-tingfeng 的配置或 Host 操作时，页面借给注册在该组件键下的设置一个限定范围的 `host`，而不是设置服务或传输层。dsh-tingfeng 还把记忆空间的设置保留为后备：只要记忆空间自己的客户端没有注册设置（记忆空间关闭时、其客户端加载期间、客户端出错时，以及搭配本身没有设置的旧版本时），页面就由后备绘制，记忆空间自己的注册会替代它；详见[扩展开发](./extensions.md#组件自己的设置与状态卡片)。
 
-Host 交给页面的是限定实例的管理客户端与脱敏元信息，不是裸 RPC、Host Context 或 LLM grant。读取和带确认、修订栅栏的修改指向一个 Source。档案归档到记忆空间等默认协作由 Host 编排，也只调用公开管理协议。技能进化同样如此：Host 记录每个回合的步骤、为窗口计分、在下一次停顿时安排复盘，并以任务 Agent 运行复盘、草案与回测，每个结果都通过技能管理 Source 带修订栅栏的操作写入；Source 本身从不调用模型。它的设置是实时生效的 `mnemon-skills` 范围，修改直接作用于运行中的进化与客户端，不重建运行图。
+Host 交给页面的是限定实例的管理客户端与脱敏元信息，不是裸 RPC、Host Context 或 LLM grant。读取和带确认、修订栅栏的修改指向一个 Source。档案归档到记忆空间等默认协作由 Host 编排，也只调用公开管理协议。技能管理同样如此：Host 通过技能管理 Source 带修订栅栏的公开操作读写技能文件与版本；Source 本身从不调用模型。3.0 已移除技能自进化复盘、回测草案与技能市场，只保留本地技能管理与安装前检查。
 
-同一个共用工作台提供两个互斥的 DSH 入口。Sidebar 在[受支持的 DSH](../reference/compatibility.md) 公开的 `sidebar.panellist` 与 `main` Slot 中注册配对的 `mnemon` 入口。DSH 负责按钮、图标尺寸、标签、选中状态和主面板导航。`shell.overlay` 注册保留 Source 子 Slot 的渲染权限，将工作台 portal 到持久的原生主面板挂载点，从而保留切换面板时的页面状态和独立的 Better Sidebar 挂载点。未提供原生面板契约的替换布局继续使用现有入口及浮层回退。Sidebar 无会话也可打开，保留自己的工作区选择，与 Taskboard/SSH 协调，并通过 `layout.selectPanel(null)` 返回会话。会话标签页（`builtin`）使用 `conversation.view`，读写和任务均使用所属会话的存储范围，不提供独立工作区选择器。两个入口渲染同一组 Source 自有子 Slot，不创建第二个 React root、兜底页面注册表或复制业务页面。
+同一个共用工作台提供两个互斥的 DSH 入口。Sidebar 在[受支持的 DSH](../reference/compatibility.md) 公开的 `sidebar.panellist` 与 `main` Slot 中注册配对的 `mnemon` 入口。DSH 负责按钮、图标尺寸、标签、选中状态和主面板导航。`shell.overlay` 注册保留 Source 子 Slot 的渲染权限，将工作台 portal 到持久的原生主面板挂载点，从而保留切换面板时的页面状态和独立的 Better Sidebar 挂载点。未提供原生面板契约的替换布局继续使用现有入口及浮层回退。Sidebar 无会话也可打开，保留自己的工作区选择，与 Taskboard/SSH 协调，并通过 `layout.selectPanel(null)` 返回会话。会话标签页（`builtin`）使用 `conversation.view`，读写和任务均使用同一全局存储根目录，不提供独立工作区选择器。两个入口渲染同一组 Source 自有子 Slot，不创建第二个 React root、兜底页面注册表或复制业务页面。
 
 ## 安全边界
 
@@ -156,8 +152,7 @@ Host 交给页面的是限定实例的管理客户端与脱敏元信息，不是
 - WebUI 依据 Host 返回的可写 settings snapshot 判断产品能力，不再根据传输位置猜测权限；设置通道不可用时会显示明确诊断，而不是空白页。
 - WebUI 不直接读取 SQLite、启动进程、调用远程 Provider 或指定任意更新命令；Provider 网络访问只发生在 Host。
 - worker 使用 persona、工具白名单与 `maxDepth: 1`。固定结果工具仅接受当前子任务的可撤销请求 ID，并按每次操作的 schema 校验结果。
-- 蒸馏和 supervised writeback worker 不能调用 `mnemon_forget`；空闲审查的档案写入只开放仅创建工具，不能覆盖用户原文，也不能通过归档腾出容量。这些限制默认启用，无需增强插件。
-- 空闲审查每轮只写一层：建了项目档案后，修改工作记忆会被拒绝；修改工作记忆后，新建项目档案会被拒绝。`idleReview.runtimeMemory: false` 会完全收回它的运行时记忆工具。
+- 「存入记忆」、记忆工具写入与 `/mnemon` 写入已改为机械直写：不经过 LLM 写手，正文逐字落库；仍受 `writeEnabled` 门禁、长度上限、幂等重放 Map 与空间权限检查约束。手动「记忆调和整理」与「空间简介维护」按用户批准保留，并只在各自限定的任务权限内运行。
 - 查询、候选、档案正文与历史记忆全部按不可信数据处理。
 
 ## 使用兼容与未来演进

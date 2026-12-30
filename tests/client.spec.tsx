@@ -864,18 +864,6 @@ describe('MnemonWorkbench', () => {
     expect(call.mock.calls.some(([channel]) => channel === '/dsh-tingfeng-write')).toBe(false)
   })
 
-  it('keeps review failures and restart warnings outside the ordinary notice summary', async () => {
-    const { connection } = createConnection({ isLoopback: false, reviewTeam: true, reviewWatermark: 'error', reviewError: 'Synthetic review failure', restartPending: { running: '0.1.2', installed: '0.1.3' } })
-    render(<MnemonWorkbench connection={connection} settingsScope={staticSettingsScope<Config>({ ...settingsSnapshot, writable: false })} sessionId="session-1" />)
-
-    const toggle = await screen.findByRole('button', { name: '提示 2 条 · 远程只读 / 空闲审查' })
-    const contents = document.getElementById(toggle.getAttribute('aria-controls')!)!
-    expect(contents.contains(screen.getByRole('alert', { name: '空闲审查失败' }))).toBe(false)
-    expect(contents.contains(screen.getByText(zh['status.reviewWatermarkPaused']))).toBe(false)
-    expect(contents.contains(screen.getByRole('status', { name: 'dsh-tingfeng 0.1.3 已安装' }))).toBe(false)
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-  })
-
   it('does not show the remote read-only reason on a local page', async () => {
     const { connection } = createConnection()
     render(<MnemonWorkbench connection={connection} settingsScope={staticSettingsScope<Config>({ ...settingsSnapshot, writable: false })} sessionId="session-1" />)

@@ -87,10 +87,10 @@ body:
     id: environment
     attributes:
       label: 环境信息 / Environment
-      description: 请提供 DSH、dsh-mnemon、Mnemon、操作系统及相关配置；与环境无关时填写 N/A。 / Provide DSH, dsh-mnemon, Mnemon, OS, and relevant configuration details, or enter N/A when environment-independent.
+      description: 请提供 DSH、dsh-tingfeng、Mnemon、操作系统及相关配置；与环境无关时填写 N/A。 / Provide DSH, dsh-tingfeng, Mnemon, OS, and relevant configuration details, or enter N/A when environment-independent.
       placeholder: |
         - DSH 版本 / DSH version:
-        - dsh-mnemon 版本或 commit / dsh-mnemon version or commit:
+        - dsh-tingfeng 版本或 commit / dsh-tingfeng version or commit:
         - Mnemon 版本 / Mnemon version:
         - 操作系统或浏览器 / OS or browser:
         - 相关配置（已脱敏）/ Related configuration (redacted):

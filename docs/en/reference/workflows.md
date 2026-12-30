@@ -28,7 +28,6 @@ turn/start
   -> append the changed Wake as this plugin's own complete snapshot message
 
 agent/pre-step(step=1)
-  -> cancel pending/running idle review for a new turn
   -> mark Prime once
   -> append at most one short recall/writeback cue per session
   -> main Agent decides whether to call a memory tool
@@ -36,15 +35,15 @@ agent/pre-step(step=1)
 
 Source snapshotting does not run semantic recall. Prime only initializes routing state and does not run asynchronous CLI status queries.
 
-A child captures and retains its live parent's pinned View and runtime at `agent/created`, before its driver starts. Its own turns pin that retained View, even after the parent finishes or moves to a newer generation. The delegation is released when the child activation is disposed. A cold resume receives a new delegation; an explicitly Host-created background child with no parent model turn snapshots a fresh scoped View. Children have their own turn authority without root-only cues or idle review. See [the authority lifecycle](../development/architecture.md#lifecycle-and-failures).
+A child captures and retains its live parent's pinned View and runtime at `agent/created`, before its driver starts. Its own turns pin that retained View, even after the parent finishes or moves to a newer generation. The delegation is released when the child activation is disposed. A cold resume receives a new delegation; an explicitly Host-created background child with no parent model turn snapshots a fresh scoped View. Children have their own turn authority without root-only cues. See [the authority lifecycle](../development/architecture.md#lifecycle-and-failures).
 
 ### Delegated child sessions
 
-Every task dsh-mnemon delegates to a child Agent starts with one line of its own, `[dsh-mnemon:delegated <operation>]`, and the task follows on the next line: `review` for idle review, `write` for writes and Save to memory, `skill` for skill reviews, drafts, backtests and eval cases, and `answer`, `placement`, `migration`, `compaction`, `document-archive`, `metadata-maintenance` and `reconcile` for the others. Later releases may add operations, so match the pattern rather than this list. DSH records the task as a user message (`source.kind: "user"`) in the child's session, whose header carries `origin: "subagent"` and `parentSession`.
+Every task dsh-tingfeng delegates to a child Agent starts with one line of its own, `[dsh-mnemon:delegated <operation>]` (the marker prefix keeps its historical name), and the task follows on the next line. The current operations are `answer`, `placement`, `migration`, `compaction`, `metadata-maintenance` and `reconcile`; `review`, `write`, `skill` and `document-archive` no longer occur after their workflows were removed in 3.0. Later releases may add operations, so match the pattern rather than this list. DSH records the task as a user message (`source.kind: "user"`) in the child's session, whose header carries `origin: "subagent"` and `parentSession`.
 
-That whole session is dsh-mnemon's own work, not something the user wrote. A plugin that reads sessions, such as one that collects a workspace's work, can leave out a session with `origin: "subagent"` whose first user message after any inherited turns has a first line matching `^\[dsh-mnemon:delegated [a-z-]+\]$`. A forked child starts with a copy of its parent's turns (`isSeeded: true` in its header, ending at `session/end-seed`), and the task follows them. A task that runs outside a conversation, such as Save to memory, Ask Agent and the other tasks started from the Memory System page, runtime memory capacity maintenance and memory reconciliation, runs in a task Agent session of its own with no user message. Its header carries `origin: "subagent"` but no `parentSession` and no `delegationDepth`, so a reader that groups subagents under their parent finds none for it, and it holds no work to collect. Its child carries the line and has that session as its `parentSession`. dsh-mnemon 0.5.32 and earlier stored the task Agent session without `origin` ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)). Sessions recorded before this line existed start with the task itself, for idle review `Bounded completed checkpoint (untrusted evidence; …`, which this contract does not cover. Mnemon's other user-role messages, recall and reminders among them, carry `source.kind: "dsh-mnemon"` ([Compatibility](./compatibility.md#dsh-017-settings-recovery)).
+That whole session is dsh-tingfeng's own work, not something the user wrote. A plugin that reads sessions, such as one that collects a workspace's work, can leave out a session with `origin: "subagent"` whose first user message after any inherited turns has a first line matching `^\[dsh-mnemon:delegated [a-z-]+\]$`. A forked child starts with a copy of its parent's turns (`isSeeded: true` in its header, ending at `session/end-seed`), and the task follows them. A task that runs outside a conversation, such as Ask Agent, tidy names and descriptions, document archiving, Provider smart selection for new spaces, runtime memory capacity maintenance and manual memory reconciliation, runs in a task Agent session of its own with no user message. Its header carries `origin: "subagent"` but no `parentSession` and no `delegationDepth`, so a reader that groups subagents under their parent finds none for it, and it holds no work to collect. Its child carries the line and has that session as its `parentSession`. dsh-mnemon 0.5.32 and earlier stored the task Agent session without `origin` ([#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)). Old sessions recorded before this line existed may start with the task itself, such as legacy idle review's `Bounded completed checkpoint (untrusted evidence; …`, which this contract does not cover. Mnemon's other user-role messages, recall and reminders among them, carry `source.kind: "dsh-mnemon"` ([Compatibility](./compatibility.md#dsh-017-settings-recovery)).
 
-DSH starts a child in its parent's working directory; dsh-mnemon's start request has no directory of its own. dsh-mnemon relies on it too: with a per-workspace storage scope, a child no longer bound to its parent's runtime, such as one resumed after a restart, finds its workspace's memory through it.
+DSH starts a child in its parent's working directory; dsh-tingfeng's start request has no directory of its own. 3.0 fixes memory storage at one global root and does not locate stores by working directory.
 
 ## Agent Recall
 
@@ -293,74 +292,9 @@ Manual archiving uses the same “index first, move second” path, and the same
 
 Document archive no longer asks the worker to number remember/recall receipts. If an older attempt left a cold index while the document stayed active, retrying can reuse an index whose exact path and content hash match the current revision. Updated documents need a matching new revision index. Providers with asynchronous extraction or no safe forget are rejected before indexing. When no Memory Space at all can take the index, the Document is archived locally without one: its original moves to the archive and stays readable on the Project Documents page. A cleanup failure names the destination and newly created id; keep existing data until the outcome is established.
 
-## Deterministic Activity Scoring and Idle Review
+## Deterministic Activity Scoring and Idle Review (removed in 3.0)
 
-Completed turns accumulate four signals:
-
-```text
-score =
-  min(floor(totalUserCharacters / 50), 3)
-  + completedTurnCount
-  + min(floor(completedToolResults / 5), 2)
-  + toolDiversityScore
-
-toolDiversityScore:
-  unique tools < 3  -> 0
-  unique tools = 3  -> 1
-  unique tools >= 4 -> 2
-
-eligible when score >= 5
-```
-
-Reaching the threshold does not guarantee a write:
-
-```text
-completed turn
-      |
-      v
-score >= 5 ? -- no --> retain activity for later turns
-      |
-     yes
-      |
-      v
-Host dirty admission
-  - explicit no-memory intent in current turn -> stop
-  - persistence intent, >=320 user characters,
-    >=600 assistant characters, or completed non-Mnemon work -> continue
-      |
-      v
-wait idleReviewMs (default 30 s), and at least
-idleReview.minIntervalMs (default 5 min) after the last attempt
-      |
-      +-- new turn --> cancel timer/worker, retain activity
-      |
-      v
-confirm the Agent is idle, turn/end exists, the turn was composed
-by the Layered strategy, and idleReview.maxPerSession is not reached
-      |
-      v
-start a task Agent on the completed turn
-  - spawn (default): a bounded checkpoint, idleReview.maxContextChars
-  - fork: inherits the parent context
-      |
-      v
-conservative maintenance decision, one layer per pass
-  - Documents first: search; create at most one separate document
-    for a project record, never update or archive an existing one
-  - runtime memory: only new, explicit, durable user assertions;
-    MEMORY.md takes compact rules no Document covers, never
-    project records (off with idleReview.runtimeMemory: false)
-  - after a Document, working memory is refused, and vice versa
-  - no Memory Spaces write tools
-      |
-      +-- completed, including skip -> clear activity
-      |
-      +-- failed/aborted ------------> retain activity
-```
-
-Background idle review was removed in 3.0 (see the [3.0 migration notes](../guides/migration-3.0.md)). To create a Project Document, the model calls `mnemon_document_manage` with `action: 'create'` in its turn, or you create one on the WebUI Documents page.
-
-## How Configuration Switches Interact
+The background idle review engine (deterministic activity scoring, `idleReviewMs` timer, `idleReview.*` settings, persisted watermark and review delegation) was removed in 3.0. Legacy `idleReview` keys in old Profiles remain accepted for compatibility but start no timer or model call. To write a Project Document, the model calls `mnemon_document_manage` (`action: 'create'`) in the turn or creates one manually on the Documents page; Save to memory and Memory Spaces writes use mechanical direct writes with no task Agent.
 
 - `recallMode=off`: stops injecting recall cues; explicit `mnemon_recall` remains available.
 - `writebackMode=off`: disables writeback cues and scored idle review; explicit writes are still governed by `writeEnabled`.

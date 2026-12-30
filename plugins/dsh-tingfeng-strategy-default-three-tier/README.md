@@ -23,11 +23,11 @@ Host renders them for the selected turn; a different Strategy does not inherit
 this plugin's instructions. DSH-assisted write/archival workflows remain Host
 adapters over Source operations; Core does not schedule autonomous maintenance.
 
-Its manifest declares `workflows: ['idle-review', 'runtime-capacity']`, the
-background work the dsh-tingfeng Host runs for the turns it composes: idle review,
-and Runtime capacity maintenance, which the Host applies to named tools, generic
-View Actions, child writes and browser management. A Strategy built by spreading
-this manifest copies the declaration; `workflows: []` keeps it out of both.
+Its manifest declares `workflows: ['runtime-capacity']`, the background work
+the dsh-tingfeng Host runs for the turns it composes: Runtime capacity
+maintenance, which the Host applies to named tools, generic View Actions, child
+writes and browser management. A Strategy built by spreading this manifest copies
+the declaration; `workflows: []` keeps it out.
 `threeTierActionWorkflow` in `./extension-sdk` is kept for existing callers and
 deprecated; the Host reads the declaration instead. A maintenance operation
 retains its exact Source instance, scope, revision and authority;

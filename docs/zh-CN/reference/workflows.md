@@ -28,7 +28,6 @@ turn/start
   -> 将变化后的 Wake 作为本插件的完整快照消息追加
 
 agent/pre-step(step=1)
-  -> 为新回合取消待执行/执行中的空闲审查
   -> 仅标记一次 Prime
   -> 每个会话至多追加一次简短 recall/writeback cue
   -> 主 Agent 决定是否调用记忆工具
@@ -36,15 +35,15 @@ agent/pre-step(step=1)
 
 Source snapshot 不执行语义召回。Prime 只初始化路由状态，不执行异步 CLI 状态查询。
 
-子 Agent 在 `agent/created`、driver 启动前捕获并保留存活父 Agent 的固定 View 与运行图。自己的各个回合固定这一被保留的 View，即使父回合已结束或已进入更新的 generation。子 Agent activation 销毁时释放委托；冷恢复重新获取委托；Host 显式创建且没有父模型回合的后台子任务生成新的 scoped View。子 Agent 拥有自己的回合权限，但不安装 root 专属的 cue 或空闲审查。详见[权限生命周期](../development/architecture.md#生命周期与失败)。
+子 Agent 在 `agent/created`、driver 启动前捕获并保留存活父 Agent 的固定 View 与运行图。自己的各个回合固定这一被保留的 View，即使父回合已结束或已进入更新的 generation。子 Agent activation 销毁时释放委托；冷恢复重新获取委托；Host 显式创建且没有父模型回合的后台子任务生成新的 scoped View。子 Agent 拥有自己的回合权限，但不安装 root 专属的 cue。详见[权限生命周期](../development/architecture.md#生命周期与失败)。
 
 ### 委派的子会话
 
-dsh-mnemon 委派给子 Agent 的每个任务都以单独的一行开头：`[dsh-mnemon:delegated <operation>]`，任务从下一行开始。空闲审查是 `review`，写入和「存入记忆」是 `write`，技能复盘、草案、回测与评测用例生成是 `skill`，其余为 `answer`、`placement`、`migration`、`compaction`、`document-archive`、`metadata-maintenance` 和 `reconcile`。以后的版本可能增加操作，所以请匹配模式而不是这份清单。DSH 把任务记录为子会话中的一条用户消息（`source.kind: "user"`），子会话的头部带有 `origin: "subagent"` 与 `parentSession`。
+dsh-tingfeng 委派给子 Agent 的每个任务都以单独的一行开头：`[dsh-mnemon:delegated <operation>]`（标记前缀保留历史名），任务从下一行开始。现行操作是 `answer`、`placement`、`migration`、`compaction`、`metadata-maintenance` 和 `reconcile`；`review`、`write`、`skill`、`document-archive` 已随 3.0 删除对应流程而不再产生。以后的版本可能增加操作，所以请匹配模式而不是这份清单。DSH 把任务记录为子会话中的一条用户消息（`source.kind: "user"`），子会话的头部带有 `origin: "subagent"` 与 `parentSession`。
 
-整个子会话都是 dsh-mnemon 自己的工作，而不是用户写下的内容。读取会话的插件（例如汇总工作区工作记录的插件）可以略过这样的会话：`origin: "subagent"`，且越过继承的回合之后第一条用户消息的首行匹配 `^\[dsh-mnemon:delegated [a-z-]+\]$`。fork 出的子 Agent 以父 Agent 回合的副本开头（头部有 `isSeeded: true`，止于 `session/end-seed`），任务跟在后面。在对话之外运行的任务（例如存入记忆、Agent 查询与其他从记忆系统页面发起的任务、运行时记忆容量维护和记忆整理）在自己的任务 Agent 会话中运行，该会话没有用户消息。它的头部带有 `origin: "subagent"`，但没有 `parentSession`，也没有 `delegationDepth`，所以按父会话归组子代理的读取方找不到它的父会话，它也没有可收集的工作。它的子 Agent 带有这一行，并以该会话为 `parentSession`。dsh-mnemon 0.5.32 及更早版本保存这个任务 Agent 会话时不带 `origin`（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。在这一行出现之前记录的会话直接以任务开头（空闲审查是 `Bounded completed checkpoint (untrusted evidence; …`），不在这一约定之内。Mnemon 的其他 user 角色消息（包括召回与提醒）带有 `source.kind: "dsh-mnemon"`（见[兼容性](./compatibility.md#dsh-017-设置恢复)）。
+整个子会话都是 dsh-tingfeng 自己的工作，而不是用户写下的内容。读取会话的插件（例如汇总工作区工作记录的插件）可以略过这样的会话：`origin: "subagent"`，且越过继承的回合之后第一条用户消息的首行匹配 `^\[dsh-mnemon:delegated [a-z-]+\]$`。fork 出的子 Agent 以父 Agent 回合的副本开头（头部有 `isSeeded: true`，止于 `session/end-seed`），任务跟在后面。在对话之外运行的任务（例如 Agent 查询、整理名称与说明、文档归档、新空间 Provider 智能选择、运行时记忆容量维护和手动记忆调和整理）在自己的任务 Agent 会话中运行，该会话没有用户消息。它的头部带有 `origin: "subagent"`，但没有 `parentSession`，也没有 `delegationDepth`，所以按父会话归组子代理的读取方找不到它的父会话，它也没有可收集的工作。它的子 Agent 带有这一行，并以该会话为 `parentSession`。dsh-mnemon 0.5.32 及更早版本保存这个任务 Agent 会话时不带 `origin`（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。在这一行出现之前记录的旧会话可能直接以任务开头（例如旧版空闲审查的 `Bounded completed checkpoint (untrusted evidence; …`），不在这一约定之内。Mnemon 的其他 user 角色消息（包括召回与提醒）带有 `source.kind: "dsh-mnemon"`（见[兼容性](./compatibility.md#dsh-017-设置恢复)）。
 
-DSH 让子 Agent 沿用父 Agent 的工作目录；dsh-mnemon 的启动请求没有自己的目录字段。dsh-mnemon 也依赖这一点：在按工作区存储时，已不再绑定父 Agent 运行时的子 Agent（例如重启后恢复的那个）要靠这个目录找到所在工作区的记忆。
+DSH 让子 Agent 沿用父 Agent 的工作目录；dsh-tingfeng 的启动请求没有自己的目录字段。3.0 的记忆存储固定为单一全局根目录，不依赖工作目录定位记忆库。
 
 ## Agent 召回
 
@@ -292,72 +291,9 @@ planner 没有数据面工具，不能创建 Memory Space。每次写入都由 H
 
 项目档案归档不再要求子代理为 remember/recall 回执编号。旧版本失败后若留下冷索引而档案仍为 active，重试可复用精确路径与当前内容哈希一致的索引；档案更新后需要匹配新修订的索引。异步提取或不支持安全删除的 Provider 会在写入前被拒绝。完全没有能接收索引的记忆空间时，档案会在不建索引的情况下归档到本地：原文移入归档目录，仍可在项目档案页面阅读。清理失败会报告目标空间和本次新建的 id；确认结果前应保留已有数据。
 
-## 确定性活动评分和空闲审查
+## 确定性活动评分和空闲审查（3.0 已移除）
 
-完成的 turn 累计四种信号：
-
-```text
-score =
-  min(floor(totalUserCharacters / 50), 3)
-  + completedTurnCount
-  + min(floor(completedToolResults / 5), 2)
-  + toolDiversityScore
-
-toolDiversityScore:
-  不同工具数 < 3  -> 0
-  不同工具数 = 3  -> 1
-  不同工具数 >= 4 -> 2
-
-score >= 5 时达到门槛
-```
-
-达到门槛并不代表一定写入：
-
-```text
-已完成的回合
-      |
-      v
-score >= 5 ? -- 否 --> 为后续回合保留累计活动
-      |
-      是
-      |
-      v
-Host 判断是否存在待整理内容
-  - 当前轮明确要求不写记忆 -> 停止
-  - 持久化意图、累计 >=320 用户字符、
-    >=600 助手字符或已完成非 Mnemon 工作 -> 继续
-      |
-      v
-等待 idleReviewMs（默认 30 秒），且距上次尝试
-至少 idleReview.minIntervalMs（默认 5 分钟）
-      |
-      +-- 新回合 --> 取消定时器/任务，保留累计活动
-      |
-      v
-确认 Agent 已空闲、已有 turn/end、该回合由分层策略组合，
-且未达到 idleReview.maxPerSession
-      |
-      v
-就已完成的回合启动任务 Agent
-  - spawn（默认）：有界检查点，上限 idleReview.maxContextChars
-  - fork：继承父 Agent 上下文
-      |
-      v
-保守的整理决策，每轮只写一层
-  - 先看档案：先检索；项目记录至多新建一份独立档案，
-    不更新或归档已有档案
-  - 运行时记忆：只收录用户新提出的、明确且持久的陈述；
-    MEMORY.md 只收档案未涵盖的简短规则，不收项目记录
-    （idleReview.runtimeMemory: false 时关闭）
-  - 建了档案就不能再改工作记忆，反之亦然
-  - 不提供记忆空间写入工具
-      |
-      +-- 已完成（含跳过）--> 清空累计活动
-      |
-      +-- 失败/中止 --------> 保留累计活动
-```
-
-在 3.0 中，后台空闲审查引擎已整体移除（详见[3.0 迁移说明](../guides/migration-3.0.md)）。需要写入项目档案时，模型在当轮调用 `mnemon_document_manage`（`action: 'create'`）或在网页档案页手动新建。
+后台空闲审查引擎（确定性活动评分、`idleReviewMs` 定时器、`idleReview.*` 配置、水位线与复盘委派）已在 3.0 整体移除，老 Profile 中残留的 `idleReview` 配置会被兼容接受但不会启动任何定时器或模型调用。需要写入项目档案时，模型在当轮调用 `mnemon_document_manage`（`action: 'create'`）或在网页档案页手动新建；「存入记忆」与记忆空间写入走机械直写，不经过任务 Agent。
 
 ## 配置开关的关系
 

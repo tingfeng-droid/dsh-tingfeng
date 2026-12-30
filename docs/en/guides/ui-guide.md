@@ -2,13 +2,13 @@
 
 [简体中文](../../zh-CN/guides/ui-guide.md) | **English** | [Documentation](../README.md)
 
-You meet dsh-mnemon in three places. The conversation shows what each turn read and wrote, and lets you save a reply to memory. The **Memory System** is where you browse, search and edit what is stored. The `dsh-mnemon` page under **Plugins** is where you compose memory and change settings.
+You meet dsh-tingfeng in three places. The conversation shows what each turn read and wrote, and lets you save a reply to memory. The **Memory System** is where you browse, search and edit what is stored. The `dsh-tingfeng` page under **Plugins** is where you compose memory and change settings.
 
 | Where | What you do there | How to open it |
 |---|---|---|
 | [In a conversation](#in-a-conversation) | See the memory and skills a reply used, and open them in one click; save a reply to memory | Under each finished reply |
 | [The Memory System](#the-memory-system) | Check status; browse, search and edit runtime memory, documents and memory spaces; manage skills | **Memory System** in the sidebar, or a session tab |
-| [On the Plugins page](#on-the-plugins-page) | Choose strategies and enhancements; set up components, storage and the interface | **Plugins → dsh-mnemon**, or the gear in the Memory System header |
+| [On the Plugins page](#on-the-plugins-page) | Choose the strategy; set up components, storage and the interface | **Plugins → dsh-tingfeng**, or the gear in the Memory System header |
 
 The recordings and screenshots come from the v0.5.32 gallery: a real DSH 0.2.1 WebUI in light appearance with a seeded, fictional project, Lumen. The live DeepSeek model wrote every answer, write and receipt; waits for the model play at 4x or 6x, marked in the lower right corner. A local Ollama served embeddings at Mnemon's default endpoint, with the Mnemon Native embedding settings at their default, so every memory has a vector. The Skills screens come from the v0.5.34 Skills gallery, on the same project with a scripted model.
 
@@ -87,7 +87,7 @@ A notice with **Open configuration** appears only when memory needs attention:
 - **The selected main strategy is not running**: another strategy composes memory for now.
 - **The latest component change did not take effect**: the previous composition keeps serving.
 
-**Check versions** is read-only. It tells whether the Mnemon CLI is missing, current or out of date, with the npm command to copy, and lists each subpackage's installed, published and pinned version. When a newer dsh-mnemon exists, **Update** installs it through DSH's own plugin installer, in the desktop app too. Restart DSH after updating packages; until then, a notice above every page names the installed version. [Version checks and updates](./operations.md#version-checks-and-updates) explains each case.
+**Check versions** is read-only. It tells whether the Mnemon CLI is missing, current or out of date, with the npm command to copy, and lists each subpackage's installed, published and pinned version. When a newer dsh-tingfeng exists, **Update** installs it through DSH's own plugin installer, in the desktop app too. Restart DSH after updating packages; until then, a notice above every page names the installed version. [Version checks and updates](./operations.md#version-checks-and-updates) explains each case.
 
 ### Runtime memory
 
@@ -123,11 +123,11 @@ Conversation tools bind Project Documents to the session workspace (`session.hea
 - Archiving indexes the document in a memory space before moving the original, so the cold copy stays findable. The destination must be active and support exact writes and safe forget. With no such memory space at all, the document is archived locally without an index and stays readable under **Archived**.
 
 <details>
-<summary>Archiving and idle review details</summary>
+<summary>Archiving details</summary>
 
 When a memory space can take the index, for an explicit archive or capacity maintenance, an independent task Agent without memory tools proposes a summary and one eligible memory space. A local archive needs no task Agent: the Host moves the original and notes why there is no index. The Host validates it, adds the exact cold path and content hash, writes the index and records lineage before moving the original. An invalid proposal changes nothing. If the move fails, the Host removes only the index it just created; existing verified indexes are reused and never deleted. If cleanup fails or the Provider outcome is uncertain, inspect the reported destination before retrying.
 
-Idle review never edits existing documents. It searches first, skips what is covered, and creates a separate supplementary document only for substantial new knowledge; with no capacity left, it skips creation. It reuses evidence already in the finished conversation and cannot reopen files.
+Archiving moves only the managed original and leaves a cold-reference index; the legacy idle review engine was removed in 3.0 and no longer edits documents in the background.
 
 </details>
 
@@ -135,7 +135,7 @@ Idle review never edits existing documents. It searches first, skips what is cov
 
 **The Memory Spaces overview: two active spaces and one inactive**
 
-A memory space is one named scope of long-term evidence on one Provider. **Overview** lists the spaces as cards; the switch on a card decides whether dsh-mnemon reads it, and the tag names its Provider, such as Mnemon Native. Clicking a card reconnects only that space. **Save to memory** and **Provider for new spaces** sit at the top right, with **Recall**, **Content** and **Entities** beside Overview.
+A memory space is one named scope of long-term evidence on the bundled Mnemon Native Provider. **Overview** lists the spaces as cards; the switch on a card decides whether dsh-tingfeng reads it, and the tag names its Provider, such as Mnemon Native. Clicking a card reconnects only that space. **Save to memory** and **Provider for new spaces** sit at the top right, with **Recall**, **Content** and **Entities** beside Overview.
 
 **The graph of the active spaces with the ClickHouse entity selected**
 
@@ -180,13 +180,13 @@ At 390 px the sidebar becomes DSH's icon rail and the pages stack. Long names tr
 
 ## On the Plugins page
 
-**Open Plugins, find dsh-mnemon under Installed plugins and open it, open the main strategy menu, visit the Layered strategy's and Memory Spaces' pages, then scroll to Storage and Interface**
+**Open Plugins, find dsh-tingfeng under Installed plugins and open it, open the main strategy menu, visit the Layered strategy's and Memory Spaces' pages, then scroll to Storage and Interface**
 
-| DSH's Plugins page | The dsh-mnemon page |
+| DSH's Plugins page | The dsh-tingfeng page |
 |---|---|
-| **DSH's Plugins page: built-in plugin settings, experimental plugins, and dsh-mnemon under Installed plugins** | **The dsh-mnemon page under Plugins: header, Memory composition and component rows** |
+| **DSH's Plugins page: built-in plugin settings, experimental plugins, and dsh-tingfeng under Installed plugins** | **The dsh-tingfeng page under Plugins: header, Memory composition and component rows** |
 
-On DSH 0.2.1, the **Plugins** page lists built-in plugin settings and experimental plugins, then **Installed plugins**, where dsh-mnemon has its switch; DSH 0.2.0 groups plugins as official and installed. The name opens dsh-mnemon's page. DSH keeps a plugin's configuration on its own page under **Plugins**. The `dsh-mnemon` page (可组合记忆 in Chinese) has **Memory composition**, **Storage** and **Interface**, then DSH's list of the components the Starter includes. **Open Memory System** at the top leads back. Each component's own settings live on its own page.
+On DSH 0.2.1, the **Plugins** page lists built-in plugin settings and experimental plugins, then **Installed plugins**, where dsh-tingfeng has its switch; DSH 0.2.0 groups plugins as official and installed. The name opens dsh-tingfeng's page. DSH keeps a plugin's configuration on its own page under **Plugins**. The `dsh-tingfeng` page (可组合记忆 in Chinese) has **Memory composition**, **Storage** and **Interface**, then DSH's list of the components the Starter includes. **Open Memory System** at the top leads back. Each component's own settings live on its own page.
 
 | Where | Contains | Applies |
 |---|---|---|
@@ -195,17 +195,17 @@ On DSH 0.2.1, the **Plugins** page lists built-in plugin settings and experiment
 | Interface | Memory System entry, turn memory bar, save to memory | At once |
 | Runtime memory's page | User profile scope; capacity limits | Scope at once; capacities with **Apply** |
 | Memory Spaces' page | Memory providers and the Mnemon Native embedding | Switches at once; typed connections with **Apply** |
-| Layered strategy's page | Task Agent model and idle review | Choices at once; review limits with **Apply** |
+| Layered strategy's page | Task Agent model | Choices apply at once |
 
 A change saved from another window, or an edit of the profile, shows up without a reload. After **Sync now**, **Merge here only**, a ZIP import or an applied **Memory reconciliation** plan here, the Memory System reads its open page again, so going back to it shows what they brought in. An automatic sync runs in the background; use **Refresh** in the Memory System header to see what it brought in.
 
 ### Memory composition
 
-**The main strategy selector: Layered strategy and General strategy**
+**The main strategy selector: Layered strategy**
 
-- **Main strategy** is one selector listing each installed main strategy with its description. The **Layered strategy** keeps runtime memory resident, reads Documents and Memory Spaces on demand and runs the background maintenance. The **General strategy** offers every available source in one budget and lets the model decide, without automatic review or capacity maintenance.
+- **Layered strategy** is the only main strategy shipped in 3.0: it keeps runtime memory resident, reads Documents and Memory Spaces on demand and runs runtime capacity maintenance. 3.0 removed the General strategy, Light context, Active capture and Scoped composition enhancements.
 
-When the active Strategy does not drive idle review or runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. The General Strategy drives neither. The settings page explains this dependency and retains your choices for switching back to a supporting Strategy; enabling the review switch alone cannot opt a Strategy into these workflows. Manual actions keep their existing permissions.
+When the active Strategy does not drive runtime capacity maintenance, **Memory System** names the unavailable workflows even without a selected conversation. Manual actions keep their existing permissions.
 
 - **Memory sources** and **Enhancements** follow, one row per component with its state, a switch, and a gear when it has settings. Chips name the components a row needs or that depend on it; each opens that page.
 - A problem line appears only while memory is not composed as chosen, with the one switch that fixes it.
@@ -216,17 +216,17 @@ Every switch applies to future turns; a turn that already started keeps its View
 
 **The Layered strategy's page with its background tasks**
 
-The gear on a row, the gear beside **Main strategy**, and a component's name anywhere open its page. It shows the component's state and switch, whether it ships with dsh-mnemon or came from an installed package, what it needs, what depends on it and what cannot run beside it, its declared options and its own settings. A related name opens in place with **Back**. Options are checked against the Host's limits; **Apply** appears once one changes, and **Reset to default** restores one.
+The gear on a row, the gear beside **Main strategy**, and a component's name anywhere open its page. It shows the component's state and switch, whether it ships with dsh-tingfeng or came from an installed package, what it needs, what depends on it and what cannot run beside it, its declared options and its own settings. A related name opens in place with **Back**. Options are checked against the Host's limits; **Apply** appears once one changes, and **Reset to default** restores one.
 
 <a id="memory-spaces-page"></a>
 
-**Memory Spaces' page with Mnemon Native and the third-party Providers**
+**Memory Spaces' page: Mnemon Native**
 
 - **Runtime memory's page**: **User profile scope** and **Capacity limits**. *Shared globally* combines a global `USER.md` with workspace or custom `MEMORY.md`, without moving either. Set each capacity in bytes and choose **Apply**, or **Discard changes** to restore the saved values. Lowering a limit does not delete existing entries; see [Runtime Memory budgets](../reference/configuration.md#runtime-memory-budgets).
-- **Memory Spaces' page**: the **Memory providers**. Mnemon Native comes first and, expanded, holds only its embedding settings. Every third-party Provider has its own switch and is off by default; its endpoint, key and fields appear once it is on. The Global or Workspace tag shows its effective scope. OpenViking's **User key owner (skip admin)** field selects one user namespace for keys without admin access; see [its limits](./memory-providers.md#operational-boundaries).
-- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Save to memory, Ask Agent, Tidy names and descriptions, smart selection for new spaces and document archiving, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. **Idle review**, **Write runtime memory**, **Keep review limits after reopening** (off by default), its method and Agent Teams compatibility apply at once; **Review limits** apply with **Apply**. With **Write runtime memory** off, review only creates Documents. With persistent limits enabled, the workspace shows attempts for this parent session, restored usage and its next earliest review time. Persistence errors pause automatic review and show recovery guidance; regular conversation and manual actions remain available. Review runs only after turns the Layered strategy composed; see [configuration](../reference/configuration.md#provider-requirements).
+- **Memory Spaces' page**: the **Memory providers**. Mnemon Native is the only bundled Provider in 3.0 and, expanded, holds only its embedding settings; external Provider plugins are no longer bundled, and storage is fixed at one global storage root.
+- **Layered strategy's page**: **Background tasks**. **Task Agent model** chooses the model of the task Agents behind Ask Agent, Tidy names and descriptions, Provider selection for new spaces, document archiving and manual memory reconciliation, never of the main conversation: **Follow global**, **Follow the conversation** or **Custom**. [Configuration](../reference/configuration.md#background-task-agent-model-route) explains each choice. Save to memory and Memory Spaces writes are mechanical direct writes and create no task Agent; 3.0 removed idle-review switches and parameters.
 
-**Skills' page under Plugins: Self-evolution, Backtest drafts, Review parameters, In the conversation and Sidebar entry**
+**Skills' page under Plugins: local skill management, local skill pack import/export and Sidebar entry**
 
 <details>
 <summary>Mnemon Native embedding</summary>
@@ -280,7 +280,7 @@ You can inspect project B while talking in project A. The conversation stays on 
 
 Skin authors can start with [Skin development and Mnemon integration](../development/skin-integration.md) for an example, migration from generated classes and verification in a real WebUI. This section defines the supported contract.
 
-The sidebar and the conversation tab expose one workspace root: `[data-dsh-plugin="dsh-mnemon"][data-dsh-part="mnemon-view"]`. Set these custom properties directly on that element; values on an ancestor are shadowed by the workspace defaults. Generated CSS-module class names are not public selectors.
+The sidebar and the conversation tab expose one workspace root: `[data-dsh-plugin="dsh-tingfeng"][data-dsh-part="mnemon-view"]`. Set these custom properties directly on that element; values on an ancestor are shadowed by the workspace defaults. Generated CSS-module class names are not public selectors.
 
 | Property | Accepted value and purpose | Default |
 |---|---|---|
@@ -292,7 +292,7 @@ The sidebar and the conversation tab expose one workspace root: `[data-dsh-plugi
 The default surface is `linear-gradient(var(--mn-bg), var(--mn-bg)), linear-gradient(var(--mn-backdrop), var(--mn-backdrop)) var(--mn-bg)`. The layered backing keeps text readable when a skin makes the host base transparent; the official theme stays opaque. A skin can replace the composition, for example:
 
 ```css
-[data-dsh-plugin="dsh-mnemon"][data-dsh-part="mnemon-view"] {
+[data-dsh-plugin="dsh-tingfeng"][data-dsh-part="mnemon-view"] {
   --mn-bg: rgb(232 241 249 / 74%);
   --mn-backdrop: var(--mn-bg);
   --mn-surface: var(--mn-bg);
@@ -314,6 +314,6 @@ Memory surfaces follow one set of conventions everywhere:
 - **One-line descriptions**: each page and group describes itself in one line; the details live in these guides.
 - **Status shows what runs**: Status lists the running Providers and sums up the rest in one line with Open configuration.
 
-Also: a memory space's switch controls only whether dsh-mnemon reads it, not the Mnemon CLI's default store; deleting a Mnemon Native space asks for confirmation, while external spaces use Disconnect and leave Provider data untouched; repeated clicks, including choosing the value already selected, never blank a page.
+Also: a memory space's switch controls only whether dsh-tingfeng reads it, not the Mnemon CLI's default store; deleting a Mnemon Native space asks for confirmation, while external spaces use Disconnect and leave Provider data untouched; repeated clicks, including choosing the value already selected, never blank a page.
 
 Next: [Capability map](./capabilities.md) · [Getting started](./getting-started.md) · [Providers](./memory-providers.md) · [Configuration](../reference/configuration.md)

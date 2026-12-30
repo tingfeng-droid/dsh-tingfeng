@@ -24,29 +24,29 @@ Test-Path "$env:LOCALAPPDATA\Programs\mnemon\mnemon.exe"
 
 **状态页：每个记忆组件、Provider 与存储区域**
 
-状态页显示 dsh-mnemon 与 Mnemon 的版本、每个记忆组件一张卡片、各个 Provider，以及当前实际目录。`mnemon status` 会打开有效 Store，上游 CLI 可能初始化数据或执行迁移，因此不是完全无副作用的只读探测。
+状态页显示 dsh-tingfeng 与 Mnemon 的版本、每个记忆组件一张卡片、各个 Provider，以及当前实际目录。`mnemon status` 会打开有效 Store，上游 CLI 可能初始化数据或执行迁移，因此不是完全无副作用的只读探测。
 
-如果 OpenViking 提示 `/api/v1/admin/*` access restrictions，在**插件 → 可组合记忆**的记忆空间页面填写 **User Key 所属用户（跳过 Admin）**（`discoveryUser`）、账号标识、服务地址与 user API key。这会用数据 API 验证所选记忆根；根目录被拒绝或不存在时保留原配置。此校验不证明写入权限，也不改变 key 绑定的身份。留空仍使用 admin 发现。参见 [Provider 边界与降级步骤](./memory-providers.md#运维边界)。
+如果 Provider 调用失败，先检查内置 Mnemon CLI 与全局存储根目录权限，核对操作回执，排除原因后重试。参见[运维边界](./memory-providers.md#运维边界)。
 
 ## 版本检查与更新
 
 状态页的“检查版本”打开“检查与更新版本”面板：
 
-- **dsh-mnemon**：当前版本是所属 Profile 记录的版本（状态页显示正在运行的版本），更新查询 npm `latest`；已安装的 beta/alpha/rc 同时查询自身通道，也可升级到更高的正式版。稳定版用户不会自动进入预发布通道。
+- **dsh-tingfeng**：当前版本是所属 Profile 记录的版本（状态页显示正在运行的版本），更新查询 npm `latest`；已安装的 beta/alpha/rc 同时查询自身通道，也可升级到更高的正式版。稳定版用户不会自动进入预发布通道。
 - **Mnemon CLI**：3.0 已随包内置（Mnemon Native 默认使用内置 `0.2.10`），开箱即用；只有手动配置 `cliPath` 时才检查自定义 CLI 路径是否存在。
 
-检查只读，不会自动安装。只有发现更高版本并安全识别安装来源时才显示“更新”：Mnemon 支持官方 npm 启动器、Homebrew Cask / Formula 与 `go install`；dsh-mnemon 支持当前 DSH Profile 中的 npm 安装。`link:` / `file:` 开发版本与无法识别的手工安装只显示说明，避免覆盖源码。
+检查只读，不会自动安装。只有发现更高版本并安全识别安装来源时才显示“更新”：Mnemon 支持官方 npm 启动器、Homebrew Cask / Formula 与 `go install`；dsh-tingfeng 支持当前 DSH Profile 中的 npm 安装。`link:` / `file:` 开发版本与无法识别的手工安装只显示说明，避免覆盖源码。
 
-dsh-mnemon 通过 DSH 自己的插件安装器更新，效果与 `dsh plugin add dsh-mnemon@<版本>` 相同；Profile 单独安装的可选 Strategy 也是如此。安装器使用 Profile 自己的包管理器，桌面版中即应用自带的 pnpm，因此 PATH 上不需要 pnpm；同时沿用 Profile 的安装源设置与备用源，并等待 Profile 的锁。保留新版本之前，DSH 会检查它声明支持的 DSH 版本。安装失败时，DSH 恢复 Profile 的 `package.json` 与锁文件，面板显示 pnpm 的错误行和 DSH 的日志路径，已启用的插件保持不变；安装已下载的文件可能留下，“检查版本”仍显示 Profile 记录的版本。通过 DSH 的安装器，Host 只更新自己所运行的 Profile。DSH 未提供插件安装器时，Host 在所属 Profile 中运行 PATH 上的 pnpm。既没有应用自带的 pnpm、PATH 上也没有 pnpm 时，面板会提示安装 pnpm 并重启 DSH。dsh-mnemon 0.5.21 及更早的版本只有 pnpm 这一种方式：在桌面版中从这些版本更新时，需要在插件页**卸载** dsh-mnemon，再通过**添加插件**以 `dsh-mnemon@<版本>` 重新安装一次，记忆数据与设置都会保留。在 DSH 0.2.1 上，安装器不再覆盖安装 Profile 中已有的插件，0.5.30 及更早的版本会停在 `already-installed`；在桌面版中从这些版本更新，也用同样的方法。
+dsh-tingfeng 通过 DSH 自己的插件安装器更新，效果与 `dsh plugin add dsh-tingfeng@<版本>` 相同；Profile 单独安装的可选 Strategy 也是如此。安装器使用 Profile 自己的包管理器，桌面版中即应用自带的 pnpm，因此 PATH 上不需要 pnpm；同时沿用 Profile 的安装源设置与备用源，并等待 Profile 的锁。保留新版本之前，DSH 会检查它声明支持的 DSH 版本。安装失败时，DSH 恢复 Profile 的 `package.json` 与锁文件，面板显示 pnpm 的错误行和 DSH 的日志路径，已启用的插件保持不变；安装已下载的文件可能留下，“检查版本”仍显示 Profile 记录的版本。通过 DSH 的安装器，Host 只更新自己所运行的 Profile。DSH 未提供插件安装器时，Host 在所属 Profile 中运行 PATH 上的 pnpm。既没有应用自带的 pnpm、PATH 上也没有 pnpm 时，面板会提示安装 pnpm 并重启 DSH。dsh-tingfeng 0.5.21 及更早的版本只有 pnpm 这一种方式：在桌面版中从这些版本更新时，需要在插件页**卸载** dsh-tingfeng，再通过**添加插件**以 `dsh-tingfeng@<版本>` 重新安装一次，记忆数据与设置都会保留。在 DSH 0.2.1 上，安装器不再覆盖安装 Profile 中已有的插件，0.5.30 及更早的版本会停在 `already-installed`；在桌面版中从这些版本更新，也用同样的方法。
 
 
 在 Windows 桌面宿主中，记忆操作和版本检查会直接调用已识别的官方 Mnemon npm 安装所锁定的原生程序，避免 npm 启动器额外弹出控制台窗口，并保留隐藏子进程、超时、取消和已保存的嵌入设置。界面显示的安装路径和 npm 更新归属仍指向原启动器。对于未知包布局或缺失的原生依赖，继续使用启动器回退路径及其修复诊断。
 
-展开 dsh-mnemon 子包列表，可按 Source、Strategy、Provider 查看版本。主包固定的依赖随主包更新，仅当前所属 Profile 中独立安装的包支持单独更新；源码链接保持原维护方式。包更新串行执行，重新检查或重开面板仍保留待重启提示。只读连接可检查版本与复制命令；页面更新需要管理权限且开启 `writeEnabled`。
+展开 dsh-tingfeng 子包列表，可按 Source、Strategy、Provider 查看版本。主包固定的依赖随主包更新，仅当前所属 Profile 中独立安装的包支持单独更新；源码链接保持原维护方式。包更新串行执行，重新检查或重开面板仍保留待重启提示。只读连接可检查版本与复制命令；页面更新需要管理权限且开启 `writeEnabled`。
 
 Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置（`GOBIN`，或 `GOPATH` 第一项的 `bin` 目录），且未配置交叉编译目标。不能仅因下载的二进制包含 Go 构建信息就认定它由 Go 管理。CLI 更新后还会核验当前执行文件已达到所检查的版本，才报告成功。
 
-更新命令由 Host 固定选择：浏览器不能传入命令或参数，执行禁用 shell，并限制时间与输出。插件更新在所属 profile 中安装已检查的精确版本，确认实际安装版本后才报告成功，避免固定 beta 版本未变却提示已更新。更新完成后界面自动重新检查两个组件并刷新状态。Mnemon CLI 从下一次调用起生效；dsh-mnemon 在 DSH 重启后才加载新插件代码：停止并重新运行 `dsh web`，或完全退出桌面版（macOS 上按 `Cmd+Q`）后重新打开。在此之前 Host 仍运行之前的版本，而 DSH 会在文件变化后立即载入新的记忆系统页面；该页面会重新打开**检查版本**，显示这次更新以及需要的重启。DSH 重启之前，记忆系统每个页面的顶部都会提示已安装的版本和仍在运行的版本，无论更新来自检查版本还是 `dsh plugin`；单独更新的子包也会列出。状态页显示的是正在运行的版本，**检查版本**显示已安装的版本，不会再次提供这次更新。
+更新命令由 Host 固定选择：浏览器不能传入命令或参数，执行禁用 shell，并限制时间与输出。插件更新在所属 profile 中安装已检查的精确版本，确认实际安装版本后才报告成功，避免固定 beta 版本未变却提示已更新。更新完成后界面自动重新检查两个组件并刷新状态。Mnemon CLI 从下一次调用起生效；dsh-tingfeng 在 DSH 重启后才加载新插件代码：停止并重新运行 `dsh web`，或完全退出桌面版（macOS 上按 `Cmd+Q`）后重新打开。在此之前 Host 仍运行之前的版本，而 DSH 会在文件变化后立即载入新的记忆系统页面；该页面会重新打开**检查版本**，显示这次更新以及需要的重启。DSH 重启之前，记忆系统每个页面的顶部都会提示已安装的版本和仍在运行的版本，无论更新来自检查版本还是 `dsh plugin`；单独更新的子包也会列出。状态页显示的是正在运行的版本，**检查版本**显示已安装的版本，不会再次提供这次更新。
 
 ## 备份与恢复
 
@@ -57,7 +57,7 @@ Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置�
 **插件 → 可组合记忆**页面“存储”组中的“备份与迁移”针对**当前有效根**工作：
 
 - **导出 ZIP**：包含 Runtime、Documents 和全部 Mnemon Native Memory Spaces；三方连接、本地外部 Store 与远程数据不进入包；
-- 包中只有 dsh-mnemon 随附的记忆来源：运行时记忆、项目档案与记忆空间。从其他插件包安装的记忆来源既不会导出也不会导入，它的数据由它自己保存；
+- 包中只有 dsh-tingfeng 随附的记忆来源：运行时记忆、项目档案与记忆空间。从其他插件包安装的记忆来源既不会导出也不会导入，它的数据由它自己保存；
 - **导入 ZIP**：先预检，再合并到当前有效根；
 - 包内包含 `manifest.json`、SHA-256 清单和三类数据摘要；
 - 导出与导入持有组件锁，Memory Space 仍有未 checkpoint 的 WAL 时会拒绝；
@@ -123,8 +123,8 @@ Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置�
 - **同步的是修改，不是副本。** 对项目档案来说，只有两边在上次一致之后都改动过，才算两边不同。
   - 每次合并和每次发布之后，设备会记下此时它与分支一致的每份项目档案的版本，以及达成一致时的提交（`state/sync/base.json`）。版本包括正文、标题、描述、归档状态和关联，但不包括上次读取的时间。
   - 此后只有分支改动过的档案，会替换本机的旧版本；只有本机改动过的档案，会按本机的版本发布。因此两次同步之间编辑、重命名或归档档案，都不会产生副本。
-  - 两边都改动过的档案，本机的版本保留原 id，修订号高于两边，分支的版本作为副本保留在旁边，即使只有标题或归档状态不同也是如此。分支上修订号比本机低的版本也会保留为副本，较旧的 dsh-mnemon 可能发布这样的版本。
-  - 只有分支仍从达成一致时的提交延续下来，这份记录才会被使用。没有这份记录的设备（例如从不保存它的 dsh-mnemon 0.5.28 升级上来的设备），会改用它上次同步那个提交里的档案（`state/sync/last-run.json`），也就是本机发布或合并之后分支上的版本，前提是分支仍从那个提交延续下来。仓库、分支或目录一改变，这条记录就会被丢弃；修订号高于本机的分支版本也不会按它处理。
+  - 两边都改动过的档案，本机的版本保留原 id，修订号高于两边，分支的版本作为副本保留在旁边，即使只有标题或归档状态不同也是如此。分支上修订号比本机低的版本也会保留为副本，较旧的 dsh-tingfeng 可能发布这样的版本。
+  - 只有分支仍从达成一致时的提交延续下来，这份记录才会被使用。没有这份记录的设备（例如从不保存它的 dsh-tingfeng 0.5.28 升级上来的设备），会改用它上次同步那个提交里的档案（`state/sync/last-run.json`），也就是本机发布或合并之后分支上的版本，前提是分支仍从那个提交延续下来。仓库、分支或目录一改变，这条记录就会被丢弃；修订号高于本机的分支版本也不会按它处理。
   - 两者都没有时，正文不同的档案都会像以前一样各保留一份副本。从 0.5.28 之前的版本升级后的第一次同步、换到另一个仓库、分支或目录后的第一次同步，以及分支被删除后重新发布时，都属于这种情况。
 - **Git 2.20 或更高版本即可**：初始化镜像时不再使用更晚版本才引入的选项。
 - **合并前先校验。** 合并先读取远端 manifest 与 SHA-256 清单；manifest 或校验和不匹配属于硬失败，不会导入任何内容。推送前也会按导入时的同一套规则校验即将发布的载荷：项目档案索引中的摘要或大小与档案本身不符时，推送会停止并说明是哪份档案，分支上不会写入任何内容。ZIP 导出仍能下载这样的数据，以便修复前先做备份。
@@ -135,7 +135,7 @@ Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置�
 
 **高级设置**包含这台电脑的名称、分支、仓库内目录与提交者，每项都显示已保存的选择；保存新的分支或目录时会说明下次同步会写到那里。**这台电脑的名称**会显示在备份历史与**检查远端**的“来自 …”里，并随每次同步一起发布：**主机名**使用这台电脑当前的主机名，主机名改变时跟着改变；**自定义**填写不超过 120 个字符、只占一行的名称。新名称从下一次同步起使用，那次同步会为它留下一个版本；之前的版本保留发布时的名称。
 
-**默认**与**本机 Git** 使用运行同步的 Host 上配置的 Git 身份。Git 从同步镜像目录解析 `user.name` 与 `user.email`，包括仓库/worktree 配置、全局配置以及 `include`/`includeIf` 规则；Git 的 author/committer 环境变量仍然生效。未配置的字段才回退到 `dsh-mnemon sync <mnemon@localhost>`，不会发布 Git 根据账号或主机名猜出的身份。**自定义**填写姓名与邮箱，仅为这次提交覆盖 Git 配置与继承的 author/committer 环境变量。保存的 `dsh-mnemon sync` / `mnemon@localhost` 这一完整组合表示**默认**，包括旧版本写入的配置；其他显式组合保留原值，即使其中一个字段与占位值相同。读取身份不会重写设置文件或 Git 配置。
+**默认**与**本机 Git** 使用运行同步的 Host 上配置的 Git 身份。Git 从同步镜像目录解析 `user.name` 与 `user.email`，包括仓库/worktree 配置、全局配置以及 `include`/`includeIf` 规则；Git 的 author/committer 环境变量仍然生效。未配置的字段才回退到 `dsh-tingfeng sync <mnemon@localhost>`，不会发布 Git 根据账号或主机名猜出的身份。**自定义**填写姓名与邮箱，仅为这次提交覆盖 Git 配置与继承的 author/committer 环境变量。保存的 `dsh-tingfeng sync` / `mnemon@localhost` 这一完整组合表示**默认**，包括旧版本写入的配置；其他显式组合保留原值，即使其中一个字段与占位值相同。读取身份不会重写设置文件或 Git 配置。
 
 **服务器拒绝提交者身份。** 在**同步 > 高级设置 > 自定义**填写服务器接受的账号名与邮箱，保存后点击**立即同步**；也可以保留**默认**，在该 Host 上配置 Git。用 `git -C <mirrorPath> config --get user.name` 与 `git -C <mirrorPath> config --get user.email` 查看生效配置，其中镜像路径使用同步状态返回的值。此前被拒绝的同步提交会在获取远端分支后，从当前本机记忆重新生成，并采用修正后的身份；已发布提交的哈希保持不变，仍使用普通 push。不要修改已发布历史或强制推送。镜像可以随时重建，不要在其中保留手工修改；再次收集的是实际 Mnemon 存储。通用的远端策略拒绝会保留 hook 详情并提示作者设置入口；分支权限、签名或其他服务器策略仍需分别处理。认证 token 不会改变提交者身份。
 
@@ -143,7 +143,7 @@ Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置�
 
 - GitHub 登录保存在 DSH 的凭据存储中，只用于 `https://github.com` 上的仓库。申请的 scope 是 `repo`，因此可以访问私有仓库；其他主机上的仓库需要自己的令牌。GitHub 不再认可的凭据会被如实提示，并提供**重新登录**。退出登录会删除已保存的凭据。未挂载凭据 provider 的 Host 只提供地址表单。
 - 保存的令牌放在 `state/sync-git.json`（权限 `0600`）中，只属于保存它时的主机：把仓库换到另一个主机时，除非同时提供新令牌，旧令牌会被丢弃。设置了环境变量 `MNEMON_SYNC_GIT_TOKEN` 时，它优先于这两者。
-- 令牌以一个用户名交给 Git：地址中写明的用户名；没有写明时，`gitee.com` 用 `oauth2`，因为它拒绝 `x-access-token`（Gitee 要求 `oauth2` 或账户名），其他主机都与以前一样用 `x-access-token`。GitHub 为 github.com、GitHub Enterprise Server 与 `*.ghe.com` 上的令牌说明的都是 `x-access-token`，GitLab、Gitea 与 Azure DevOps 也接受它。要求其他用户名的主机，在地址中写明即可：自建的 Gitee 接受 `oauth2` 或你的账户名，例如 `https://oauth2@gitee.example.com/<owner>/<repository>.git`；Bitbucket Cloud 的 access token 与 API token 都以 `x-token-auth` 为用户名。不论这台电脑为该主机配置了什么，例如 Git Credential Manager 设置的 `credential.<url>.username` 与 `credential.useHttpPath`，Git 都按这个用户名查找令牌；主机名写成大写或带端口的地址也能找到令牌。更早的 dsh-mnemon 会拒绝读取写明了用户名的已保存地址，连更改或断开也做不到，因此回退到旧版本前请先去掉地址中的用户名。
+- 令牌以一个用户名交给 Git：地址中写明的用户名；没有写明时，`gitee.com` 用 `oauth2`，因为它拒绝 `x-access-token`（Gitee 要求 `oauth2` 或账户名），其他主机都与以前一样用 `x-access-token`。GitHub 为 github.com、GitHub Enterprise Server 与 `*.ghe.com` 上的令牌说明的都是 `x-access-token`，GitLab、Gitea 与 Azure DevOps 也接受它。要求其他用户名的主机，在地址中写明即可：自建的 Gitee 接受 `oauth2` 或你的账户名，例如 `https://oauth2@gitee.example.com/<owner>/<repository>.git`；Bitbucket Cloud 的 access token 与 API token 都以 `x-token-auth` 为用户名。不论这台电脑为该主机配置了什么，例如 Git Credential Manager 设置的 `credential.<url>.username` 与 `credential.useHttpPath`，Git 都按这个用户名查找令牌；主机名写成大写或带端口的地址也能找到令牌。更早的 dsh-tingfeng 会拒绝读取写明了用户名的已保存地址，连更改或断开也做不到，因此回退到旧版本前请先去掉地址中的用户名。
 - 主机拒绝了交给它的凭据时，页面会如实说明，并指出被拒绝的是哪一个：GitHub 登录的凭据，重新登录即可更新；保存的令牌，在**访问令牌**中填写新令牌即可替换；或 `MNEMON_SYNC_GIT_TOKEN`，它优先于前两者，只能在环境中更改。github.com 以外的主机，保存的令牌被拒绝时，这一行还会提示地址中的用户名。只有在没有任何凭据时，页面才提示登录或填写令牌。
 - 启动器没有下发代理策略时也能登录：Host 会通过自己发现的代理重试一次，一个都找不到时会提示设置 `HTTPS_PROXY`。回退方式见[同步通道](../reference/interfaces.md#同步通道)。
 - 读不到远端时，同步会在提交任何内容之前失败；提交之后才被远端拒绝的推送（例如没有写权限）会把提交留在镜像中并说明原因。两种情况都不会丢失数据，远端恢复后再同步一次即可。
@@ -247,7 +247,7 @@ Go 更新还要求当前执行文件确实位于本机 Go 的安装输出位置�
 3. 如果浏览器还没有该公网 authority 的有效 Cookie，请使用终端里以 `dsh web: ...` 输出的启动 token URL。经过反向代理时，只把其中的回环 origin 替换成公网 HTTPS origin，保留 `/` 路径与 `?token=...` query。例如把 `http://127.0.0.1:3080/?token=...` 转为 `https://memory.example.com/?token=...`。该 URL 等同凭据，不要放入日志、Issue 或聊天。DSH 会把它交换为 HttpOnly、SameSite Cookie，再重定向到干净的 `/`；尚未过期且 authority 相同的 Cookie 可以跨 Host 重启继续使用。
 4. 打开干净的公网 URL，确认“状态”和**插件 → 可组合记忆**页面都能加载，并且整页刷新后仍保持认证。远程设置默认只读；需要管理时，先应用[显式远程管理授权](#remote-management)、重启 DSH，再验证一次有意的小范围保存。
 
-HTTP 403 可能来自 Host/Origin 不匹配，或旧远程 Client 仍调用独立通道。请检查 `--trusted-host`、公网 authority 与代理路由，再升级 dsh-mnemon、重启 DSH 并刷新浏览器；远程 Mnemon 调用使用已认证 API Gateway。HTTP 401 需要恢复 Host 浏览器认证或配对。若返回远程管理需要 `remoteAccess: trusted-host`，则是另一个 Mnemon 授权检查；浏览器认证成功本身不授予管理权限。
+HTTP 403 可能来自 Host/Origin 不匹配，或旧远程 Client 仍调用独立通道。请检查 `--trusted-host`、公网 authority 与代理路由，再升级 dsh-tingfeng、重启 DSH 并刷新浏览器；远程 Mnemon 调用使用已认证 API Gateway。HTTP 401 需要恢复 Host 浏览器认证或配对。若返回远程管理需要 `remoteAccess: trusted-host`，则是另一个 Mnemon 授权检查；浏览器认证成功本身不授予管理权限。
 
 <a id="remote-management"></a>
 
@@ -264,7 +264,6 @@ HTTP 403 可能来自 Host/Origin 不匹配，或旧远程 Client 仍调用独�
        lifecycleEnabled: true
        recallMode: guided
        writebackMode: guided
-       idleReviewMs: 30000
        tabEnabled: true
        writeEnabled: true
        remoteAccess: trusted-host
@@ -314,7 +313,7 @@ Host 调用 Mnemon CLI 时不经过 shell，限制每次调用的时间与输出
 | 写入含补充 Unicode 字符的长 Runtime 记忆后，同一会话每次请求都返回 HTTP 400 | 检查历史 `tool/result.data.meta.item.title` 或 `excerpt` 中是否有不成对的代理字符（[#548](https://github.com/omdsh-dev/dsh-tingfeng/issues/548)）。修复会在原有活动摘要长度限制内保留完整码点，存储的记忆正文不变。更新到包含修复的构建并重启 DSH。已有会话记录不会被改写：可在新会话中继续使用同一份记忆，并保留受影响的会话供单独恢复。仅凭通用 400 错误不能确认此原因。 |
 | Mnemon 不可用 | macOS/Linux 运行 `command -v mnemon`、`mnemon --version`；Windows PowerShell 运行 `Get-Command mnemon`、`Test-Path "$env:LOCALAPPDATA\Programs\mnemon\mnemon.exe"`。设置 `MNEMON_CLI_PATH` 或 `mnemon.cliPath` 后重启 |
 | Electron 桌面 Host 无法运行 npm CLI 脚本 | 经过验证的 npm 启动器仅在子进程中设置 `ELECTRON_RUN_AS_NODE=1`。如果桌面壳关闭了 [Electron `runAsNode` fuse](https://www.electronjs.org/docs/latest/tutorial/fuses#runasnode)，该变量会被忽略；请将 `mnemon.cliPath` 指向官方原生二进制（Windows 为 `mnemon.exe`）。npm 自动更新仍需要 Host 能够运行 JavaScript 启动器 |
-| Headless Agent 没有 Mnemon 工具 | 插件按 profile 独立安装；运行 `dsh plugin --profile headless add dsh-mnemon`，Web profile 的安装不会自动带入 |
+| Headless Agent 没有 Mnemon 工具 | 插件按 profile 独立安装；运行 `dsh plugin --profile headless add dsh-tingfeng`，Web profile 的安装不会自动带入 |
 | 找不到“记忆系统”入口 | 检查 `tabEnabled=true`；`displayMode=sidebar` 使用侧边栏，`displayMode=builtin` 使用已打开会话的标签页。本地 link 先 `pnpm run build` 再重启 profile |
 | 旧的 `buildin` 偏好打开了会话标签页 | 它会保存为 `builtin`；如需独立入口，请在**界面**中选择**侧边栏**。记忆范围与已存数据不变 |
 | 状态正常但召回为空 | 检查 active 记忆空间、存储范围、查看目录、会话实际目录和查询是否足够聚焦 |
@@ -323,9 +322,8 @@ Host 调用 Mnemon CLI 时不经过 shell，限制每次调用的时间与输出
 | 自定义目录被拒绝 | 使用绝对路径、`~` 或 `~/...` |
 | `memoryBodyId is required...` | active 数量不是恰好 1；显式选择目标 |
 | `memory space is not active for reading` | 在概览激活目标；写入 inactive 可以，读取不行 |
-| Provider 错误 | 审查需要受 guard 保护的本地子 Agent；默认有界 `spawn`，可选择 `fork`。安装了 Team 工具时如需继续审查，可选择 `idleReview.agentTeams: scoped`，默认仍为 `pause`；重试前核对部分写入回执 |
-| 本地模型（例如 Ollama 上的 Qwen3.x）下空闲审查报 `no user query found in messages` | 工具结果填满模型的上下文窗口后，Ollama 截断时丢掉了子代理的任务提示。0.5.22 起，Mnemon 会给被拒的子代理步骤追加一条用户消息并重试（[#327](https://github.com/omdsh-dev/dsh-tingfeng/issues/327)），请更新 dsh-mnemon。调大 Ollama 的上下文长度（`OLLAMA_CONTEXT_LENGTH` 或模型的 `num_ctx`）也能避免截断。审查可能在失败前已创建项目档案，请核对部分写入回执 |
-| 侧栏“未分组”下出现空的“未命名”会话，每运行一次记忆任务就多一些 | dsh-mnemon 0.5.32 及更早版本没有给记忆任务（存入记忆、Agent 查询、档案归档、运行时记忆容量维护、记忆整理等）的任务 Agent 加上子代理来源标记，DSH 只要没有该会话的投影缓存记录，就把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。更新 dsh-mnemon 后，新的任务不再列出。已有的这些行会保留：dsh-mnemon 不会删除它们，记忆数据不受影响。想隐藏某一行，在该行上使用“归档会话”；DSH 会把它保留在已归档筛选中，“取消归档”即可恢复 |
+| Provider 错误 | 检查 Mnemon Native Provider 与随包内置 CLI 是否可执行，以及存储根目录权限；重试前核对操作回执 |
+| 侧栏“未分组”下出现空的“未命名”会话，每运行一次记忆任务就多一些 | dsh-tingfeng 0.5.32 及更早版本没有给记忆任务（存入记忆、Agent 查询、档案归档、运行时记忆容量维护、记忆整理等）的任务 Agent 加上子代理来源标记，DSH 只要没有该会话的投影缓存记录，就把它当作对话列出（[#435](https://github.com/omdsh-dev/dsh-tingfeng/issues/435)）。更新 dsh-tingfeng 后，新的任务不再列出。已有的这些行会保留：dsh-tingfeng 不会删除它们，记忆数据不受影响。想隐藏某一行，在该行上使用“归档会话”；DSH 会把它保留在已归档筛选中，“取消归档”即可恢复 |
 | Runtime replace 超容量 | 缩短 replacement 或先显式整理；自动维护只处理 add 溢出 |
 | Document source path 被拒绝 | 路径必须在会话工作区内，且不能引用受管 Documents 目录 |
 | CLI timeout | 增大 `timeoutMs`；大 Store 的状态与图谱可能超过 10 秒 |
@@ -334,11 +332,11 @@ Host 调用 Mnemon CLI 时不经过 shell，限制每次调用的时间与输出
 | ZIP 导入 checksum / schema 失败 | 备份损坏或格式不兼容；保留当前根，不要手工解压覆盖 |
 | 更新按钮不出现 | 当前已是最新、远程检查失败，或安装来源是 link / 手工模式；按面板提示沿原方式更新 |
 | 已认证远程页面能读取或激活记忆空间，但不能保存设置或执行其他写入 | 默认管理限制；确需远程管理时，保留当前配置、在本地设置 `remoteAccess: trusted-host` 并重启 DSH |
-| DSH 桌面版中运行时记忆、记忆空间与插件设置均为只读，而 Agent 工具仍能写入 | dsh-mnemon 0.5.18 及更早版本把桌面窗口当成远程页面（[#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)）；在桌面版插件页**卸载** dsh-mnemon，再通过**添加插件**重新安装，无需修改 `remoteAccess` |
-| DSH 0.2 安装或启动时提示 dsh-mnemon 不兼容 | 安装到的是 0.5.19 之前的版本；更新 dsh-mnemon，新版本发布 24 小时内按[安装与启动](./installation.md#常见问题)安装带版本号的包 |
-| Profile 中装有 dshmarket，DSH 启动时提示 `mkt-client-dsh-tingfeng-source-memory-spaces` 未能激活（`Memory Spaces requires at least one explicit Provider child`），状态页的运行时记忆或项目档案出现两次，或每轮对话都因 `found ambiguous working-context Sources` 失败 | Profile 中另外单独安装了某个 Source 包，dshmarket 1.66 又把它作为仅客户端挂载加载了一次（[#359](https://github.com/omdsh-dev/dsh-tingfeng/issues/359)）。将 dsh-mnemon 更新到 0.5.27 或更高版本。记忆空间由 Profile 独立维护时，还要把它更新到 0.5.18 或更高版本：宿主的 PATH 上有 pnpm 时可在**检查版本**中更新，否则运行 `dsh plugin --profile web add dsh-tingfeng-source-memory-spaces@0.5.18`。然后重启 DSH。把单独安装的 Source 从 Profile 中移除也能消除这些问题，例如 `dsh plugin --profile web remove dsh-tingfeng-source-memory-spaces`，因为 Starter 自带这些组件。记忆数据不受影响 |
-| DSH 运行期间更新 dsh-mnemon 后，启用组件提示 `ERR_PACKAGE_PATH_NOT_EXPORTED`（`Package subpath './starter'` 或 `'./bundle'`） | 正在运行的进程仍按旧版本的包信息加载；完全退出并重新启动 DSH（桌面版按 `Cmd+Q`）。使用 0.5.18 或 0.5.19 时不要关闭 `dsh-tingfeng/starter`，见[安装与启动](./installation.md#更新后启用时提示-err_package_path_not_exported) |
-| `mnemon-bundle (cordis:group): pending (waiting for service: mnemonStarterReady)`，或桌面版启动失败并显示插件恢复页 | 0.5.18 或 0.5.19 的 `dsh-tingfeng/starter` 被关闭；在**插件 → 可组合记忆**中打开它，或更新到 0.5.20（没有单独的就绪开关）。桌面版在恢复页卸载后重新添加 dsh-mnemon，见[安装与启动](./installation.md#dsh-提示waiting-for-service-mnemonstarterready) |
+| DSH 桌面版中运行时记忆、记忆空间与插件设置均为只读，而 Agent 工具仍能写入 | dsh-tingfeng 0.5.18 及更早版本把桌面窗口当成远程页面（[#310](https://github.com/omdsh-dev/dsh-tingfeng/issues/310)）；在桌面版插件页**卸载** dsh-tingfeng，再通过**添加插件**重新安装，无需修改 `remoteAccess` |
+| DSH 0.2 安装或启动时提示 dsh-tingfeng 不兼容 | 安装到的是 0.5.19 之前的版本；更新 dsh-tingfeng，新版本发布 24 小时内按[安装与启动](./installation.md#常见问题)安装带版本号的包 |
+| Profile 中装有 dshmarket，DSH 启动时提示 `mkt-client-dsh-tingfeng-source-memory-spaces` 未能激活（`Memory Spaces requires at least one explicit Provider child`），状态页的运行时记忆或项目档案出现两次，或每轮对话都因 `found ambiguous working-context Sources` 失败 | Profile 中另外单独安装了某个 Source 包，dshmarket 1.66 又把它作为仅客户端挂载加载了一次（[#359](https://github.com/omdsh-dev/dsh-tingfeng/issues/359)）。将 dsh-tingfeng 更新到 0.5.27 或更高版本。记忆空间由 Profile 独立维护时，还要把它更新到 0.5.18 或更高版本：宿主的 PATH 上有 pnpm 时可在**检查版本**中更新，否则运行 `dsh plugin --profile web add dsh-tingfeng-source-memory-spaces@0.5.18`。然后重启 DSH。把单独安装的 Source 从 Profile 中移除也能消除这些问题，例如 `dsh plugin --profile web remove dsh-tingfeng-source-memory-spaces`，因为 Starter 自带这些组件。记忆数据不受影响 |
+| DSH 运行期间更新 dsh-tingfeng 后，启用组件提示 `ERR_PACKAGE_PATH_NOT_EXPORTED`（`Package subpath './starter'` 或 `'./bundle'`） | 正在运行的进程仍按旧版本的包信息加载；完全退出并重新启动 DSH（桌面版按 `Cmd+Q`）。使用 0.5.18 或 0.5.19 时不要关闭 `dsh-tingfeng/starter`，见[安装与启动](./installation.md#更新后启用时提示-err_package_path_not_exported) |
+| `mnemon-bundle (cordis:group): pending (waiting for service: mnemonStarterReady)`，或桌面版启动失败并显示插件恢复页 | 0.5.18 或 0.5.19 的 `dsh-tingfeng/starter` 被关闭；在**插件 → 可组合记忆**中打开它，或更新到 0.5.20（没有单独的就绪开关）。桌面版在恢复页卸载后重新添加 dsh-tingfeng，见[安装与启动](./installation.md#dsh-提示waiting-for-service-mnemonstarterready) |
 | 更新后提示 `mnemon-bundle (dsh-tingfeng/bundle): pending (waiting for service: mnemonStarterReady)` | 更新到 0.5.20 后没有重启，正在运行的 DSH 仍保留旧的组件组；完全退出并重新启动 DSH，见[安装与启动](./installation.md#更新后启用时提示-err_package_path_not_exported) |
 | DSH 重启或 authority 改变后 Mnemon RPC 返回 401 | 打开 `dsh web` 输出的启动 URL，让一次性 token 建立新的、与 authority 绑定的浏览器 Cookie |
 
@@ -358,11 +356,11 @@ dsh-tingfeng-repair-session --input /backup/session.jsonl.zstd
 dsh-tingfeng-repair-session --input /backup/session.jsonl.zstd --output /backup/repaired-session.jsonl.zstd
 ```
 
-可执行命令随 `dsh-mnemon` 安装；Profile 内安装可在该目录使用 `pnpm exec dsh-tingfeng-repair-session`。源码 checkout 使用 `node bin/repair-legacy-session.mjs`。下表两种 stream 规范化本身不改 ID；同一日志也可叠加经过证明的身份恢复。副本修复仅覆盖经过契约审计的历史形状：
+可执行命令随 `dsh-tingfeng` 安装；Profile 内安装可在该目录使用 `pnpm exec dsh-tingfeng-repair-session`。源码 checkout 使用 `node bin/repair-legacy-session.mjs`。下表两种 stream 规范化本身不改 ID；同一日志也可叠加经过证明的身份恢复。副本修复仅覆盖经过契约审计的历史形状：
 
 | 历史形状 | 副本行为 |
 |---|---|
-| `dsh-mnemon` instructions summary 为 `Optional memory recall and remember reminder`；recall summary 为 `Memory View snapshot` 或 `Runtime memory snapshot` | 仅移除该 source 的 `summary` 成员，保留其他插件消息和陌生 summary。 |
+| `dsh-tingfeng` instructions summary 为 `Optional memory recall and remember reminder`；recall summary 为 `Memory View snapshot` 或 `Runtime memory snapshot` | 仅移除该 source 的 `summary` 成员，保留其他插件消息和陌生 summary。 |
 | 严格符合旧版封闭字段集合且组合参数满足冻结 v3 契约的 subagent descriptor v2 | 仅将版本值改为 3，保留 provider、成对模型字段、persona、label 和 toolFilter；不添加默认值或 reasoning effort。多余字段、不成对模型和其他不支持的版本会被拒绝。 |
 | 严格符合旧版结构、字符串 `id: ""` 或 `name: ""` 的 `tool-call-chunks` | 展开为原来的 raw delta 事件，保留 ID、name 是否存在、参数字符串、序号和时间戳。不丢弃 chunk，provenance 引用无需重编号。已经是 raw 的空字符串 delta 保持字节不变。 |
 | 严格符合结构、自有成员为 `name: null` 的 raw 或 packed 工具 delta | 保留成员，将值改为 `""`；packed 行按原逻辑序号与时间展开。ID、参数和持久消息不变。两种值均不改变组装状态，保留成员可维持 token 计时。`normalizedToolChunkNames` 统计受影响的逻辑 delta 数。 |

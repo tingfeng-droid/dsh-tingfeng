@@ -87,10 +87,10 @@ body:
     id: environment
     attributes:
       label: 环境信息 / Environment
-      description: 请提供 DSH、dsh-mnemon、Mnemon、Node.js、操作系统、浏览器以及相关 Provider/配置，并先脱敏。 / Provide DSH, dsh-mnemon, Mnemon, Node.js, OS, browser, and relevant redacted Provider or configuration details.
+      description: 请提供 DSH、dsh-tingfeng、Mnemon、Node.js、操作系统、浏览器以及相关 Provider/配置，并先脱敏。 / Provide DSH, dsh-tingfeng, Mnemon, Node.js, OS, browser, and relevant redacted Provider or configuration details.
       placeholder: |
         - DSH 版本 / DSH version:
-        - dsh-mnemon 版本或 commit / dsh-mnemon version or commit:
+        - dsh-tingfeng 版本或 commit / dsh-tingfeng version or commit:
         - Mnemon 版本 / Mnemon version:
         - Node.js / pnpm:
         - 操作系统或浏览器 / OS or browser:
