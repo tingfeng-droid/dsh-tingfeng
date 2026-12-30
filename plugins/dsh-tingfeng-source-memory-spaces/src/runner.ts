@@ -4,7 +4,7 @@ import { MEMORY_SPACE_ID_PATTERN, MNEMON_ACTIVE_STORE_FILE, type JsonValue } fro
 import type { ResolvedMemorySpacesConfig as ResolvedConfig } from './config.ts'
 import { ProcessError, runProcess, type ProcessFailureReason, type ProcessOptions, type ProcessRunner } from './providers/process.ts'
 import { withMemoryStorageLock } from 'dsh-tingfeng/extension-sdk'
-import { findMnemonCommand, isMnemonExecutable, mnemonNpmPackageVersion, resolveMnemonInvocation } from './native-cli.ts'
+import { findMnemonCommand, isMnemonExecutable, mnemonNpmPackageVersion, resolveMnemonInvocation, type CommandDiscoveryOptions } from './native-cli.ts'
 
 /** Why a CLI call failed where callers act on the cause; a call that ran and exited non-zero carries none. */
 export type MnemonCliFailure = ProcessFailureReason | 'no-database' | 'crash'
@@ -123,8 +123,8 @@ function processFailureMessage(error: unknown, args: readonly string[]): string 
   if (reason === 'timeout' && command !== undefined) return detail.replace(/^mnemon /u, `mnemon ${command} `)
   if (reason !== 'launch') return detail
   const hint = process.platform === 'win32'
-    ? 'Install the official Mnemon Windows release, ensure mnemon.exe is on PATH or under %LOCALAPPDATA%\\Programs\\mnemon, or set MNEMON_CLI_PATH or mnemon.cliPath to its absolute path.'
-    : 'Install Mnemon and ensure "mnemon" is on PATH, or set MNEMON_CLI_PATH or mnemon.cliPath.'
+    ? 'Install or repair the Mnemon CLI (the bundled optional dependency @mnemon-dev/mnemon / platform package is missing or not executable — check optional dependencies were not skipped with --omit=optional), or install the official Mnemon Windows release, ensure mnemon.exe is on PATH or under %LOCALAPPDATA%\\Programs\\mnemon, or set MNEMON_CLI_PATH or mnemon.cliPath to its absolute path.'
+    : 'Install or repair the Mnemon CLI (the bundled optional dependency @mnemon-dev/mnemon platform package is missing or not executable — check optional dependencies were not skipped with --omit=optional), or ensure "mnemon" is on PATH, or set MNEMON_CLI_PATH or mnemon.cliPath.'
   return `${detail}. ${hint}`
 }
 
@@ -142,10 +142,10 @@ function processEnvironment(config: ResolvedConfig): NodeJS.ProcessEnv | undefin
   }
 }
 
-export function createRunner(config: ResolvedConfig, processRunner: ProcessRunner = runProcess): MnemonRunner {
+export function createRunner(config: ResolvedConfig, processRunner: ProcessRunner = runProcess, discovery: CommandDiscoveryOptions = {}): MnemonRunner {
   // Installation can change while DSH stays running. Status and execution
   // must resolve the same current executable, not a boot-time availability flag.
-  const currentCommand = (): string => findMnemonCommand(config) ?? config.cliPath ?? 'mnemon'
+  const currentCommand = (): string => findMnemonCommand(config, discovery) ?? config.cliPath ?? 'mnemon'
   // Mnemon 0.1.2 runs store migrations while opening the database. Serializing
   // CLI processes prevents parallel status/viz calls during WebUI mount from
   // racing that migration and surfacing a transient SQLITE_BUSY error.
@@ -260,7 +260,7 @@ export function createRunner(config: ResolvedConfig, processRunner: ProcessRunne
   return {
     get command() { return currentCommand() },
     get commandFound() {
-      const found = findMnemonCommand(config)
+      const found = findMnemonCommand(config, discovery)
       return found !== undefined && isMnemonExecutable(found)
     },
     async runJson(args, options) {

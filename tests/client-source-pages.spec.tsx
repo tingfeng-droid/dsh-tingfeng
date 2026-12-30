@@ -292,7 +292,7 @@ describe('Source Client presentation conformance', () => {
     const dashboard = {
       revision: 'view-1', writable: true, strategyTypeId: 'general', sources: [], diagnostics: [], pluginInstallation: { supported: false, suggestions: [] },
       entries: [
-        component('mnemon-strategy-general', 'dsh-tingfeng-strategy-general', ['strategy'], 'general', { en: 'General strategy', 'zh-CN': '通用策略' }),
+        component('fixture-row-general', 'fixture-strategy-general', ['strategy'], 'general', { en: 'General strategy', 'zh-CN': '通用策略' }),
         component('mnemon-source-runtime', 'dsh-tingfeng-source-runtime', ['source'], 'runtime', { en: 'Runtime memory', 'zh-CN': '运行时记忆' }),
         component('notes', 'acme-memory-notes', ['source'], 'notes', { en: 'Notes', 'zh-CN': '笔记' }),
         // A Source switched off has registered nothing, yet still has its card.

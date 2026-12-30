@@ -13,7 +13,7 @@ flowchart TB
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
   Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · Layered, the default"]
-  Starter --> General["dsh-tingfeng-strategy-general · alternative, disabled"]
+  Starter --> General["fixture-general-strategy · alternative, disabled"]
   Starter --> Helpers["three shipped enhancements · disabled"]
   Helpers -. selection / projection / capture .-> Strategy
   Spaces --> Providers["dsh-tingfeng-provider-* · private child Fibers"]
@@ -59,7 +59,7 @@ Only the Pack's own checks of an incoming file stay in the Host: the entries of 
 | `dsh-tingfeng-source-memory-spaces` | Space directory, private Providers, capability/quality policy | Bounded durable-evidence cover and recall/related routes |
 | `dsh-tingfeng-source-skills` | DSH skill folders under a hash fence; versions, evolution ledger, eval sets, recorded conversations, market sources | None: management-only; skills reach the model through DSH's own `skill` tool |
 | `dsh-tingfeng-strategy-default-three-tier` | No memory storage | The Layered strategy: selects the three roles and allocates projection/routes/actions |
-| `dsh-tingfeng-strategy-general` | No memory storage | Offered instead of Layered: admits every available Source in one shared budget and lets the model route |
+| `default-three-tier` | No memory storage | Offered instead of Layered: admits every available Source in one shared budget and lets the model route |
 
 The nine independent Provider plugin packages are `dsh-tingfeng-provider-{mnemon-native,openviking,honcho,mem0,hindsight,holographic,retaindb,byterover,supermemory}`. A Provider runs *inside* Memory Spaces as its storage/retrieval driver, not as a new Core contribution. A Git/Notion/health plugin should normally be a Source; an alternate way to combine them is a Strategy.
 

@@ -149,10 +149,10 @@ describe('Mnemon CLI discovery', () => {
     writeFileSync(command, 'fixture', 'utf8')
 
     expect(findMnemonCommand({}, {
-      platform: 'win32', env: { MNEMON_CLI_PATH: directory }, home: root,
+      platform: 'win32', env: { MNEMON_CLI_PATH: directory }, home: root, resolveBundled: () => undefined,
     })).toBeUndefined()
     expect(findMnemonCommand({}, {
-      platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root,
+      platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root, resolveBundled: () => undefined,
     })).toBe(command)
   })
 
@@ -173,14 +173,14 @@ describe('Mnemon CLI discovery', () => {
     const command = join(root, 'mnemon.cmd')
     writeFileSync(command, '@"%dp0%\\node_modules\\@mnemon-dev\\mnemon\\bin\\mnemon.js" %*')
     chmodSync(command, 0o755)
-    expect(findMnemonCommand({}, { platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root })).toBe(command)
+    expect(findMnemonCommand({}, { platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root, resolveBundled: () => undefined })).toBe(command)
     const run = vi.fn(async () => ({ stdout: '{}', stderr: '', exitCode: 0 }))
     const runner = createRunner(resolveConfig({ cliPath: command, dataDir: root }), run)
     expect(runner.commandFound).toBe(true)
     await runner.runText(['status'], { store: 'fixture' })
     expect(run).toHaveBeenCalledWith(process.execPath, [launcher, '--data-dir', root, '--store', 'fixture', 'status'], expect.any(Object))
     writeFileSync(command, '@some-other-command %*')
-    expect(findMnemonCommand({}, { platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root })).toBeUndefined()
+    expect(findMnemonCommand({}, { platform: 'win32', env: { MNEMON_CLI_PATH: command }, home: root, resolveBundled: () => undefined })).toBeUndefined()
   })
 
   it.each([

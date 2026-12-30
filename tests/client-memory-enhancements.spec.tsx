@@ -11,8 +11,8 @@ afterEach(cleanup)
 /** The shipped enhancements, each named by its own declaration. */
 const FEATURES = [
   ['capture', 'dsh-tingfeng-strategy-auto-capture', 'Active capture', '主动记录'],
-  ['light', 'dsh-tingfeng-strategy-light-context', 'Light context', '轻量上下文'],
-  ['scoped', 'dsh-tingfeng-strategy-scoped', 'Scoped composition', '范围组合'],
+  ['light', 'fixture-strategy-light', 'Light context', '轻量上下文'],
+  ['scoped', 'fixture-strategy-scoped', 'Scoped composition', '范围组合'],
 ] as const
 
 

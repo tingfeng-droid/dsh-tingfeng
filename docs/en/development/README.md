@@ -36,9 +36,7 @@ plugins/
   dsh-tingfeng-source-documents/
   dsh-tingfeng-source-memory-spaces/
   dsh-tingfeng-strategy-default-three-tier/  # the Layered strategy, the default main strategy
-  dsh-tingfeng-strategy-general/        # shipped, alternative main strategy
-  dsh-tingfeng-strategy-scoped/         # shipped, disabled selection contribution
-  dsh-tingfeng-strategy-light-context/  # shipped, disabled projection contribution
+  dsh-tingfeng-strategy-default-three-tier/        # shipped, alternative main strategy
   dsh-tingfeng-strategy-auto-capture/   # shipped, disabled in-turn capture contribution
   dsh-tingfeng-provider-*/
 tests/        Host/Core/UI composition and boundary tests

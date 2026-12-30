@@ -986,9 +986,9 @@ describe('MnemonWorkbench', () => {
   })
 
   it('names packages updated on their own until a restart, and stays quiet otherwise', async () => {
-    const { connection } = createConnection({ restartPending: { running: '0.1.2', packages: ['dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-general'] } })
+    const { connection } = createConnection({ restartPending: { running: '0.1.2', packages: ['dsh-tingfeng-strategy-fixture-scoped', 'dsh-tingfeng-strategy-fixture-general'] } })
     render(<MnemonWorkbench connection={connection} settingsScope={settingsScope} sessionId="session-1" />)
-    const reminder = await screen.findByRole('status', { name: 'dsh-tingfeng-strategy-scoped、dsh-tingfeng-strategy-general 已更新' })
+    const reminder = await screen.findByRole('status', { name: 'dsh-tingfeng-strategy-fixture-scoped、fixture-strategy-general 已更新' })
     expect(reminder.textContent).toContain('重启 DSH 后生效')
     cleanup()
     render(<MnemonWorkbench connection={createConnection().connection} settingsScope={settingsScope} sessionId="session-1" />)

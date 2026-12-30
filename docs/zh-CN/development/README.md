@@ -36,9 +36,7 @@ plugins/
   dsh-tingfeng-source-documents/
   dsh-tingfeng-source-memory-spaces/
   dsh-tingfeng-strategy-default-three-tier/  # 分层策略，默认主策略
-  dsh-tingfeng-strategy-general/        # 随附的另一种主策略
-  dsh-tingfeng-strategy-scoped/         # 随附、默认关闭的选择贡献
-  dsh-tingfeng-strategy-light-context/  # 随附、默认关闭的投影贡献
+  dsh-tingfeng-strategy-default-three-tier/        # 随附的另一种主策略
   dsh-tingfeng-strategy-auto-capture/   # 随附、默认关闭的对话内记录贡献
   dsh-tingfeng-provider-*/
 tests/        Host/Core/UI composition and boundary tests

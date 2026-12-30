@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import * as general from 'dsh-tingfeng-strategy-general'
+import * as general from './fixtures/general-strategy.ts'
 import type { HostAgent, HostContextShape, ToolDefinition } from '../src/host/dsh.ts'
 import { agentScope } from '../src/host/runtime.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
@@ -10,12 +10,12 @@ import { sessionLog } from './fixtures/session-log.ts'
 const fixtures: Awaited<ReturnType<typeof compositionFixture>>[] = []
 afterEach(async () => { for (const fixture of fixtures.splice(0)) await fixture.dispose() })
 
-describe('General strategy named reads at the Host JSON boundary', () => {
+describe('Multi-source strategy named reads at the Host JSON boundary', () => {
   it.each([{}, { score: 0 }, { revision: 'r1' }, { score: 0.5, revision: 'r2' }])(
     'preserves optional Evidence metadata without introducing undefined (%j)', async metadata => {
       const f = await compositionFixture({ memoryTopology: { strategyId: 'general' } })
       fixtures.push(f)
-      await f.mount(general, { instanceId: 'mnemon-strategy-general' })
+      await f.mount(general, { instanceId: 'fixture-general' })
       await f.releases[3]!()
       const body = await f.memorySpace()
       await f.graph.source('memory-spaces').mutate('remember', {
@@ -47,9 +47,6 @@ describe('General strategy named reads at the Host JSON boundary', () => {
       for (const field of ['score', 'revision']) {
         if (!Object.hasOwn(metadata, field)) expect(recall.results[0]).not.toHaveProperty(field)
       }
-      const related = await execute('mnemon_related', { id: recall.results[0].id, memoryBodyId: body.id })
-      expect(related.results.length).toBeGreaterThan(0)
-      expect(JSON.parse(JSON.stringify(related))).toStrictEqual(related)
     },
   )
 })

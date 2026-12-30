@@ -162,11 +162,11 @@ A bundle row can remain installed after dsh-mnemon is removed. Its entry must th
 
 | Optional plugin | Slot | Contribution |
 |---|---|---|
-| `dsh-tingfeng-strategy-scoped` | `selection` | Source key order and writable subset; does not create Sources or change physical storage scope |
-| `dsh-tingfeng-strategy-light-context` | `projection` | One shared projection cap; not incremental injection or summarization |
+| `selection` extension | `selection` | Source key order and writable subset; does not create Sources or change physical storage scope |
+| `maxProjectionCharacters` | `projection` | One shared projection cap; not incremental injection or summarization |
 | `dsh-tingfeng-strategy-auto-capture` | `capture` | Current-turn instructions, targets and explicit recording Action ids; no background Agent or direct writes |
 
-The Starter installs all three packages and registers their DSH Entries disabled. The switches are therefore always available, while the default composition, allocation and guidance preserve v0.4 behavior. Enabling one contributes to the selected main Strategy without changing it; disabling it removes only that contribution and never deletes Source data. The General strategy (`dsh-tingfeng-strategy-general`) accepts the same three slots. Runtime currently has no expansion route: an aggressively small resident cap can hide runtime memory and needs workload-level evaluation.
+The Starter installs all three packages and registers their DSH Entries disabled. The switches are therefore always available, while the default composition, allocation and guidance preserve v0.4 behavior. Enabling one contributes to the selected main Strategy without changing it; disabling it removes only that contribution and never deletes Source data. The General strategy (`default-three-tier`) accepts the same three slots. Runtime currently has no expansion route: an aggressively small resident cap can hide runtime memory and needs workload-level evaluation.
 
 Source keys in `scoped` must retain any Loader include prefix. Omitting its configuration deterministically selects existing instances by role/key and creates no storage. The board's **Options** panel edits the fields the package declares; Profile configuration remains available for automation.
 

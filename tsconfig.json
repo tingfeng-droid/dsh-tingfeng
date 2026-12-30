@@ -68,17 +68,8 @@
       "dsh-tingfeng-strategy-default-three-tier/extension-sdk": [
         "./plugins/dsh-tingfeng-strategy-default-three-tier/src/extension-sdk.ts"
       ],
-      "dsh-tingfeng-strategy-scoped": [
-        "./plugins/dsh-tingfeng-strategy-scoped/src/index.ts"
-      ],
-      "dsh-tingfeng-strategy-light-context": [
-        "./plugins/dsh-tingfeng-strategy-light-context/src/index.ts"
-      ],
       "dsh-tingfeng-strategy-default-three-tier": [
         "./plugins/dsh-tingfeng-strategy-default-three-tier/src/index.ts"
-      ],
-      "dsh-tingfeng-strategy-general": [
-        "./plugins/dsh-tingfeng-strategy-general/src/index.ts"
       ],
       "dsh-tingfeng-provider-mnemon-native": [
         "./plugins/dsh-tingfeng-provider-mnemon-native/src/index.ts"

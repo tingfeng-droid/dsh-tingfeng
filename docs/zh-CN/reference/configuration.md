@@ -394,7 +394,7 @@ mnemon:
 |---|---:|---|---|
 | `indexSync.enabled` | `false` | boolean | 是否自动生成索引块 |
 | `indexSync.targetPath` | 空 | 路径 | 索引文件；空表示不生成 |
-| `indexSync.debounceMs` | `300000` | 0–3600000 ms | 最后一次改动之后的静默期，到期写一次 |
+| `indexSync.debounceMs` | `60000` | 0–3600000 ms | 最后一次改动之后的静默期，到期写一次 |
 | `indexSync.summary.provider` | `none` | `none` / `ollama` | 摘要来源：本地模型，或**不调用模型** |
 | `indexSync.summary.endpoint` | `http://127.0.0.1:11434` | HTTP(S) 地址 | `ollama` 时的端点 |
 | `indexSync.summary.model` | `qwen3.5:4b` | 模型名 | `ollama` 时的模型 |

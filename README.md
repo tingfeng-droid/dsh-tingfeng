@@ -229,9 +229,7 @@ The Starter pins a tested combination of independently versioned packages. One m
 | [dsh-tingfeng-source-documents](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-documents/README.md) | Project Documents: Markdown, search, revisions and archiving | On |
 | [dsh-tingfeng-source-memory-spaces](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-memory-spaces/README.md) | Memory Spaces: durable evidence and their Providers | On |
 | [dsh-tingfeng-strategy-default-three-tier](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-default-three-tier/README.md) | Layered strategy: resident runtime memory, the rest on demand | Selected |
-| [dsh-tingfeng-strategy-general](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-general/README.md) | General strategy: every available source in one budget | Off |
-| [dsh-tingfeng-strategy-light-context](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-light-context/README.md) | Light context: a shared ceiling on resident context | Off |
-| [dsh-tingfeng-strategy-scoped](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-strategy-scoped/README.md) | Scoped composition: ordered sources and a writable subset | Off |
+| [dsh-tingfeng-source-skills](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-source-skills/README.md) | Skills: local skill management and local skill pack import/export | On |
 
 Memory Spaces Providers: **[Mnemon Native](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/plugins/dsh-tingfeng-provider-mnemon-native/README.md)** (default, local, shipped in the package). The external Providers (OpenViking, Honcho, Mem0, Hindsight, Holographic, RetainDB, ByteRover, Supermemory) each publish on their own and install separately — they are neither in this repository nor bundled. See the [Provider guide](https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/memory-providers.md).
 

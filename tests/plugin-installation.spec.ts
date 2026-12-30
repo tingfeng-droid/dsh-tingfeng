@@ -71,9 +71,7 @@ describe('DSH-native Memory plugin installation', () => {
   it('reports the exact active Profile and keeps suggestions distinct from activation', async () => {
     const f = await profile()
     const manager = new MemoryPluginInstallation(f.ctx, { resolveDshCommand: () => ({ command: '/fake/dsh', prefix: [] }) })
-    expect(manager.environment()).toEqual({ supported: true, profileName: 'web', suggestions: [
-      'dsh-tingfeng-strategy-scoped', 'dsh-tingfeng-strategy-light-context',
-    ] })
+    expect(manager.environment()).toEqual({ supported: true, profileName: 'web', suggestions: [] })
   })
 
   it('discovers a compatible Source or Strategy only from an exact package name', async () => {

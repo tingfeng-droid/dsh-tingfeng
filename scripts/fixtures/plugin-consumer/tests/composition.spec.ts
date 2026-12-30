@@ -8,28 +8,22 @@ import { MemoryCompositionRunner, type MemoryTestTurn } from 'dsh-tingfeng/testi
 import * as spaces from 'dsh-tingfeng-source-memory-spaces'
 import * as runtime from 'dsh-tingfeng-source-runtime'
 import * as threeTier from 'dsh-tingfeng-strategy-default-three-tier'
-import * as scoped from 'dsh-tingfeng-strategy-scoped'
-import * as light from 'dsh-tingfeng-strategy-light-context'
-import * as general from 'dsh-tingfeng-strategy-general'
 import * as notes from '../lib/external-source.js'
 import * as focus from '../lib/external-strategy.js'
 import * as externalBudget from '../lib/external-strategy-extension.js'
 import provider from '../lib/external-provider.js'
 
 describe('external consumer of packed artifacts', () => {
-  it('composes three optional plugins and an independently authored replacement slot using only packed SDKs', async () => {
+  it('composes the packed three-tier Strategy with a projection extension and an independently authored replacement slot', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'external-additive-strategies-'))
     const runner = new MemoryCompositionRunner({ strategyTypeId: 'default-three-tier' })
     const turns: MemoryTestTurn[] = []
     try {
-      await runner.mount(threeTier, { instanceId: 'default' })
-      // Extensions may be enabled before the Sources they will compose.
-      await runner.mount(scoped, { instanceId: 'scoped' })
-      const removeLight = await runner.mount(light, { instanceId: 'light', config: { maxProjectionCharacters: 200 } })
+      await runner.mount(threeTier, { instanceId: 'default', config: { maxProjectionCharacters: 1_200 } })
+      await runner.mount(externalBudget, { instanceId: 'external-budget' })
       for (const id of ['global', 'project']) {
         await runner.mount(runtime, { instanceId: id, config: { dataDir: join(directory, id) } })
       }
-      expect(runner.inspect().evaluation).toMatchObject({ state: 'rejected', diagnostics: [{ message: expect.stringContaining('source.durable-evidence') }] })
       await runner.mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
         await spaces.installMemorySpaces(ctx, [{ instanceId: 'local-account', module: provider, config: undefined }], { config: { dataDir: join(directory, 'spaces') } })
       } }, { instanceId: 'spaces' })
@@ -43,51 +37,25 @@ describe('external consumer of packed artifacts', () => {
       const first = await runner.beginTurn()
       turns.push(first)
       expect(first.view.strategyTypeId).toBe('default-three-tier')
-      expect(first.view.strategyExtensions?.map(item => item.slot).sort()).toEqual(['projection', 'selection'])
-      expect(first.view.projection.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(200)
-      expect(first.view.projection.filter(item => item.mode === 'eager')).toHaveLength(2)
+      expect(first.view.strategyExtensions?.map(item => item.slot)).toEqual(['projection'])
+      expect(first.view.projection.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(1_200)
       const offer = first.view.actionOffers.find(offer => offer.sourceActionId === 'remember')!
       await expect(first.executeAction(offer.id, { content: 'Packed additive sentinel.' }, () => false)).rejects.toThrow('not currently authorized')
       await expect(first.executeAction(offer.id, { content: 'Packed additive sentinel.' }, () => true)).resolves.toMatchObject({ completion: 'committed' })
-      await expect(runner.mount(externalBudget, { instanceId: 'external-budget' })).rejects.toThrow('slot conflict')
-      await removeLight()
-      await runner.mount(externalBudget, { instanceId: 'external-budget' })
-      const next = await runner.beginTurn()
-      turns.push(next)
-      expect(next.view.strategyExtensions?.map(item => item.typeId).sort()).toEqual(['external-budget', 'scoped'])
-      const characters = next.view.projection.reduce((sum, item) => sum + item.text.length, 0)
-      expect(characters).toBeGreaterThan(200)
-      expect(characters).toBeLessThanOrEqual(1_200)
-      const route = next.view.routes.find(route => route.sourceRouteId === 'recall')!
-      expect((await next.executeRoute(route.id, { query: 'Packed additive sentinel' })).items[0]?.text).toContain('Packed additive sentinel')
-      expect(first.view.strategyExtensions?.some(item => item.typeId === 'light-context')).toBe(true)
+      const route = first.view.routes.find(route => route.sourceRouteId === 'recall')!
+      expect((await first.executeRoute(route.id, { query: 'Packed additive sentinel' })).items[0]?.text).toContain('Packed additive sentinel')
     } finally { turns.forEach(turn => turn.release()); await runner.dispose(); rmSync(directory, { recursive: true, force: true }) }
   })
 
-  it('applies a packed enhancement to the packed general main Strategy', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'external-general-strategy-'))
-    const runner = new MemoryCompositionRunner({ strategyTypeId: 'general' })
-    const turns: MemoryTestTurn[] = []
-    try {
-      await runner.mount(general, { instanceId: 'general' })
-      await runner.mount(light, { instanceId: 'light', config: { maxProjectionCharacters: 200 } })
-      await runner.mount(runtime, { instanceId: 'global', config: { dataDir: join(directory, 'global') } })
-      await (await runner.managementClient('source:global')).mutate('mutate',
-        { action: 'add', target: 'memory', content: 'General sentinel. '.repeat(100) }, { confirmed: true })
-      const turn = await runner.beginTurn()
-      turns.push(turn)
-      expect(turn.view.strategyTypeId).toBe('general')
-      expect(turn.view.strategyExtensions?.map(item => item.typeId)).toEqual(['light-context'])
-      expect(turn.view.guidance?.system).toContain('MNEMON GENERAL MEMORY PROTOCOL')
-      expect(turn.view.projection.filter(item => item.mode === 'eager').map(item => item.sourceInstanceKey)).toEqual(['source:global'])
-      expect(turn.view.projection.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(200)
-    } finally { turns.forEach(turn => turn.release()); await runner.dispose(); rmSync(directory, { recursive: true, force: true }) }
+  it('exposes the default-three-tier maxProjectionCharacters configuration in the packed manifest', () => {
+    expect(threeTier.memoryStrategyConfiguration.typeId).toBe('default-three-tier')
+    expect(threeTier.memoryStrategyConfiguration.fields.map(field => field.key)).toEqual(['maxProjectionCharacters'])
   })
 
   it('imports every declared Node entry from installed packages, not repository sources', async () => {
     const names: string[] = JSON.parse(readFileSync(new URL('../artifacts.json', import.meta.url), 'utf8'))
     const require = createRequire(import.meta.url)
-    expect(names).toHaveLength(10)
+    expect(names).toHaveLength(7)
     for (const name of names) {
       const manifest = JSON.parse(readFileSync(require.resolve(name + '/package.json'), 'utf8'))
       for (const subpath of Object.keys(manifest.exports)) {

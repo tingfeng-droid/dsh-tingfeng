@@ -51,11 +51,7 @@
         - id: mnemon-source-memory-spaces
           name: dsh-tingfeng-source-memory-spaces
           config:
-            # One Provider ships in the box: the local Mnemon store, which is
-            # the only one that holds memory on its own disk. The external ones
-            # (Mem0, Honcho, OpenViking, Byterover, Hindsight, Holographic,
-            # RetainDB, Supermemory) install separately and are named here by a
-            # composition that wants them.
+            # Only the local Mnemon store ships in 3.0; external Providers are no longer bundled.
             providers:
               - use: dsh-tingfeng-provider-mnemon-native
                 instanceId: mnemon-native
@@ -63,16 +59,3 @@
           name: dsh-tingfeng-source-skills
         - id: mnemon-strategy-default-three-tier
           name: dsh-tingfeng-strategy-default-three-tier
-        # A second main Strategy; memoryView.strategyTypeId selects which one
-        # composes the View. It stays off until selected.
-        - id: mnemon-strategy-general
-          name: dsh-tingfeng-strategy-general
-          disabled: true
-        # v0.5 ships these narrowly scoped enhancements with the Starter so the
-        # Settings switches are always available. They remain opt-in.
-        - id: mnemon-strategy-light-context
-          name: dsh-tingfeng-strategy-light-context
-          disabled: true
-        - id: mnemon-strategy-scoped
-          name: dsh-tingfeng-strategy-scoped
-          disabled: true

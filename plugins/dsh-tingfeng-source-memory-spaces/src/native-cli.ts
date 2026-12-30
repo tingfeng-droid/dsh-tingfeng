@@ -124,6 +124,8 @@ export interface CommandDiscoveryOptions {
   env?: NodeJS.ProcessEnv
   home?: string
   isExecutable?: (path: string) => boolean
+  /** Override bundled-CLI discovery (mainly for tests); default resolves the optional @mnemon-dev/mnemon dependency. */
+  resolveBundled?: (context: { platform: NodeJS.Platform; isExecutable: (path: string) => boolean }) => string | undefined
 }
 
 function pathApi(platform: NodeJS.Platform): typeof posix | typeof win32 {
@@ -264,7 +266,25 @@ function commonCliPaths(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, home:
   return UNIX_COMMON_CLI_PATHS.map(candidate => expandHome(candidate, home, platform))
 }
 
-/** Locate the local Mnemon binary without invoking a shell. */
+/**
+ * Resolve the Mnemon CLI shipped with this package as the optional
+ * `@mnemon-dev/mnemon` dependency. Returns its npm JavaScript launcher when
+ * present; `resolveMnemonInvocation` maps that launcher to the platform binary
+ * under our own spawn policy (windowsHide, timeout, cancellation).
+ */
+export function defaultBundledMnemonCommand(
+  context: { platform: NodeJS.Platform; isExecutable: (path: string) => boolean },
+): string | undefined {
+  try {
+    const require = createRequire(import.meta.url)
+    const launcher = require.resolve(`${MNEMON_NPM_PACKAGE}/bin/mnemon.js`)
+    return context.isExecutable(launcher) ? launcher : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Locate the local Mnemon binary without invoking a shell: cliPath -> bundled CLI -> MNEMON_CLI_PATH -> PATH / global bins. */
 export function findMnemonCommand(
   config: { cliPath?: string | undefined },
   options: CommandDiscoveryOptions = {},
@@ -292,7 +312,14 @@ export function findMnemonCommand(
     }
     return undefined
   }
-  if (config.cliPath !== undefined) return resolveCommand(config.cliPath)
+  if (typeof config.cliPath === 'string' && config.cliPath.trim() !== '') return resolveCommand(config.cliPath)
+  // Bundled CLI (optional @mnemon-dev/mnemon dependency) is preferred over PATH and MNEMON_CLI_PATH,
+  // unless the caller explicitly named cliPath above. Only take it when the injected executable check accepts it.
+  const resolveBundled = options.resolveBundled ?? defaultBundledMnemonCommand
+  try {
+    const bundled = resolveBundled({ platform, isExecutable })
+    if (bundled !== undefined && bundled.trim() !== '' && isExecutable(bundled)) return bundled
+  } catch { /* fall through to environment and PATH */ }
   const envPath = envValue(env, 'MNEMON_CLI_PATH', platform)?.trim()
   if (envPath !== undefined && envPath !== '') {
     const path = resolveCommand(envPath)

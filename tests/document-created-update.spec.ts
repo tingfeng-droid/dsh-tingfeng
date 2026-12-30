@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import * as general from 'dsh-tingfeng-strategy-general'
+import * as general from './fixtures/general-strategy.ts'
 import type { DocumentMutationResult } from 'dsh-tingfeng-source-documents/contracts'
 import type { MemoryMutationReceipt } from '../src/core/contracts/index.ts'
 import { compositionFixture } from './fixtures/composition.ts'

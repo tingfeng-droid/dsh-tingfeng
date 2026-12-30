@@ -92,7 +92,7 @@ describe('dsh-tingfeng page under DSH Plugins', () => {
 
     for (const subject of [
       bundle({ enabled: false }),
-      bundle({ name: 'dsh-tingfeng-strategy-general' }),
+      bundle({ name: 'fixture-strategy-general' }),
       { kind: 'row', pkg, row: pkg.rows[0]! },
       { kind: 'item', id: 'web-search' },
     ] satisfies PluginsSubject[]) {

@@ -5,8 +5,6 @@ import * as spaces from 'dsh-tingfeng-source-memory-spaces'
 import * as runtime from 'dsh-tingfeng-source-runtime'
 import * as documents from 'dsh-tingfeng-source-documents'
 import * as strategy from 'dsh-tingfeng-strategy-default-three-tier'
-import * as lightContext from 'dsh-tingfeng-strategy-light-context'
-import * as scoped from 'dsh-tingfeng-strategy-scoped'
 import native from 'dsh-tingfeng-provider-mnemon-native'
 import { Context } from '@deepseek-ai/cordis'
 import { compositionFixture } from './fixtures/composition.ts'
@@ -52,9 +50,6 @@ describe('explicit default Starter', () => {
     expect(patch).toMatch(/        - id: mnemon\n          # Core\/Host/u)
     for (const name of [runtime.name, documents.name, spaces.name, strategy.name]) {
       expect(patch).toMatch(new RegExp(`        - id: ${name.replace(/^dsh-tingfeng-/, 'mnemon-')}\\n          name: ${name}`, 'u'))
-    }
-    for (const name of [lightContext.name, scoped.name]) {
-      expect(patch).toMatch(new RegExp(`        - id: ${name.replace(/^dsh-tingfeng-/, 'mnemon-')}\\n          name: ${name}\\n          disabled: true`, 'u'))
     }
     expect(patch).not.toContain('dsh-tingfeng/source-')
     expect(patch).not.toContain('bundledContributions')

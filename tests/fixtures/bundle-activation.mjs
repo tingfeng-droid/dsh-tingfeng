@@ -140,8 +140,7 @@ export async function apply(ctx, config) {
     }, pathToFileURL(join(profileDir, 'package.json')).href)
   }
   const stop = async () => { await ctx?.fiber.dispose(); ctx = undefined; assert.equal(state.active.size, 0) }
-  // The general main Strategy ships off until it is selected.
-  const enabledNames = names.filter(name => !['dsh-tingfeng-source-documents', 'dsh-tingfeng-strategy-general', 'dsh-tingfeng-strategy-light-context', 'dsh-tingfeng-strategy-scoped'].includes(name))
+  const enabledNames = names.filter(name => name !== 'dsh-tingfeng-source-documents')
   const assertActive = expected => {
     assert.deepEqual([...state.active].sort(), expected.map(name => [name, 1]).sort())
     assert.equal([...ctx.loader.entries()].filter(entry => entry.options.id === 'mnemon-bundle').length, 1)

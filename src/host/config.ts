@@ -162,7 +162,7 @@ const IndexSyncSchema: z<IndexSyncConfig> = z.object({
   targetPath: z.string().default(''),
   beginMarker: z.string().default('<!-- AUTO-GENERATED:BEGIN 这一段由 dsh-tingfeng 生成，手改会被覆盖 -->'),
   endMarker: z.string().default('<!-- AUTO-GENERATED:END -->'),
-  debounceMs: z.number().step(1).min(0).max(3_600_000).default(300_000),
+  debounceMs: z.number().step(1).min(0).max(3_600_000).default(60_000),
   summary: z.object({
     provider: z.union(['ollama', 'none'] as const).default('none'),
     endpoint: z.string().default('http://127.0.0.1:11434'),
@@ -346,7 +346,7 @@ function resolveIndexSync(value: IndexSyncConfig | undefined): ResolvedIndexSync
   const beginMarker = value?.beginMarker ?? '<!-- AUTO-GENERATED:BEGIN 这一段由 dsh-tingfeng 生成，手改会被覆盖 -->'
   const endMarker = value?.endMarker ?? '<!-- AUTO-GENERATED:END -->'
   if (beginMarker === endMarker) throw new Error('dsh-tingfeng: indexSync markers must differ')
-  const debounceMs = value?.debounceMs ?? 300_000
+  const debounceMs = value?.debounceMs ?? 60_000
   if (!Number.isSafeInteger(debounceMs) || debounceMs < 0 || debounceMs > 3_600_000) throw new Error('dsh-tingfeng: indexSync.debounceMs must be 0-3600000')
   const summary = value?.summary
   const provider = summary?.provider ?? 'none'

@@ -2,8 +2,8 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as runtimePlugin from 'dsh-tingfeng-source-runtime'
-import * as general from 'dsh-tingfeng-strategy-general'
-import * as scoped from 'dsh-tingfeng-strategy-scoped'
+import * as general from './fixtures/general-strategy.ts'
+import * as scoped from './fixtures/scoped-extension.ts'
 import type { RuntimeMemorySnapshot } from 'dsh-tingfeng-source-runtime/contracts'
 import type { HostAgent, HostContextShape, HostSubagentsService, ToolDefinition } from '../src/host/dsh.ts'
 import type { Config } from '../src/host/config.ts'
@@ -31,7 +31,7 @@ async function fixture(options: { strategy?: 'general' | 'layered'; prefix?: str
     options.prefix === undefined ? {} : { entryPrefix: options.prefix })
   fixtures.push(f)
   if (!layered) {
-    await f.mount(general, { instanceId: (options.prefix === undefined ? '' : options.prefix + ':') + 'mnemon-strategy-general' })
+    await f.mount(general, { instanceId: (options.prefix === undefined ? '' : options.prefix + ':') + 'fixture-general' })
     await f.releases[3]!()
   }
   const otherRuntime = join(f.root, 'global-runtime')

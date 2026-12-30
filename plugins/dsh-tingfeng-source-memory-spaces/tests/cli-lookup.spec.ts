@@ -1,8 +1,11 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { configuredWindowsBins, findMnemonCommand, isWindowsNvmShimExecutable } from '../src/native-cli.ts'
+import { configuredWindowsBins, defaultBundledMnemonCommand, findMnemonCommand, isMnemonExecutable, isWindowsNvmShimExecutable, resolveMnemonInvocation } from '../src/native-cli.ts'
+import { createRunner } from '../src/runner.ts'
+import { resolveMemorySpacesConfig as resolveConfig } from '../src/config.ts'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -98,7 +101,93 @@ describe('Windows CLI lookup improvements (B8)', () => {
     writeFileSync(join(yarnBin, 'mnemon.cmd'), '@echo off\r\nnode "%dp0%\\..\\Data\\global\\node_modules\\@mnemon-dev\\mnemon\\bin\\mnemon.js" %*\r\n')
     const env = { HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), PATH: yarnBin + ';' + join(home, 'AppData', 'Local', 'Yarn') }
     // The real file exists, so use the real executable check (isMnemonExecutable uses stat/access) rather than a mock set.
-    const found = findMnemonCommand({}, { platform: WIN, env, home })
+    const found = findMnemonCommand({}, { platform: WIN, env, home, resolveBundled: () => undefined })
     expect(found?.toLowerCase()).toBe(join(yarnBin, 'mnemon.cmd').toLowerCase())
   })
 })
+
+describe('P1-1 bundled Mnemon CLI four-level resolution', () => {
+  const LINUX = 'linux' as NodeJS.Platform
+  function linuxFixture(present: string[], extraEnv: Record<string, string> = {}) {
+    const home = '/home/tester'
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin', ...extraEnv }
+    const set = new Set(present)
+    return { home, env, isExecutable: (path: string) => set.has(path) }
+  }
+
+  it('resolves in the exact priority order: cliPath > bundled > MNEMON_CLI_PATH > PATH', () => {
+    const paths = {
+      explicit: '/opt/custom/mnemon',
+      bundled: '/bundled/@mnemon-dev/mnemon/bin/mnemon.js',
+      env: '/opt/env/mnemon',
+      path: '/tools/bin/mnemon',
+    }
+    const f = linuxFixture(Object.values(paths), { PATH: '/tools/bin', MNEMON_CLI_PATH: paths.env })
+    const opts = { platform: LINUX, env: f.env, home: f.home, isExecutable: f.isExecutable, resolveBundled: () => paths.bundled }
+
+    expect(findMnemonCommand({ cliPath: paths.explicit }, opts)).toBe(paths.explicit)
+    // Blank cliPath behaves as unconfigured and falls through to bundled CLI.
+    expect(findMnemonCommand({ cliPath: '  ' }, opts)).toBe(paths.bundled)
+    expect(findMnemonCommand({}, opts)).toBe(paths.bundled)
+    // Bundled missing -> MNEMON_CLI_PATH next.
+    expect(findMnemonCommand({}, { ...opts, resolveBundled: () => undefined })).toBe(paths.env)
+    // Bundled and MNEMON_CLI_PATH both missing -> PATH fallback.
+    expect(findMnemonCommand({}, { ...opts, resolveBundled: () => undefined, env: { PATH: '/tools/bin' } })).toBe(paths.path)
+  })
+
+  it('resolves level 3 and level 4 identically on win32 when bundled package is absent', () => {
+    const envBin = 'C:\\Tools\\env\\mnemon.exe'
+    const pathBin = 'C:\\Tools\\path\\mnemon.exe'
+    const home = 'C:\\Users\\tester'
+    const isExecutable = (p: string) => [envBin, pathBin].some(x => x.toLowerCase() === p.toLowerCase())
+    expect(findMnemonCommand({}, {
+      platform: WIN, home, isExecutable, resolveBundled: () => undefined,
+      env: { PATH: 'C:\\Tools\\path', MNEMON_CLI_PATH: envBin },
+    })).toBe(envBin)
+    expect(findMnemonCommand({}, {
+      platform: WIN, home, isExecutable, resolveBundled: () => undefined,
+      env: { PATH: 'C:\\Tools\\path' },
+    })).toBe(pathBin)
+  })
+
+  it('never overrides an explicit missing bare cliPath with bundled or env binaries', () => {
+    const bundled = '/bundled/mnemon'
+    expect(findMnemonCommand({ cliPath: 'missing-custom' }, {
+      platform: LINUX, env: { PATH: '/tools', MNEMON_CLI_PATH: '/other/mnemon' }, home: '/unused',
+      isExecutable: p => p === bundled || p === '/other/mnemon',
+      resolveBundled: () => bundled,
+    })).toBeUndefined()
+  })
+
+  it('resolves the real installed optionalDependency @mnemon-dev/mnemon and runs --version (0.2.10)', () => {
+    const bundled = defaultBundledMnemonCommand({ platform: process.platform, isExecutable: isMnemonExecutable })
+    expect(bundled, 'bundled launcher from @mnemon-dev/mnemon').toBeDefined()
+    expect(bundled!.replaceAll('\\', '/')).toContain('/@mnemon-dev/mnemon/')
+    expect(isMnemonExecutable(bundled!)).toBe(true)
+
+    // Default findMnemonCommand (no overrides) must pick the bundled package when env unset.
+    const envWithoutMnemon: NodeJS.ProcessEnv = { ...process.env }
+    delete envWithoutMnemon.MNEMON_CLI_PATH
+    expect(findMnemonCommand({}, { env: envWithoutMnemon })).toBe(bundled)
+
+    const invocation = resolveMnemonInvocation(bundled!, ['--version'])
+    const probe = spawnSync(invocation.command, invocation.args, { encoding: 'utf8', timeout: 20_000, windowsHide: true })
+    expect(probe.status, probe.stderr).toBe(0)
+    expect(probe.stdout + probe.stderr).toContain('0.2.10')
+
+    const dataDir = root()
+    const runner = createRunner(resolveConfig({ dataDir }))
+    expect(runner.command).toBe(bundled)
+    expect(runner.commandFound).toBe(true)
+  })
+
+  it('createRunner resolves bundled CLI and can execute --version against a temp dataDir', async () => {
+    const dataDir = root()
+    const runner = createRunner(resolveConfig({ dataDir }))
+    expect(runner.commandFound).toBe(true)
+    expect(runner.command.replaceAll('\\', '/')).toContain('/@mnemon-dev/mnemon/')
+    const out = await runner.runText(['--version'], { globalFlags: false })
+    expect(out).toContain('0.2.10')
+  })
+})
+

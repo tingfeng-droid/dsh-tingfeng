@@ -158,10 +158,6 @@ export async function servePackedWebFixture(scenario) {
     cliPath: ${JSON.stringify(resolve(process.env.MNEMON_CLI_PATH))}
     idleReview:
       enabled: false
-- id: mnemon-strategy-scoped
-  disabled: false
-- id: mnemon-strategy-light-context
-  disabled: false
 - insert:
     - id: e2e-directory-picker
       name: '@deepseek-ai/dsh-host-directory-picker-browse'

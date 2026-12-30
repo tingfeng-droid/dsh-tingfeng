@@ -44,8 +44,8 @@ slots are public through `dsh-tingfeng-strategy-default-three-tier/extension-sdk
 
 | Slot | Value | Optional plugin |
 | --- | --- | --- |
-| `selection` | Ordered Source keys and an optional writable subset | `dsh-tingfeng-strategy-scoped` |
-| `projection` | A ceiling within the Host's projection-character budget | `dsh-tingfeng-strategy-light-context` |
+| `selection` | Ordered Source keys and an optional writable subset | External `selection` extension |
+| `projection` | A ceiling within the Host's projection-character budget | `maxProjectionCharacters` config |
 | `capture` | In-turn recording guidance, explicit recording Action ids and optional Source keys | `dsh-tingfeng-strategy-auto-capture` |
 
 Enable these ordinary Cordis Entries alongside this Strategy; no `strategyId`
@@ -78,7 +78,7 @@ entry per such Source in `ViewSpec.diagnostics`. The Host validates those
 entries and merges them into `view.diagnostics`, so the turn's
 `MNEMON VIEW AVAILABILITY` line and the View inspection name the Source and its
 role. A diagnostic is an explanation, never authority: the Source still gets no
-projection, Route or ActionOffer. Select the general Strategy to compose it;
+projection, Route or ActionOffer. These roles contribute nothing to a default-three-tier View;
 an explicit `selection` still rejects unsupported roles. An unavailable Source keeps
 the Host's own diagnostic instead.
 

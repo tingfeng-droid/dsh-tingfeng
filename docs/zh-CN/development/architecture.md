@@ -15,7 +15,7 @@ flowchart TB
   Starter --> Docs["dsh-tingfeng-source-documents"]
   Starter --> Spaces["dsh-tingfeng-source-memory-spaces"]
   Starter --> Strategy["dsh-tingfeng-strategy-default-three-tier · 分层策略，默认"]
-  Starter --> General["dsh-tingfeng-strategy-general · 可选主策略，默认停用"]
+  Starter --> General["fixture-general-strategy · 可选主策略，默认停用"]
   Starter --> Helpers["三种随附增强 · 默认停用"]
   Helpers -. 选择 / 投影 / 记录 .-> Strategy
   Spaces --> Providers["dsh-tingfeng-provider-* · 私有子 Fiber"]
@@ -61,7 +61,7 @@ Host 复制或统计 Source 的文件时（Mnemon Pack、Git 同步和状态页�
 | `dsh-tingfeng-source-memory-spaces` | 记忆空间目录、内部 Provider、能力与召回质量策略 | 有界持久证据封面与 recall/related route |
 | `dsh-tingfeng-source-skills` | 以文件哈希为界的 DSH 技能文件夹；版本、进化账本、评测集、记录的对话与市场来源 | 无：只用于管理；技能经由 DSH 自带的 `skill` 工具进入模型 |
 | `dsh-tingfeng-strategy-default-three-tier` | 不存储记忆 | 分层策略：选择三种角色，分配投影、route 与 action |
-| `dsh-tingfeng-strategy-general` | 不存储记忆 | 可替代分层策略：在同一份预算内接入全部可用 Source，由模型决定路由 |
+| `default-three-tier` | 不存储记忆 | 可替代分层策略：在同一份预算内接入全部可用 Source，由模型决定路由 |
 
 九个独立 Provider 插件包为 `dsh-tingfeng-provider-{mnemon-native,openviking,honcho,mem0,hindsight,holographic,retaindb,byterover,supermemory}`。Provider 运行在 Memory Spaces **内部**，负责存储/检索驱动，不是 Core 的新贡献种类。Git、Notion、健康记录通常应实现 Source；不同的组合方式应实现 Strategy。
 

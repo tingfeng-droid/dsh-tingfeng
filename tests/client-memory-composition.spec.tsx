@@ -32,7 +32,7 @@ function entry(entryId: string, packageName: string, roles: MemoryPluginEntryVie
 
 const off = { enabled: false, active: false } as const
 const on = { enabled: true, active: true } as const
-const main = (typeId: string, overrides: Partial<MemoryPluginEntryView> = {}) => entry('mnemon-strategy-' + typeId, 'dsh-tingfeng-strategy-' + typeId, ['strategy'], typeId, {
+const main = (typeId: string, overrides: Partial<MemoryPluginEntryView> = {}) => entry(typeId === 'default-three-tier' ? 'mnemon-strategy-' + typeId : 'fixture-row-' + typeId, typeId === 'default-three-tier' ? 'dsh-tingfeng-strategy-' + typeId : 'dsh-tingfeng-strategy-fixture-' + typeId, ['strategy'], typeId, {
   provides: [{ id: 'strategy', exclusive: false }, { id: 'strategy.' + typeId, exclusive: false }], requires: ['source'], ...overrides,
 })
 const threeTier = main('default-three-tier')
@@ -130,7 +130,7 @@ describe('memory composition board', () => {
     await waitFor(() => expect(applied).toHaveLength(1))
     expect(applied[0]).toEqual({ expectedRevision: 'view-1', strategyTypeId: 'general', entries: {
       'mnemon-strategy-default-three-tier': { enabled: false, config: {} },
-      'mnemon-strategy-general': { enabled: true, config: {} },
+      'fixture-row-general': { enabled: true, config: {} },
     } })
     expect((await screen.findByRole('alert')).textContent).toContain('Switched to “General strategy” and turned off “Layered strategy”')
     await waitFor(() => expect(selectedMain()).toBe('General strategy'))
@@ -145,7 +145,7 @@ describe('memory composition board', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(applied).toHaveLength(2))
     expect(applied[1]).toEqual({ expectedRevision: 'view-2', strategyTypeId: 'default-three-tier', entries: {
-      'mnemon-strategy-general': { enabled: false, config: {} },
+      'fixture-row-general': { enabled: false, config: {} },
       'mnemon-strategy-default-three-tier': { enabled: true, config: {} },
     } })
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Undone; the previous settings are back'))
@@ -227,7 +227,7 @@ describe('memory composition board', () => {
   })
 
   it('turns off what cannot run beside a component it turns on, and names the conflict on its page', async () => {
-    const light = entry('mnemon-strategy-light-context', 'dsh-tingfeng-strategy-light-context', ['strategy-extension'], 'light-context', { ...on, provides: [{ id: 'strategy.projection', exclusive: true }], requires: ['strategy'] })
+    const light = entry('fixture-row-light', 'dsh-tingfeng-strategy-fixture-light', ['strategy-extension'], 'light-context', { ...on, provides: [{ id: 'strategy.projection', exclusive: true }], requires: ['strategy'] })
     const compact = entry('compact', 'acme-memory-compact', ['strategy-extension'], 'compact', { provides: [{ id: 'strategy.projection', exclusive: true }], requires: ['strategy'] })
     const { applied, connection } = fixture([threeTier, light, compact])
     render(<Composition connection={connection} language="en" t={translateEn} />)
@@ -239,7 +239,7 @@ describe('memory composition board', () => {
     expect(within(page).getByText('Turning on turns off: “Light context”')).toBeTruthy()
     fireEvent.click(within(page).getByRole('switch', { name: 'compact label' }))
     await waitFor(() => expect(applied).toHaveLength(1))
-    expect(applied[0]!.entries).toEqual({ 'mnemon-strategy-light-context': { enabled: false, config: {} }, compact: { enabled: true, config: {} } })
+    expect(applied[0]!.entries).toEqual({ 'fixture-row-light': { enabled: false, config: {} }, compact: { enabled: true, config: {} } })
     expect((await screen.findByRole('alert')).textContent).toContain('Turned on “compact label” and turned off “Light context”, which cannot run beside it')
   })
 
@@ -251,7 +251,7 @@ describe('memory composition board', () => {
     chooseMain('General strategy')
     await waitFor(() => expect(applied).toHaveLength(1))
     expect(applied[0]!.entries).toEqual({
-      'mnemon-strategy-default-three-tier': { enabled: false, config: {} }, 'mnemon-strategy-general': { enabled: true, config: {} }, tiered: { enabled: false, config: {} },
+      'mnemon-strategy-default-three-tier': { enabled: false, config: {} }, 'fixture-row-general': { enabled: true, config: {} }, tiered: { enabled: false, config: {} },
     })
     expect((await screen.findByRole('alert')).textContent).toContain('Switched to “General strategy” and turned off “Layered strategy”, “tiered label”')
   })
@@ -376,7 +376,7 @@ describe('memory composition board', () => {
     expect(within(problem()!).getByRole('button', { name: '开启“分层策略”' })).toBeTruthy()
     fireEvent.click(within(problem()!).getByRole('button', { name: '改用“通用策略”' }))
     await waitFor(() => expect(problem()).toBeNull())
-    expect(applied).toEqual([{ expectedRevision: 'view-1', strategyTypeId: 'general', entries: { 'mnemon-strategy-general': { enabled: true, config: {} } } }])
+    expect(applied).toEqual([{ expectedRevision: 'view-1', strategyTypeId: 'general', entries: { 'fixture-row-general': { enabled: true, config: {} } } }])
     expect(selectedMain('主策略')).toBe('通用策略')
   })
 
@@ -386,7 +386,7 @@ describe('memory composition board', () => {
     await waitFor(() => expect(within(problem()!).getByRole('button', { name: 'Turn off “General strategy”' })).toBeTruthy())
     fireEvent.click(within(problem()!).getByRole('button', { name: 'Turn off “General strategy”' }))
     await waitFor(() => expect(problem()).toBeNull())
-    expect(applied).toEqual([{ expectedRevision: 'view-1', strategyTypeId: 'default-three-tier', entries: { 'mnemon-strategy-general': { enabled: false, config: {} } } }])
+    expect(applied).toEqual([{ expectedRevision: 'view-1', strategyTypeId: 'default-three-tier', entries: { 'fixture-row-general': { enabled: false, config: {} } } }])
   })
 
   it('offers the Source to turn on while none runs', async () => {
@@ -457,7 +457,7 @@ describe('memory composition board', () => {
 
   it('edits the options a component declares on its page, and undoes them', async () => {
     const limit = { key: 'maxProjectionCharacters', input: 'number' as const, defaultValue: 4096, minimum: 1, maximum: 10_000_000, label: { en: 'Projection limit', 'zh-CN': '投影上限' } }
-    const light = entry('mnemon-strategy-light-context', 'dsh-tingfeng-strategy-light-context', ['strategy-extension'], 'light-context', { fields: [limit] })
+    const light = entry('fixture-row-light', 'dsh-tingfeng-strategy-fixture-light', ['strategy-extension'], 'light-context', { fields: [limit] })
     const { applied, connection } = fixture([threeTier, light])
     render(<Composition connection={connection} language="en" t={translateEn} />)
     // A component with options has a gear, which opens its page.
@@ -477,14 +477,14 @@ describe('memory composition board', () => {
     expect(apply().disabled).toBe(false)
     fireEvent.click(apply())
     await waitFor(() => expect(applied).toHaveLength(1))
-    expect(applied[0]!.entries).toEqual({ 'mnemon-strategy-light-context': { enabled: false, config: { maxProjectionCharacters: 2048 } } })
+    expect(applied[0]!.entries).toEqual({ 'fixture-row-light': { enabled: false, config: { maxProjectionCharacters: 2048 } } })
     const toast = await waitFor(() => screen.getAllByRole('alert').find(alert => alert.textContent?.includes('Updated the options of “Light context”'))!)
     // The page stays open with the saved value and nothing left to apply.
     await waitFor(() => expect(within(screen.getByRole('dialog', { name: 'Light context' })).queryByRole('button', { name: 'Apply' })).toBeNull())
     expect((within(screen.getByRole('dialog', { name: 'Light context' })).getByRole('textbox', { name: 'Projection limit' }) as HTMLInputElement).value).toBe('2048')
     fireEvent.click(within(toast).getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(applied).toHaveLength(2))
-    expect(applied[1]!.entries).toEqual({ 'mnemon-strategy-light-context': { enabled: false, config: {} } })
+    expect(applied[1]!.entries).toEqual({ 'fixture-row-light': { enabled: false, config: {} } })
   })
 
   it('chooses the Sources an option lists from the running ones, and puts an option back to its default', async () => {
@@ -503,14 +503,14 @@ describe('memory composition board', () => {
     fireEvent.click(within(page).getByRole('checkbox', { name: 'Runtime Memory' }))
     fireEvent.click(within(page).getByRole('button', { name: 'Apply' }))
     await waitFor(() => expect(applied).toHaveLength(1))
-    expect(applied[0]).toEqual({ expectedRevision: 'view-1', strategyTypeId: 'general', entries: { 'mnemon-strategy-general': { enabled: true, config: { residentSourceKeys: ['memory-spaces/default', 'runtime/default'] } } } })
+    expect(applied[0]).toEqual({ expectedRevision: 'view-1', strategyTypeId: 'general', entries: { 'fixture-row-general': { enabled: true, config: { residentSourceKeys: ['memory-spaces/default', 'runtime/default'] } } } })
     const again = screen.getByRole('dialog', { name: 'General strategy' })
     await waitFor(() => expect(within(again).queryByRole('button', { name: 'Apply' })).toBeNull())
     fireEvent.click(within(again).getByRole('button', { name: 'Reset to default' }))
     expect(within(again).getByText('Default')).toBeTruthy()
     fireEvent.click(within(again).getByRole('button', { name: 'Apply' }))
     await waitFor(() => expect(applied).toHaveLength(2))
-    expect(applied[1]!.entries).toEqual({ 'mnemon-strategy-general': { enabled: true, config: {} } })
+    expect(applied[1]!.entries).toEqual({ 'fixture-row-general': { enabled: true, config: {} } })
   })
 
   it('shows the settings a component contributed on its page, behind a gear on its row', async () => {
@@ -566,3 +566,4 @@ describe('memory composition board', () => {
     expect(screen.getByRole('switch', { name: 'Active capture' })).toBeTruthy()
   })
 })
+

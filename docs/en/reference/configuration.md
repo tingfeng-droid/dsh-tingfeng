@@ -395,7 +395,7 @@ When enabled, the plugin rewrites the region between two markers in the index fi
 |---|---:|---|---|
 | `indexSync.enabled` | `false` | boolean | Generate the index block |
 | `indexSync.targetPath` | empty | path | Index file; empty disables generation |
-| `indexSync.debounceMs` | `300000` | 0–3600000 ms | Quiet period after the last change, then one write |
+| `indexSync.debounceMs` | `60000` | 0–3600000 ms | Quiet period after the last change, then one write |
 | `indexSync.summary.provider` | `none` | `none` / `ollama` | Description source: a local model, or **no model at all** |
 | `indexSync.summary.endpoint` | `http://127.0.0.1:11434` | HTTP(S) URL | Endpoint used when `ollama` |
 | `indexSync.summary.model` | `qwen3.5:4b` | model name | Model used when `ollama` |

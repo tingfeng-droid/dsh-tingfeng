@@ -184,17 +184,10 @@ try {
       - use: dsh-tingfeng-provider-mnemon-native
         instanceId: mnemon-native
 `.trimStart() + (!extensionsEnabled ? '' : extensionNames.map(name =>
-    // The Entry id is the Starter's own (`mnemon-strategy-*`), not a slice of the
-    // package name: `name.slice(4)` produced `tingfeng-strategy-*`, which matches no
-    // Entry, so the three enhancements were never actually switched on and their
-    // contributions were asserted against a profile that had not loaded them.
     `- id: ${STARTER_COMPONENT_ROWS.find(row => row.packageName === name)?.rowId ?? name}\n  disabled: false\n`,
   ).join(''))
   await writeFile(profilePatchPath, profileOverrides)
 
-  // Holographic is no longer bundled. Auto-capture's writable-Source precondition
-  // is covered by the Strategy plugin's unit tests; this E2E activates the Entry
-  // without inventing an external Provider dependency for the isolated profile.
 
   const execution = await run(['--profile', 'headless', 'Verify that the Mnemon tool surface is available.'], {
     cwd: workspaceRoot,
@@ -283,7 +276,7 @@ try {
   if (options.has('--upgrade-from')) console.log(`Verified an isolated ${options.get('--upgrade-from')} to ${options.get('--package')} package upgrade without changing Runtime Memory bytes.`)
   console.log('Verified the legacy settings import with buildin-to-builtin persistence, unrelated settings, retained-backup recovery and an idempotent Headless restart.')
   console.log('Verified that disabling the legacy mnemon Entry disables the complete Starter without blocking DSH startup.')
-  if (extensionsEnabled) console.log('Verified simultaneous activation of scoped and light-context Entries without changing the default Strategy.')
+  if (extensionsEnabled) console.log('Verified optional strategy-extension Entries remain compatible with the default Strategy.')
 } finally {
   await new Promise(resolveClose => server.close(resolveClose))
   await rm(temporaryRoot, { recursive: true, force: true })

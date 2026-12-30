@@ -281,7 +281,7 @@ export class ProfileMnemonSettings implements HostSettingsService {
         const entries = this.editor!.entries().filter(candidate => candidate.options.id === row.id)
         if (entries.length > 1) throw new Error('Legacy settings import requires unambiguous profile Entry ids')
         // Profile patches address local ids, whereas saved Views address the
-        // complete Loader id (for example include:mnemon-strategy-scoped).
+        // complete Loader id (for example include:mnemon-strategy-default-three-tier).
         return [{ id: entries[0]?.id ?? row.id, ...('disabled' in row ? { disabled: row.disabled } : {}), ...('config' in row ? { config: row.config } : {}) }]
       }) : []
       return planLegacySettingsImport({ entryId: entry.options.id, viewNamespace, legacyNamespace, sections, currentOverride: configuration.override, entryOverrides, sourceEntryIds })

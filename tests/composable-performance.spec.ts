@@ -2,8 +2,8 @@ import { performance } from 'node:perf_hooks'
 import { afterEach, describe, expect, it } from 'vitest'
 import { compositionFixture } from './fixtures/composition.ts'
 import type { DocumentMutationResult } from 'dsh-tingfeng-source-documents/contracts'
-import * as scoped from 'dsh-tingfeng-strategy-scoped'
-import * as light from 'dsh-tingfeng-strategy-light-context'
+import * as scoped from './fixtures/scoped-extension.ts'
+import * as light from './fixtures/light-context-extension.ts'
 import * as capture from './fixtures/capture-extension.ts'
 const fixtures: Awaited<ReturnType<typeof compositionFixture>>[] = []
 async function fixture() { const value = await compositionFixture(); fixtures.push(value); return value }

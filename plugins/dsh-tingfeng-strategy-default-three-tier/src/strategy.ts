@@ -36,7 +36,7 @@ function unsupportedRoleDiagnostics(sources: readonly MemorySourceFacts[]): Memo
   return [
     ...reported.map(source => ({
       code: 'unsupported-source-role',
-      message: `Installed Source ${source.sourceInstanceKey} declares the role "${source.role}", which the default-three-tier Strategy does not admit, so it contributes no projection, Routes or Actions to this View. Use the general Strategy to compose it.`,
+      message: `Installed Source ${source.sourceInstanceKey} declares the role "${source.role}", which the default-three-tier Strategy does not admit, so it contributes no projection, Routes or Actions to this View.`,
     })),
     ...(reported.length === unsupported.length ? [] : [{
       code: 'unsupported-source-role',
@@ -145,7 +145,7 @@ function composeSelected(request: MemoryViewRequest, sources: readonly MemoryAva
     const source = sources.find(source => source.sourceInstanceKey === key)
     if (source === undefined) throw new Error(`scoped three-tier Source is not installed: ${key}`)
     // Rejecting is unchanged; the message now names the Source and the way out.
-    if (!VIEW_ROLES.includes(source.role as typeof VIEW_ROLES[number])) throw new Error(`unsupported scoped three-tier Source role: ${source.role} (${source.sourceInstanceKey}); default-three-tier admits ${VIEW_ROLES.join(', ')} only, so remove it from the selection or select the general Strategy`)
+    if (!VIEW_ROLES.includes(source.role as typeof VIEW_ROLES[number])) throw new Error(`unsupported scoped three-tier Source role: ${source.role} (${source.sourceInstanceKey}); default-three-tier admits ${VIEW_ROLES.join(', ')} only, so remove it from the selection`)
     return source
   }).filter(source => source.availability !== 'unavailable')
   const projected = selected.filter(source => source.capabilities.includes('project'))
