@@ -13,7 +13,7 @@ import { EMPTY_MEMORY_PROVIDER_CATALOG, MemoryProviderCatalog } from './provider
 import { type MemoryProviderAdapter, type ProviderSpaceStatus, type ProviderSearchResult } from './providers/adapter.ts'
 import { MemoryProviderAdapterRegistry } from './providers/registry.ts'
 import { lexicalRequiredMatchCount, lexicalSearchTokens, lexicalTokenMatchCount } from './search-tokens.ts'
-import { LocalFusionIndex } from './local-fusion/index.ts'
+import { LocalFusionWorker } from './local-fusion/worker-client.ts'
 import { nativeReadContents } from './native-sqlite.ts'
 import { LOCAL_FUSION_DATABASE_FILE, YUANJI_SEARCH_TOOL_NAME } from './defaults.ts'
 import { ENTITY_INDEX_LIST_LIMIT, ENTITY_RAIL_LIMIT, buildSpaceEntityIndex, memoriesWithEntity, mergeEntityCounts, type SpaceEntityIndex } from './entity-index.ts'
@@ -426,7 +426,7 @@ export class MemorySpacesService {
   private readonly entityRelatedViews = new Map<string, AbortController>()
   private providersDisposed = false
   /** Local FTS5 sidecar opened on first eligible native search. */
-  private localFusionIndex: LocalFusionIndex | undefined
+  private localFusionIndex: LocalFusionWorker | undefined
   /** The CLI version a full status last read, and the binary it read it from. */
   private cliVersion: { binary: string; version: string } | undefined
 
@@ -846,11 +846,11 @@ export class MemorySpacesService {
     }
   }
 
-  private localFusion(): LocalFusionIndex {
+  private localFusion(): LocalFusionWorker {
     if (this.localFusionIndex === undefined) {
       const configured = this.config.retrieval.localFusion.dbPath
       const path = configured !== '' ? configured : join(this.config.dataDir ?? '.', LOCAL_FUSION_DATABASE_FILE)
-      this.localFusionIndex = new LocalFusionIndex(path, this.config.retrieval.localFusion)
+      this.localFusionIndex = new LocalFusionWorker(path, this.config.retrieval.localFusion)
     }
     return this.localFusionIndex
   }
@@ -941,13 +941,13 @@ export class MemorySpacesService {
     }
 
     // Local sidecar fusion for eligible native spaces.
-    let fusionIndex: LocalFusionIndex | undefined
+    let fusionIndex: LocalFusionWorker | undefined
     const fusionSynced = new Set<string>()
     const fusionFailures = new Map<string, string>()
     if (fusionSpaces.length > 0) {
       try {
         fusionIndex = this.localFusion()
-        const report = fusionIndex.syncSpaces(fusionSpaces.map(body => ({ id: body.id, dbPath: body.dbPath })))
+        const report = await fusionIndex.syncSpaces(fusionSpaces.map(body => ({ id: body.id, dbPath: body.dbPath })))
         for (const id of report.synced) fusionSynced.add(id)
         for (const failure of report.failures) fusionFailures.set(failure.spaceId, failure.reason)
       } catch (error) {
@@ -955,10 +955,10 @@ export class MemorySpacesService {
         for (const body of fusionSpaces) fusionFailures.set(body.id, reason)
       }
     }
-    const fusionHits = (body: MemorySpace, searchLimit: number): { results: Insight[]; topScore: number } | undefined => {
+    const fusionHits = async (body: MemorySpace, searchLimit: number): Promise<{ results: Insight[]; topScore: number } | undefined> => {
       if (fusionIndex === undefined || !fusionSynced.has(body.id)) return undefined
       try {
-        const found = fusionIndex.searchSpace(body.id, query, { limit: searchLimit })
+        const found = await fusionIndex.searchSpace(body.id, query, { limit: searchLimit })
         return { results: found.hits.map(hit => hit.insight), topScore: found.diagnostics.topScore }
       } catch (error) {
         fusionSynced.delete(body.id)
@@ -984,7 +984,7 @@ export class MemorySpacesService {
         const ordering = new Map<string, number>()
         for (const batch of batches) {
           if (!this.isNativeSpace(batch.body) || !fusionSynced.has(batch.body.id)) continue
-          const found = fusionHits(batch.body, Math.min(50, Math.max(candidateLimit, batch.result.results.length)))
+          const found = await fusionHits(batch.body, Math.min(50, Math.max(candidateLimit, batch.result.results.length)))
           if (found === undefined) continue
           const fusionRank = new Map(found.results.map((entry, index) => [entry.id, index]))
           for (const [index, entry] of batch.result.results.entries()) {
@@ -999,7 +999,7 @@ export class MemorySpacesService {
         // Vector attempt did not succeed: prefer local fusion where synced, keep CLI fallback elsewhere.
         batches = await Promise.all(batches.map(async batch => {
           if (!this.isNativeSpace(batch.body) || !fusionSynced.has(batch.body.id)) return batch
-          const found = fusionHits(batch.body, limit)
+          const found = await fusionHits(batch.body, limit)
           if (found === undefined) return batch
           return {
             body: batch.body,
@@ -1018,7 +1018,7 @@ export class MemorySpacesService {
     } else {
       batches = await Promise.all(spaces.map(async body => {
         if (this.isNativeSpace(body) && fusionSynced.has(body.id)) {
-          const found = fusionHits(body, limit)
+          const found = await fusionHits(body, limit)
           if (found !== undefined) {
             return {
               body,

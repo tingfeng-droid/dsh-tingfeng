@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import { MemoryProviderAdapterRegistry } from '../src/providers/registry.ts'
 import type { ProcessRunner } from '../src/providers/process.ts'
 import { MemorySpacesService } from '../src/service.ts'
 import { catalog, createRegistry, installedCliStub } from './providers.ts'
-import { writeSpace } from './memory-space-db.ts'
+import { sqlite, writeSpace } from './memory-space-db.ts'
 
 const bundledLauncher = defaultBundledMnemonCommand({ platform: process.platform, isExecutable: isMnemonExecutable })
 const temporary: string[] = []
@@ -278,6 +278,38 @@ describe('P2-A/D/F/G service pipeline', () => {
     }
   })
 
+  it('refuses a foreign local fusion database and falls back to CLI search with a note', async () => {
+    const dataDir = tempDir()
+    mkdirSync(join(dataDir, 'data', 'work'), { recursive: true })
+    bodiesRegistry(dataDir, ['work'])
+    writeSpace(join(dataDir, 'data', 'work', 'mnemon.db'), { insights: [{ id: 'f1', content: '复盘纠偏记录' }] })
+    const foreign = join(dataDir, 'foreign.sqlite')
+    const db = new sqlite!.DatabaseSync(foreign)
+    try {
+      db.exec('PRAGMA application_id = 12345')
+      db.exec('CREATE TABLE foreign_plugin_data (id INTEGER PRIMARY KEY, note TEXT)')
+      db.prepare('INSERT INTO foreign_plugin_data (note) VALUES (?)').run('keep_me')
+    } finally {
+      db.close()
+    }
+    beforeEachFileDigest(foreign)
+    const cliRows = [{ id: 'cli-1', content: '复盘纠偏 CLI 记录', category: 'fact', score: 0.8 }]
+    const { service, process } = nativeService(dataDir, async (_command, args) => {
+      if (args.includes('--version')) return { stdout: 'mnemon version 0.2.10', stderr: '', exitCode: 0 }
+      if (args.includes('recall') || args.includes('search')) return { stdout: cliJson({ results: cliRows }), stderr: '', exitCode: 0 }
+      return { stdout: '{}', stderr: '', exitCode: 0 }
+    }, { retrieval: { localFusion: { dbPath: foreign, syncIntervalMs: 0 } } })
+    try {
+      const result = await service.search({ query: '复盘纠偏', mode: 'smart', limit: 5, memoryBodyIds: ['work'] })
+      expect(result.results.map(item => item.id)).toContain('cli-1')
+      expect(result.sources[0]?.hint).toMatch(/local fusion unavailable: .*application_id.*fell back to CLI search/u)
+      expect(process.mock.calls.some(([, args]) => args.includes('recall'))).toBe(true)
+    } finally {
+      await service.dispose()
+    }
+    beforeEachFileDigestCheck(foreign)
+  })
+
   it('scopes local fusion to the requested or active spaces only', async () => {
     const dataDir = tempDir()
     mkdirSync(join(dataDir, 'data', 'work'), { recursive: true })
@@ -383,3 +415,13 @@ describe('P2-E large-store exact deduplication stays targeted', () => {
   }, 60_000)
 })
 
+
+function beforeEachFileDigest(path: string): void {
+  // Remember bytes via a module-local map so the foreign file can be checked after the search.
+  digestBefore.set(path, statSync(path).size + ':' + statSync(path).mtimeMs + ':' + readFileSync(path).toString('base64'))
+}
+function beforeEachFileDigestCheck(path: string): void {
+  const current = statSync(path).size + ':' + statSync(path).mtimeMs + ':' + readFileSync(path).toString('base64')
+  expect(current).toBe(digestBefore.get(path))
+}
+const digestBefore = new Map<string, string>()

@@ -5,7 +5,7 @@ import { defineConfig } from 'tsdown'
 
 export default defineConfig([
 {
-  entry: ['src/native-cli.ts', 'src/contracts.ts', 'src/index.ts', 'src/provider-sdk.ts', 'src/testing.ts', 'src/space-identity.ts'], outDir: 'lib', format: 'esm', platform: 'node',
+  entry: ['src/native-cli.ts', 'src/contracts.ts', 'src/index.ts', 'src/provider-sdk.ts', 'src/testing.ts', 'src/space-identity.ts', 'src/local-fusion/worker.ts'], outDir: 'lib', format: 'esm', platform: 'node',
   target: 'es2024', dts: true, clean: true, fixedExtension: false, deps: { neverBundle: true },
 },
 {

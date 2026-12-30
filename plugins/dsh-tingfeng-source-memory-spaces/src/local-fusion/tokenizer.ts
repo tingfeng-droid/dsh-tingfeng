@@ -13,6 +13,9 @@ const SEGMENT_PATTERN = /\p{Script=Han}+|[^\s\p{Script=Han}]+/gu
 const HAN_ONLY = /^\p{Script=Han}+$/u
 const IDENTIFIER_PATTERN = /[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu
 const IDENTIFIER_PART = /[._-]+/u
+// Symbol-bearing code terms such as C++, C# or F# must not be reduced to their
+// leading letter for FTS lexical matching; they use a case-sensitive verbatim route instead.
+const RISKY_TERM_PATTERN = /[A-Za-z][A-Za-z0-9]*(?:[+#][A-Za-z0-9]*)+/gu
 
 function hanTokens(run: string): string[] {
   const characters = [...run]
@@ -45,7 +48,9 @@ export function tokenizeText(input: string): string[] {
     seen.add(token)
     tokens.push(token)
   }
-  for (const match of text.matchAll(SEGMENT_PATTERN)) {
+  // Strip symbol-bearing terms before segmentation so `C++`/`C#` never degrade to `c`.
+  const withoutRisky = text.replace(RISKY_TERM_PATTERN, ' ')
+  for (const match of withoutRisky.matchAll(SEGMENT_PATTERN)) {
     const segment = match[0]!
     if (HAN_ONLY.test(segment)) for (const token of hanTokens(segment)) push(token)
     else for (const token of nonHanTokens(segment)) push(token)
@@ -76,6 +81,21 @@ export function matchAnyQuery(tokens: readonly string[]): string | undefined {
 const QUOTED_TERM = /["“”‘’']([^"“”‘’']{1,60})["“”‘’']/gu
 const LATIN_TERM = /[A-Za-z][A-Za-z0-9._-]{1,39}/gu
 const HAN_TERM = /\p{Script=Han}{2,10}/gu
+const WORD_TERM = /[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*/gu
+
+/** Case-preserving symbol-bearing terms (`C++`, `C#`, `F#`) for verbatim matching. */
+export function extractRiskyTerms(query: string): string[] {
+  const text = query.normalize('NFKC')
+  const seen = new Set<string>()
+  const terms: string[] = []
+  for (const match of text.matchAll(RISKY_TERM_PATTERN)) {
+    const term = match[0]!
+    if (seen.has(term)) continue
+    seen.add(term)
+    terms.push(term)
+  }
+  return terms.slice(0, 24)
+}
 
 /**
  * High-information terms for the exact tag/entity route: quoted phrases,
@@ -96,6 +116,9 @@ export function extractExactTerms(query: string): string[] {
   }
   for (const match of text.matchAll(QUOTED_TERM)) push(match[1]!)
   for (const match of text.matchAll(LATIN_TERM)) push(match[0]!)
+  // Mixed Han/Latin identifiers such as `门店SOP` stay one exact term; their
+  // parts are also emitted below for shorter tags.
+  for (const match of text.matchAll(WORD_TERM)) push(match[0]!)
   for (const match of text.matchAll(HAN_TERM)) {
     const run = match[0]!
     push(run)

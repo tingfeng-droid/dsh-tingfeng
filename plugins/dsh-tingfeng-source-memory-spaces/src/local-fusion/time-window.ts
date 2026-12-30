@@ -110,3 +110,22 @@ export function inTimeWindow(window: TimeWindow, isoTimestamp: string | undefine
 }
 
 export { DAY_MS }
+
+const TIME_EXPRESSION_PATTERNS: readonly RegExp[] = [
+  /(?:最近|近)\s*(?:\d+|[一二两三四五六七八九十]{1,2})\s*[天日]/gu,
+  /(?:\d+|[一二两三四五六七八九十]{1,2})\s*天前/gu,
+  /前天|昨天|昨日|今天|今日/gu,
+  /上周|上个?星期|上星期|本周|这周|这星期|本星期/gu,
+  /上个月|上月|这个月|本月/gu,
+  /\d{4}\s*[-/年]\s*\d{1,2}\s*[-/月]\s*\d{1,2}\s*[日号]?/gu,
+  /\d{4}\s*[-/年]\s*\d{1,2}\s*月?/gu,
+  /\d{1,2}\s*月\s*\d{1,2}\s*[日号]?/gu,
+  /\d{1,2}\s*月/gu,
+]
+
+/** Remove recognized time expressions so callers can tell pure-time queries from keyword queries. */
+export function stripTimeExpressions(query: string): string {
+  let text = query.normalize('NFKC')
+  for (const pattern of TIME_EXPRESSION_PATTERNS) text = text.replace(pattern, ' ')
+  return text.trim()
+}
