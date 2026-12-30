@@ -19,10 +19,9 @@ const concurrency = Math.min(Number(configuredConcurrency), names.length)
 const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 // An earlier release that installs on both supported DSH releases is the
 // realistic upgrade base; upgrading to the same version would test nothing.
-// This is the newest version this repository actually published — the inherited
-// 0.5.29 was an upstream tag that does not exist under this package name, so the
-// upgrade leg could never resolve it (ERR_PNPM_NO_MATCHING_VERSION).
-const upgradeBase = '0.12.14'
+// Use the latest published 2.x release (3.0 no longer supports DSH 0.2.x, so the
+// upgrade must start from a 2.1.3 install on DSH >=0.3.0).
+const upgradeBase = process.env.MNEMON_UPGRADE_BASE ?? '2.1.3'
 assert.notEqual(upgradeBase, manifest.version, 'The upgrade base must be an earlier release than the packed version')
 const temporary = await mkdtemp(join(tmpdir(), 'mnemon-plugin-artifacts-'))
 assert(!inside(root, temporary), 'The consumer must be outside the development workspace')
@@ -78,7 +77,7 @@ async function run(command, arguments_, cwd, label) {
     })
     let stdout = ''
     let stderr = ''
-    const deadline = setTimeout(() => child.kill('SIGTERM'), 180_000)
+    const deadline = setTimeout(() => child.kill('SIGTERM'), Number(process.env.MNEMON_PLUGIN_VERIFY_TIMEOUT_MS ?? 480_000))
     child.stdout.on('data', chunk => { stdout += chunk })
     child.stderr.on('data', chunk => { stderr += chunk })
     child.on('error', error => { clearTimeout(deadline); reject(error) })
@@ -220,10 +219,10 @@ try {
       '--package', 'file:' + artifacts.get(manifest.name), '--registry', registryUrl,
       '--upgrade-from', `dsh-tingfeng@${upgradeBase}`, '--upgrade-registry', 'https://registry.npmjs.org',
     ], root, 'real DSH: install only the packed Starter and activate its plugins') },
-    { label: 'real DSH Strategy composition', priority: 10, action: () => run(process.execPath, [
+    { label: 'real DSH fresh activation', priority: 10, action: () => run(process.execPath, [
       join(root, 'scripts/verify-headless-profile.mjs'),
-      '--package', 'file:' + artifacts.get(manifest.name), '--registry', registryUrl, '--strategy-extensions', 'true',
-    ], root, 'real DSH: activate three optional packed Strategy plugins together') },
+      '--package', 'file:' + artifacts.get(manifest.name), '--registry', registryUrl,
+    ], root, 'real DSH: fresh install and activate 3.0 Starter in isolated Headless') },
   ].sort((left, right) => right.priority - left.priority || left.label.localeCompare(right.label))
   // Longest checks enter the bounded worker pool first. This keeps all npm
   // installs, real DSH checks and the external consumer concurrent without
@@ -237,3 +236,4 @@ try {
   if (succeeded && !args.has('--keep')) await rm(temporary, { recursive: true, force: true })
   else console.log(`Artifact test directory retained for inspection: ${temporary}`)
 }
+

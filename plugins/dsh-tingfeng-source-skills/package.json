@@ -24,7 +24,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "build": "node ../../scripts/root-build.mjs --ensure && tsdown --config tsdown.config.ts",
+    "build": "node -e \"const fs=require('fs'),c=require('child_process'),s='../../scripts/root-build.mjs';process.exit(fs.existsSync(s)?c.spawnSync(process.execPath,[s,'--ensure'],{stdio:'inherit'}).status:0)\" && tsdown --config tsdown.config.ts",
     "verify": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
