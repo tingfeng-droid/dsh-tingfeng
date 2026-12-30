@@ -65,20 +65,15 @@ open an archived Document in Project Documents when full text is required
     +-- tombstones.json           # 本机已导出过的删除记录，不进入 Mnemon Pack
     +-- runtime-index.json        # 上次导出携带的 Runtime 条目，不进入 Mnemon Pack
     +-- review-ledger.json        # 待决策的整理建议，0600，不进入 Mnemon Pack
-    +-- memory-providers.json     # 第三方连接控制面，0600，不进入 Mnemon Pack
-    +-- sync-git.json             # Git 同步配置；含 token 时 0600；不进入 Mnemon Pack
-    +-- sync/
-        +-- git/                  # 同步分支的可丢弃 Git 镜像；不属于任何数据组件
+    +-- memory-providers.json     # Provider 连接控制面，0600，不进入 Mnemon Pack
 ```
 
-`dataDir` 选择的是整个根（依次回退到 `MNEMON_DATA_DIR`、`~/.mnemon`），而不只是 Mnemon 数据库；单一全局根的说明见[存储根目录](./configuration.md#storage-scopes)。显式启用的 `runtimeUserScope=global` 是唯一的分根例外：Runtime 从默认全局根读取 USER.md，MEMORY.md 与其他所有组件仍留在配置的数据目录。工作台视图与会话 cwd 只是工作区上下文，不是存储根：工作台任务使用查看工作区，对话工具与生命周期使用所属会话的 cwd 和已固定的 View。Host 解析目录时不创建文件，也不修改旧根。
+`dataDir` 选择的是整个根（依次回退到 `MNEMON_DATA_DIR`、``/.mnemon`），而不只是 Mnemon 数据库；单一全局根的说明见[存储根目录](./configuration.md#storage-scopes)。显式启用的 `runtimeUserScope=global` 是唯一的分根例外：Runtime 从默认全局根读取 USER.md，MEMORY.md 与其他所有组件仍留在配置的数据目录。工作台视图与会话 cwd 只是工作区上下文，不是存储根：工作台任务使用查看工作区，对话工具与生命周期使用所属会话的 cwd 和已固定的 View。Host 解析目录时不创建文件，也不修改旧根。
 
 `state/` 下的文件：
 
 - `memory-providers.json` 保存第三方 endpoint、目标 URI、身份和可选凭据；文件权限为 `0600`，Host 只返回已配置字段名，不回传凭据值。
-- `sync-git.json` 保存 Git 同步配置：仓库地址、分支、远端目录、提交身份、自动同步间隔（分钟，`autoBackupMinutes`，`0` 为关闭），以及供 HTTPS 远端使用的可选令牌。它遵循同样的 `0600` 权限与脱敏规则，既不属于 Config，也不进入 Mnemon Pack。
-- `sync/git` 下的镜像是同步分支的可丢弃 Git 工作树：push 与 pull 都在其中工作，存储根本身永远不会成为 Git 工作树；删除镜像只多一次 fetch，不会丢数据。镜像在自己的 Git 配置里记录它取自哪个仓库（`mnemon.origin`），换成另一个仓库时会重建，因此一个仓库的历史不会进入另一个仓库。
-- `sync/last-run.json` 记录上一次同步或合并完成的时间，重启后页面仍能说明。
+
 - `machine.json` 记录每个导出包都会带上的本机标识：生成的 id、默认取自主机名（用户改名后则为新名字）的标签，以及创建时间。
 - `tombstones.json` 记录本机已经导出过的删除，`runtime-index.json` 记录上次导出携带的 Runtime 条目；两者一起让合并能区分“本机删除了它”与“本机从来没有过它”，因此旧包不会把删除复活。
 - `review-ledger.json` 保存整理建议与留在其上的意见，最新在前，上限 200 条。
@@ -238,7 +233,7 @@ location      本地 Store/CLI 作用域，或远程 endpoint + Provider 作用�
 
 ## 技能管理
 
-技能管理管理的是 DSH 本来就会读取的文件，它从不进入回合的 View。技能本身留在 DSH 的技能目录里——`<project>/.dsh/skills`、`<project>/.agents/skills`、`$DSH_HOME/skills`（`~/.dsh/skills`）和 `$DSH_AGENTS_HOME/skills`（`~/.agents/skills`）——每次写入都以文件的 SHA-256 为准。本地技能管理只在数据目录中保留备份、暂存导入与回收站：
+技能管理管理的是 DSH 本来就会读取的文件，它从不进入回合的 View。技能本身留在 DSH 的技能目录里——`<project>/.dsh/skills`、`<project>/.agents/skills`、`$DSH_HOME/skills`（``/.dsh/skills`）和 `$DSH_AGENTS_HOME/skills`（``/.agents/skills`）——每次写入都以文件的 SHA-256 为准。本地技能管理只在数据目录中保留备份、暂存导入与回收站：
 
 | 路径 | 内容 | 保留 |
 |---|---|---|
@@ -247,7 +242,7 @@ location      本地 Store/CLI 作用域，或远程 endpoint + Provider 作用�
 | `state/switches/` | 技能调用开关的基线 frontmatter | 技能存在期间 |
 | `trash/` | 被删除、或被更新与恢复替换下来的技能文件夹 | 直到手动清空回收站 |
 
-该文件夹在存储锁内以原子替换方式写入，位于单一全局存储根的 `skills/` 下。它不属于 Mnemon Pack，因此 ZIP 备份和 Git 同步都不包含它；技能本身就是各技能目录里的普通文件。
+该文件夹在存储锁内以原子替换方式写入，位于单一全局存储根的 `skills/` 下。它不属于 Mnemon Pack，因此 ZIP 备份不包含它；技能本身就是各技能目录里的普通文件。
 
 ## 四类关系
 
@@ -261,7 +256,6 @@ Mnemon Native 保留 `temporal`、`semantic`、`causal` 和 `entity` 关系；Hi
 | Documents | `documents/index.json` + 托管 Markdown | excerpt、搜索排序、状态聚合 |
 | Mnemon Native 目录 | `data/.dsh-memory-bodies.json` + 磁盘 Store | Web 状态聚合 |
 | 第三方 Provider 连接 | `state/memory-providers.json` | 脱敏的 Provider 能力与状态 |
-| Git 同步配置 | `state/sync-git.json` | `state/sync/git` 镜像与所配置的远端分支 |
 | 机器标识 | `state/machine.json`：id、名称与 `labelSource`（`hostname` 跟随主机名，`custom` 为手动填写） | 导出包与同步状态中的 `machine` 字段 |
 | 跨机删除 | `state/tombstones.json` | `state/runtime-index.json`，后续导出以它作为比对基准 |
 | 整理建议 | `state/review-ledger.json` | 审查卡片；被接受的建议作用于各 Source，而不是账本本身 |

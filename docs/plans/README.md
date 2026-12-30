@@ -9,8 +9,8 @@ Plans written before a larger change, kept for the reasoning behind it. The guid
 | Plan | Status |
 |---|---|
 | Gaps from the October 2026 review | Planned; item 12 is done (record), and the roadmap lists the others |
-| [Skill management and self-evolution](./skill-management.md) | Implemented (experimental): the Skills page, self-evolution, evidence, evals, and a market of skills.sh, GitHub repositories, Agent Skills sites and catalogs |
-| [Git repository sync](./git-sync.md) | Shipped with Git sync ([#335](https://github.com/omdsh-dev/dsh-tingfeng/pull/335)); [Operations](../en/guides/operations.md#git-repository-sync) describes it. Its open questions for maintainers, such as where the credentials live and how long remote history is kept, remain open |
+| [Skill management and self-evolution](./skill-management.md) | Historical plan (0.5.x). In 3.0, skills management keeps only local skill editing and local skill-pack import/export; self-evolution, evals, and the skill market are no longer shipped. |
+| [Git repository sync](./git-sync.md) | Historical plan (0.5.x). Built-in Git repository sync has since been removed from 3.0; use ZIP export and Safe import under Backup and recovery to move data between machines. |
 | [Seeing every machine's backup, and merging through review](./memory-review-flow.md) | Shipped in [v0.5.26](../en/releases/v0.5.26.md) |
 | Plugin-first interface | The direction the plugin page and the Memory System follow. Memory Spaces contributes its own settings (record); some moves for the shipped components remain, such as the Sources contributing their own Status cards |
 | [Memory space media refresh](./memory-space-media-refresh.md) | Completed; see its closing section |

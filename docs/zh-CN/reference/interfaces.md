@@ -143,15 +143,14 @@ RPC 是 DSH Host 与插件客户端之间的内部桥，不是稳定外部 HTTP 
 | `/dsh-tingfeng-activation` | 开关单个记忆空间 | 允许 |
 | `/dsh-tingfeng-write` | 其余所有 mutation | 需要 `remoteAccess: trusted-host` |
 | `/dsh-tingfeng-pack` | 备份导出与导入 | 需要 `remoteAccess: trusted-host` |
-| `/dsh-tingfeng-sync` | Git 仓库同步：配置、推送、预览与拉取 | 需要 `remoteAccess: trusted-host` |
 | `/dsh-tingfeng-review` | 合并记忆的整理建议、审查意见，以及执行已接受的方案 | 需要 `remoteAccess: trusted-host` |
 | `/dsh-tingfeng-settings` | Host 与界面设置 | `get` 允许；`mutate` 需要 `remoteAccess: trusted-host` |
 | `/dsh-tingfeng-view` | 记忆组合读取 | 允许 |
 | `/dsh-tingfeng-view-settings` | 保存记忆组合、安装组件 | 需要 `remoteAccess: trusted-host` |
 
-回环页面直接调用这些通道，由 DSH 浏览器会话认证。远程页面经 DSH API Gateway 到达同一组处理器：通道 `/api`，endpoint 为 `dshMnemon/read`、`dshMnemon/activation`、`dshMnemon/write`、`dshMnemon/pack`、`dshMnemon/settings`、`dshMnemon/view`、`dshMnemon/viewWrite`、`dshMnemon/sync` 与 `dshMnemon/review`。Gateway 负责 Host/Origin 校验、浏览器配对与响应封装；Mnemon 只额外施加上表中的 `remoteAccess` 授权，并在启动时确定。见[远程管理](../guides/operations.md#远程管理)。
+回环页面直接调用这些通道，由 DSH 浏览器会话认证。远程页面经 DSH API Gateway 到达同一组处理器：通道 `/api`，endpoint 为 `dshMnemon/read`、`dshMnemon/activation`、`dshMnemon/write`、`dshMnemon/pack`、`dshMnemon/settings`、`dshMnemon/view`、`dshMnemon/viewWrite` 与 `dshMnemon/review`。Gateway 负责 Host/Origin 校验、浏览器配对与响应封装；Mnemon 只额外施加上表中的 `remoteAccess` 授权，并在启动时确定。见[远程管理](../guides/operations.md#远程管理)。
 
-Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert 服务到达这些处理器，其命名远程方法为 `read`、`activation`、`write`、`pack`、`settings`、`view`、`viewWrite`、`sync` 与 `review`。缺少该授权时，`write`、`pack`、`sync`、`review`、`viewWrite` 与 `settings` 的 `mutate` 会返回 `remote Mnemon management requires remoteAccess: trusted-host`；`read`、`activation`、`view` 与 `settings` 的 `get` 不需要。
+Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert 服务到达这些处理器，其命名远程方法为 `read`、`activation`、`write`、`pack`、`settings`、`view`、`viewWrite` 与 `review`。缺少该授权时，`write`、`pack`、`review`、`viewWrite` 与 `settings` 的 `mutate` 会返回 `remote Mnemon management requires remoteAccess: trusted-host`；`read`、`activation`、`view` 与 `settings` 的 `get` 不需要。
 
 ### 读通道
 
@@ -207,38 +206,6 @@ Gateway 通过 Mnemon 在 `dshMnemon` 命名空间下的 `mnemonRemote` Typert �
 
 备份包含私有记忆；调用方必须把已认证 DSH 浏览器会话视为完整 Host 权限，并单独保护导出的归档。
 
-### 同步通道
-
-| Endpoint | 行为 |
-|---|---|
-| `status` | 镜像路径、已配置的仓库、分支、远端目录、`hasToken`、`credentialSource`、`credentialLogin`、远端可达性与最后一次提交；只读 |
-| `configure` | 保存仓库地址、分支、远端目录、token 与提交身份；响应把 token 换成 `hasToken` 与 `credentialSource`。分支或远端目录传空会恢复该字段的默认值，提交者传空则使用本机 Git 身份 |
-| `push` | 把完整的 Mnemon Pack 载荷导出到镜像，提交并推送分支；需要 `confirmed: true` |
-| `preview` | 读取远端 manifest 与 SHA-256 清单，报告哪些组件与本地不同；只读 |
-| `backups` | 由新到旧遍历分支历史，用该提交携带的 Pack manifest 说明每次备份：提交号、说明、时间、发布它的机器、推送时间与组件摘要。可选 `limit` 限制返回条数，`truncated` 表示分支上还有更多；manifest 读不出来的提交会被跳过；只读 |
-| `diff` | 逐条比较本地载荷与分支载荷：两侧的导出时间、条目数与机器，只在本机的条目、只在远端的条目、共有条数，`heldBack` 表示远端持有、却被本机自己的墓碑挡住的条数，以及分支记录、而本机尚未执行的删除；只读 |
-| `pull` | 通过与“导入 ZIP”相同的校验与导入器合并远端载荷；需要 `confirmed: true`，并接受一次性可选参数 `components` 与 `revive`——后者推翻本机记录过的删除，让被挡住的远端条目这次真的写入 |
-| `github-status` | 当前 Host 是否挂载了凭据存储、是否已登录账号、该存储是否可写、账号名与 scope，以及待完成的设备码；只读 |
-| `github-start` | 向 GitHub 申请设备码，返回设备码、验证地址与轮询间隔；需要 `writeEnabled: true` |
-| `github-poll` | 按 GitHub 要求的节奏询问一次浏览器步骤是否完成，成功时保存凭据；需要 `writeEnabled: true` |
-| `github-cancel` | 放弃待完成的设备码流程，不动已保存的凭据；需要 `writeEnabled: true` |
-| `github-signout` | 删除已保存的凭据；需要 `writeEnabled: true` |
-| `github-repositories` | 列出已登录账号可推送的仓库，最近更新的在前；只读 |
-| `github-create` | 在已登录账号下新建公开或私有仓库并回读；需要 `writeEnabled: true` |
-
-同步载荷始终是完整的 Mnemon Pack：Pack manifest 的 `scope` 只能是 `full` 或恰好一个组件，因此无法表示持久化的组件选择，组件筛选只作为 `pull` 的一次性参数存在。仓库地址是唯一没有默认值的配置项：分支、远端目录、提交者姓名或邮箱留空时，分别回落到默认分支、默认目录，或本机 Git 已有的提交身份。`configure`、`push`、`pull` 以及每个会改动状态的 `github-` endpoint 都要求 `writeEnabled: true`，否则返回与 pack 导入相同的只读拒绝。
-
-`config.authorName` / `authorEmail` 返回保存的选择，而不是解析后的实际提交身份。字段留空或完整的默认组合 `dsh-tingfeng sync` / `mnemon@localhost` 都使用镜像中的 Git 身份；自定义组合的非空字段优先于 Git 配置及继承的 author/committer 环境变量。Git 身份缺失的字段才回退到占位值。读取或使用此选择不会迁移保存的文件。
-
-凭据与网络：
-
-- token 不会出现在任何响应或错误信息中。通道在每次网络操作时解析一个凭据，顺序为：环境变量 `MNEMON_SYNC_GIT_TOKEN`、`state/sync-git.json`（权限 `0600`）中保存的 token，最后是 GitHub 登录写入 DSH 凭据存储（键 `dsh-tingfeng/github`）的凭据。
-- `credentialSource` 指出生效的那一个——`environment`、`token`、`github` 或 `none`——前三者都让 `hasToken` 为 `true`，因此已登录的账号完全不需要填 token。失败会以 `details.reason` 带上类别，页面据此用自己的语言说明；有可用凭据时出现 `remote-auth`，表示主机拒绝了这个凭据。
-- Git 从一个只为一条命令存在的凭据存储取得 token，用户名为仓库地址中写明的用户名；没有写明时，`gitee.com` 用 `oauth2`，其他主机用 `x-access-token`。Git 2.26 及以后的版本在命令行上得到这个用户名，它优先于这台电脑配置的任何 `credential.username`，同时关闭 `credential.useHttpPath`，交给 Git 的地址不带用户名。更早的 Git 得到的命令与以前相同，除非在该命令自身的环境中运行 `git config --get-urlmatch credential <地址>` 发现为这个地址配置了与凭据存储不同的用户名（此时地址带上凭据存储中的用户名），或开启了 `credential.useHttpPath`（此时命令将其关闭）。
-- GitHub 请求先走环境自带的 `fetch`（与版本检查相同的接缝），启动器配置的代理策略对它同样生效。当这次请求完全连不上时，通道会用从 `HTTPS_PROXY`、`http_proxy`、`all_proxy` 发现的代理——Windows 上还会读系统代理设置——以 Node 自带模块搭建的 CONNECT 隧道重试一次；应答成功的代理会被记住，失效的代理会被丢弃，因此换网络后无需重启即可恢复。
-- 失败只报告 GitHub 的错误码与 HTTP 状态，不回显响应体的其他内容；无法使用的设备码回应还会给出它的 content type 与字段名，但不含字段值。`accept: application/json` 请求头没有到达 GitHub 时（例如被其他插件对 `fetch` 的改写丢掉），GitHub 会以表单编码回应，通道按同样的方式读取。完全没到达 GitHub 的请求会报告传输层原因，且在没找到代理时直接指出应设置 `HTTPS_PROXY`。
-
-如何连接仓库、每次同步做什么、同步失败时会怎样，见 [Git 仓库同步](../guides/operations.md#git-仓库同步)。
 
 ### 审查通道
 

@@ -19,7 +19,7 @@ As DSH does for every plugin that carries its own configuration, the Web interfa
 | Where in the UI | Settings | Saved as |
 |---|---|---|
 | Memory composition | Main strategy; one switch per memory source; each component's declared options | `memoryView.strategyTypeId` and `memoryView.entries.<entry>.config`; each component's on/off is its Entry's `disabled` row, written by DSH's plugin manager |
-| Storage | Data directory, backup and migration; the Git sync switch | `dataDir`, `syncEnabled` |
+| Storage | Data directory, backup and migration | `dataDir` |
 | Interface | Memory System opens in, turn memory bar, save to memory | `displayMode`, `conversationInteraction.turnBar`, `conversationInteraction.saveAction` |
 | Runtime memory's page | User profile scope | `runtimeUserScope` |
 | Memory Spaces' page | Memory providers; Mnemon Native embedding (auto, Ollama or OpenAI-compatible) | The Provider registry in `state/memory-providers.json`; `embedding` |
@@ -104,7 +104,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 bytes | UTF-8 byte limit for the complete `MEMORY.md` projection |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 bytes | UTF-8 byte limit for the complete `USER.md` projection |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Completion-token budget for Runtime migration and compaction workers; does not change the metadata-maintenance budget |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) + timeoutMs/circuitCooldownMs | When enabled with a non-empty model, the Host injects endpoint/model/key/protocol into Mnemon CLI children and may rerank local-fusion candidates through the same endpoint; an empty model fails open to the local P2 fusion order. Timeout/HTTP/dimension failures open a cooldown circuit and return the fusion order unchanged; API keys are redacted from diagnostics and outbound text. When disabled (default), inherited `MNEMON_EMBED_*` variables are stripped, a fail-fast endpoint is injected, and no cloud HTTP request or vector sidecar file is created. Example models such as `granite-embedding:278m` or `nomic-embed-text` are user-supplied choices, never hardcoded defaults |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + optional apiKey + protocol (auto/ollama/openai) + timeoutMs/circuitCooldownMs | When enabled with a non-empty model, the Host injects endpoint/model/key/protocol into Mnemon CLI children and may rerank local-fusion candidates through the same endpoint; an empty model fails open to the local fusion order. Timeout/HTTP/dimension failures open a cooldown circuit and return the fusion order unchanged; API keys are redacted from diagnostics and outbound text. When disabled (default), inherited `MNEMON_EMBED_*` variables are stripped, a fail-fast endpoint is injected, and no cloud HTTP request or vector sidecar file is created. Example models such as `granite-embedding:278m` or `nomic-embed-text` are user-supplied choices, never hardcoded defaults |
 | `memoryTopology.layers.<id>.enabled` | `true` for the three defaults | boolean | Legacy layer flag. A Source's switch on the board turns its DSH Entry on or off and turns this flag back on with it; the flag is used when the components cannot be read. Turning a Source off never deletes or migrates data |
 | `memoryTopology.layers.<id>.participation` | per layer | `off` / `manual` / `automatic` for `recall`, `write`, `projection`, `maintenance` | How a layer takes part in each kind of work under the Layered strategy |
 | `memoryView.strategyTypeId` | unset | Strategy type id, for example `default-three-tier` | The selected main strategy, written by the **Main strategy** selector; overrides `memoryTopology.strategyId` |
@@ -142,7 +142,6 @@ mnemon:
 
 Every value is saved under the `mnemon` entry and applies live. The UI's `mnemon-ui` settings are stored as `conversationInteraction`, and memory composition as `memoryView`. The storage root switches atomically only after the new runtime graph initializes successfully.
 
-Git sync's default author follows the Host's Git identity as resolved in `state/sync/git`; a custom author in `state/sync-git.json` overrides it. The legacy placeholder pair also follows Git, with the placeholder used only for unconfigured fields. See [Git repository sync](../guides/operations.md#git-repository-sync) for precedence and recovery after an author rejection.
 
 ### Runtime Memory budgets
 
@@ -312,7 +311,7 @@ When the active Strategy does not drive runtime capacity maintenance, **Memory S
 
 A cold-library entry is addressed in Mnemon by a 36-character UUID, and a rewrite produces a new UUID — the CLI has no update, so a rewrite is a new row plus a soft-delete of the old one. Using that UUID as the daily retrieval entry point does not hold up: it cannot be remembered, and it changes when the entry is reorganised.
 
-**Short handles** give each entry a `Z001`-style handle. **A handle points at the current row; it is not a stable identity.** A rewrite allocates a new handle and discards the old one, a deletion discards the handle, and **numbers are never reused** — reusing one would make `Z015` in an earlier conversation name a different entry.
+**Short handles** give each entry a `Z001`-style handle. **A handle points at the current row; it is not a stable identity.** New entries in `default` get a fresh handle; deleting an entry through plugin tools or rebuilding the index cleans up mappings that point at rows no longer present. The `next` counter never decreases, so freed numbers are **not handed out again automatically**. To keep a handle across a rewrite, repoint the existing key to the new UUID before deleting the old row.
 
 | Key | Default | Range | Meaning |
 |---|---:|---|---|
@@ -320,7 +319,7 @@ A cold-library entry is addressed in Mnemon by a 36-character UUID, and a rewrit
 | `shortIds.prefix` | `Z` | non-empty string | Handle prefix |
 | `shortIds.digits` | `3` | 1–9 | Digits after the prefix, zero-padded |
 
-The table lives in the storage root as `short-ids.json`, beside `runtime/`, `documents/` and `skills/`, and stays **outside Packs and Git sync**: two machines may hold different handles for the same entry. A host upgrade replaces the package directory and does not touch this file.
+The table lives in the storage root as `short-ids.json`, beside `runtime/`, `documents/` and `skills/`, and is **not included in ZIP backup archives**: two machines may hold different handles for the same entry. A host upgrade replaces the package directory and does not touch this file.
 
 ### How a handle is recognised
 
@@ -355,7 +354,7 @@ When enabled, the plugin rewrites the region between two markers in the index fi
 | `indexSync.summary.maxChars` | `60` | 10–200 | Character cap for one description |
 | `indexSync.summary.maxInputChars` | `800` | — | Prefix length of the entry body sent for summarising |
 
-The quiet period is not a fixed interval but a **deferred write**: a run that merges six entries changes the library six times, and writing each time would rewrite one file six times and expose five intermediate states. The write happens once the library has stopped moving. A caller that has to read the index immediately does not wait — it writes directly and cancels the timer.
+The quiet period is not a fixed interval but a **deferred write**: a run that merges six entries changes the library six times, and writing each time would rewrite one file six times and expose five intermediate states. The write happens once the library has stopped moving. A caller that needs the index immediately calls `flush()`, which writes now and cancels the timer. Debounced rebuilds are triggered by plugin writes/deletes in the `default` space (`mnemon_remember`/`mnemon_forget`, `/mnemon` write commands, and the web Save-to-memory action) and at host startup; writing through the Mnemon CLI directly does not trigger the callback.
 
 ### Three checks before writing
 
@@ -393,20 +392,22 @@ A skill enters context only when the `skill` tool opens it. A rule recorded in m
 | `skillGate.enabled` | `false` | boolean | Enable the gate |
 | `skillGate.instruction` | empty | ≤600 characters | Custom refusal text; empty uses the built-in English one |
 
-The behaviour is **refuse the first write of each turn and let the second through**. Refusing every time stalls a turn, and once a turn stalls nobody knows where; one refusal has already changed what happens next, which is the whole point. It rearms each turn rather than once per session, because a long session outlives the skill being in context.
+The rule is **once a skill is read in the session, writes are allowed for the rest of the session**. Calling the `skill` tool flips the gate open for good in that session. Only before that read does it fall back to refusing at most the first write of each model turn and allowing an immediate retry — because DSH's "turn" is one loop iteration, not one user turn, and re-arming every turn made reading the skill once stop working after one loop.
 
-**Writes only**: `mnemon_recall`, `mnemon_document_search`, `mnemon_document_search` and other reads are never refused. **Four files only**: the two runtime-memory projections and the two rule files. Every other path stays writable — scratch files are the most common write.
+**Writes only, and two kinds of targets**:
+- **The four memory/document mutation tools**: `mnemon_runtime_memory`, `mnemon_remember`, `mnemon_forget`, and `mnemon_document_manage`. Read-only tools (`mnemon_recall`, `mnemon_document_search`) are never refused.
+- **Four rule/projection files**: the two runtime-memory projections (`.mnemon/runtime/MEMORY.md` and `.mnemon/runtime/USER.md`) and the two rule files (`~/.agents/AGENTS.md` and `~/.dsh/AGENTS.md`). Every other path stays writable — scratch files are not gated.
 
 Shell writes are covered too, and the criterion is the **destination**, not whether the command mentions a file name:
 
 | Command | Result | Why |
 |---|---|---|
-| `cp <index> /tmp/bak` | allowed | destination is the temp directory; the source is not a destination |
-| `cat <index> > /tmp/x` | allowed | same |
-| `sed -n '1,20p' <index>` | allowed | `-n` only prints |
-| `echo x > <index>` | refused | destination is a guarded file |
-| `cp /tmp/x <index>` | refused | destination is a guarded file |
-| `sed -i 's/a/b/' <index>` | refused | in-place rewrite |
+| `cp <guarded file> /tmp/bak` | allowed | destination is the temp directory; the source is not a destination |
+| `cat <guarded file> > /tmp/x` | allowed | same |
+| `sed -n '1,20p' <guarded file>` | allowed | `-n` only prints |
+| `echo x > <guarded file>` | refused | destination is a guarded file |
+| `cp /tmp/x <guarded file>` | refused | destination is a guarded file |
+| `sed -i 's/a/b/' <guarded file>` | refused | in-place rewrite |
 
 **This is the part of the feature most likely to be got wrong.** An early version keyed on whether the file name appeared in the command, so backing up the index — the routine that editing it depends on — was refused. Filling in the PowerShell verbs then treated every path parameter as a destination, so reads were refused. Last, the redirection patterns used whitespace that could cross a newline, letting a redirection on one line take its path from the next. **The criterion is always the destination.** Read the reason above each pattern in `skill-gate.ts` before changing this table.
 

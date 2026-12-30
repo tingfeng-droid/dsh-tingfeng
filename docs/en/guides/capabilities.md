@@ -35,7 +35,7 @@ Each is its own Source plugin. Runtime memory, Project Documents and Memory Spac
 
 ## Layered strategy
 
-The bundled **Layered strategy** composes each turn: runtime memory stays resident; Project Documents and Memory Spaces are searched or recalled on demand; runtime capacity maintenance runs in the background. View the strategy and components under **Plugins → dsh-tingfeng**. 3.0 ships only this main strategy; the General strategy, Light context, Active capture and Scoped composition enhancements are removed (see [3.0 migration](./migration-3.0.md)). The strategy page keeps the Task Agent model choice for background tasks.
+The bundled **Layered strategy** composes each turn: runtime memory stays resident; Project Documents and Memory Spaces are searched or recalled on demand; runtime capacity maintenance runs in the background. View the strategy and components under **Plugins → dsh-tingfeng**. 3.0 ships this one main strategy. The strategy page lets you choose the Task Agent model used by background tasks.
 
 ## Long-term memory Provider
 
@@ -70,7 +70,7 @@ Task Agents follow the model DSH keeps for new sessions, the one picked last in 
 
 ## Storage root
 
-3.0 uses one global memory root, resolved as `dataDir` -> `MNEMON_DATA_DIR` -> `~/.mnemon`. Legacy `storageScope` and `customPacks` keys are accepted but ignored; runtime has no workspace or custom sub-libraries. External Provider namespaces (workspaces, users, banks, projects, containers, URIs) never change with the DSH workspace. Changing the data directory never migrates, merges or deletes a previous root. [Storage root](../reference/configuration.md#storage-scopes) describes the root, and the [storage model](../reference/storage-model.md) what it holds.
+3.0 uses one global memory root, resolved as `dataDir` -> `MNEMON_DATA_DIR` -> ``/.mnemon`. Legacy `storageScope` and `customPacks` keys are accepted but ignored; runtime has no workspace or custom sub-libraries. All memory spaces share one storage root, and namespaces never change with the current DSH working directory. Changing the data directory never migrates, merges or deletes a previous root. [Storage root](../reference/configuration.md#storage-scopes) describes the root, and the [storage model](../reference/storage-model.md) what it holds.
 
 ## What it does not do
 

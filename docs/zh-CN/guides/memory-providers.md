@@ -2,7 +2,7 @@
 
 **简体中文** | [English](../../en/guides/memory-providers.md) | [文档中心](../README.md)
 
-记忆空间保存 dsh-tingfeng 的长期记忆。3.0 只随附并支持本地 **Mnemon Native** Provider：它使用随包内置的 Mnemon CLI 0.2.10 与本地 SQLite，不需要全局安装 CLI，也不再随仓库发布或联邦多个外部 Provider。
+记忆空间保存 dsh-tingfeng 的长期记忆。3.0 只随附并支持本地 **Mnemon Native** Provider：它使用随包内置的 Mnemon CLI 0.2.10 与本地 SQLite，不需要全局安装 CLI，也不再随仓库附带其他 Provider 包或做多 Provider 联邦。第三方仍可按同一 Provider 子模块协议开发自己的 Provider 并配置到 `providers` 列表中。
 
 ## 能力矩阵
 
@@ -34,7 +34,7 @@ Mnemon Native 的上下文召回继续使用既有的有界证据与 `recallQual
 ## 运维边界
 
 - Mnemon CLI 已随包内置（0.2.10），仅当你想指定自己的构建时才需要 `cliPath`。
-- 备份与 Git 同步继续使用 Mnemon Pack 格式；ZIP 备份覆盖运行时记忆、项目档案与记忆空间的单一全局根目录内容。
+- 备份使用 ZIP（内部采用 Mnemon Pack 载荷格式），覆盖运行时记忆、项目档案与记忆空间所在的单一全局根目录；跨机器搬运记忆可用导出 ZIP 后在另一台机器「安全导入」合并。
 - Mnemon Native 的召回会记录操作日志并参考访问次数执行保留策略；网页直接检索与实体页查找使用只读快照。
 - 存储位于本地单一全局根目录，多 Space 检索、切换与隔离能力完整保留。
 

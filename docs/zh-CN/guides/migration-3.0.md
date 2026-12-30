@@ -19,7 +19,7 @@
 - `mnemon_remember`、`mnemon_forget`、`mnemon_link` 以及 `/mnemon` 的写入/删除、「一键存记忆」全部改为**机械直写**：不再派 LLM 写子代理改写正文；正文逐字节落库，不拆条、不加备注。
 - 未指定空间时固定写默认空间 `default`；`default` 写入分配 Z 短号并触发冷库索引防抖回调（`indexSync.debounceMs` 默认 `60000` ms 即 1 分钟，显式传值优先）；非 `default` 空间不分配 Z 短号。`mnemon_forget` 删除后释放对应短号并触发索引回调。
 - 「一键存记忆」保留 `#342` 幂等重放（同一 key 同内容重发不重复落库）、`writeEnabled` 门禁、8000 字正文上限与 200 字 key 上限，全流程模型调用次数为 0。
-- 网页手动按钮「记忆调和整理」（reconcile）与「空间简介维护」（maintainMetadata）按用户拍板保留。
+- 网页上的手动按钮「记忆调和整理」（reconcile）与「空间简介维护」（maintainMetadata）保留，只在你点击时调用任务模型运行。
 - 技能模块改为本地技能管理与本地技能包导入/导出（在 WebUI 技能管理页操作），不再有技能市场。
 
 <a id="retired-tools"></a>

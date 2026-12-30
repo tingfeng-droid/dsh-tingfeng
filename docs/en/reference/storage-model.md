@@ -66,12 +66,9 @@ Sharing does not broadcast conversations or files. Mnemon-enabled agents can sha
     +-- runtime-index.json        # the runtime entries the last export carried; excluded from Mnemon Packs
     +-- review-ledger.json        # reconciliation proposals awaiting a decision; 0600; excluded from Mnemon Packs
     +-- memory-providers.json     # third-party connection control plane; 0600; excluded from Mnemon Packs
-    +-- sync-git.json             # Git sync configuration; 0600 when it holds a token; excluded from Mnemon Packs
-    +-- sync/
-        +-- git/                  # disposable Git mirror of the sync branch; never a Pack component
 ```
 
-`dataDir` selects this whole root (falling back to `MNEMON_DATA_DIR` and then `~/.mnemon`), not just the Mnemon databases; [Storage root](./configuration.md#storage-scopes) describes the single global root. The opt-in `runtimeUserScope=global` is the sole split-root exception: Runtime reads USER.md from the default global root while MEMORY.md and every other component remain in the configured data directory. Workbench views and session cwd are workspace context only, not storage roots: workbench tasks use the inspected workspace, and conversation tools and lifecycle hooks use their owning session's cwd and pinned View. Host path resolution never creates files or changes old roots.
+`dataDir` selects this whole root (falling back to `MNEMON_DATA_DIR` and then ``/.mnemon`), not just the Mnemon databases; [Storage root](./configuration.md#storage-scopes) describes the single global root. The opt-in `runtimeUserScope=global` is the sole split-root exception: Runtime reads USER.md from the default global root while MEMORY.md and every other component remain in the configured data directory. Workbench views and session cwd are workspace context only, not storage roots: workbench tasks use the inspected workspace, and conversation tools and lifecycle hooks use their owning session's cwd and pinned View. Host path resolution never creates files or changes old roots.
 
 The files under `state/`:
 
@@ -230,7 +227,7 @@ Third-party visibility is determined by its provider scope, such as service plus
 
 ## Skills
 
-Skills manages files DSH already reads; it never joins a turn's View. The skills themselves stay in DSH's skill roots — `<project>/.dsh/skills`, `<project>/.agents/skills`, `$DSH_HOME/skills` (`~/.dsh/skills`) and `$DSH_AGENTS_HOME/skills` (`~/.agents/skills`) — and every write to them is fenced by the file's SHA-256. Local management keeps only backups, staged imports and trash under its data folder:
+Skills manages files DSH already reads; it never joins a turn's View. The skills themselves stay in DSH's skill roots — `<project>/.dsh/skills`, `<project>/.agents/skills`, `$DSH_HOME/skills` (``/.dsh/skills`) and `$DSH_AGENTS_HOME/skills` (``/.agents/skills`) — and every write to them is fenced by the file's SHA-256. Local management keeps only backups, staged imports and trash under its data folder:
 
 | Path | Holds | Kept |
 |---|---|---|
@@ -252,7 +249,6 @@ Mnemon Native preserves `temporal`, `semantic`, `causal`, and `entity` relations
 | Documents | `documents/index.json` + managed Markdown | excerpts, search ranking, status aggregation |
 | Mnemon Native catalog | `data/.dsh-memory-bodies.json` + on-disk Stores | Web status aggregation |
 | Third-party connections | `state/memory-providers.json` | redacted provider capabilities and status |
-| Git sync configuration | `state/sync-git.json` | `state/sync/git` mirror; the configured remote branch |
 | Machine identity | `state/machine.json`: the id, the name, and `labelSource` (`hostname` follows the host name, `custom` was typed) | the `machine` field of an export and of a sync status |
 | Cross-machine deletions | `state/tombstones.json` | `state/runtime-index.json`, which is what a later export diffs against |
 | Reconciliation proposals | `state/review-ledger.json` | the review card; an accepted proposal is applied to the Sources, never to the ledger |

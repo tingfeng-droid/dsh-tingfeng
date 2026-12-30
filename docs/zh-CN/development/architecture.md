@@ -39,9 +39,9 @@ Memory Spaces **自己定义内部 Fiber 与 Provider 协议**。每个 Provider
 
 存储布局属于根包的 Host 基础设施。3.0 起存储固定为单一全局根目录：优先 `dataDir`，其次 `MNEMON_DATA_DIR`，默认 `os.homedir()` 下的 `.mnemon`；旧 `storageScope`、`customPacks` 配置仅兼容解析并忽略，不再按工作区拆分成多个独立库。Core 传递操作范围并执行 View 权限约束；文件系统路径归一化、环境变量与用户目录默认值留在 Host，不新增存储贡献 API 或独立发布包。
 
-Host 将解析后的单一根目录交给各默认 Source。Source 继续拥有自己的格式、事务和 Provider 状态；旧用户原有的 `~/.mnemon/workspaces` 文件不会被删除。会话来源过滤 `excludedWorkspaces` 仍保留；同一 Mnemon Native Provider 下多个记忆空间的列举、启停、隔离与检索/合并能力完整保留。设置和只读清单使用同一解析器。
+Host 将解析后的单一根目录交给各默认 Source。Source 继续拥有自己的格式、事务和 Provider 状态；旧用户原有的 ``/.mnemon/workspaces` 文件不会被删除。会话来源过滤 `excludedWorkspaces` 仍保留；同一 Mnemon Native Provider 下多个记忆空间的列举、启停、隔离与检索/合并能力完整保留。设置和只读清单使用同一解析器。
 
-Host 复制或统计 Source 的文件时（Mnemon Pack、Git 同步和状态页的存储清单），从该 Source 的 `./contracts` 读取其文件名、锁文件与解析器：
+Host 复制或统计 Source 的文件时（Mnemon Pack（ZIP 备份）和状态页的存储清单），从该 Source 的 `./contracts` 读取其文件名、锁文件与解析器：
 
 - Runtime：目录、文件与锁文件，以及其控制器写入 USER.md/MEMORY.md 所用的投影与字节计数；
 - Documents：目录、索引解析器与锁文件；
@@ -59,7 +59,7 @@ Host 复制或统计 Source 的文件时（Mnemon Pack、Git 同步和状态页�
 | `dsh-tingfeng-source-skills` | 以文件哈希为界的 DSH 技能文件夹与本地版本/本地技能包导入导出 | 无：只用于管理；技能经由 DSH 自带的 `skill` 工具进入模型 |
 | `dsh-tingfeng-strategy-default-three-tier` | 不存储记忆 | 分层策略：选择三种角色，分配投影、route 与 action |
 
-唯一随附的 Provider 插件包是 `dsh-tingfeng-provider-mnemon-native`。Provider 运行在 Memory Spaces **内部**，负责存储/检索驱动，不是 Core 的新贡献种类；3.0 裁掉了多 Provider 联邦与外部 Provider 插件。Git、Notion、健康记录通常应实现 Source；不同的组合方式应实现 Strategy。
+唯一随附的 Provider 插件包是 `dsh-tingfeng-provider-mnemon-native`。Provider 运行在 Memory Spaces **内部**，负责存储/检索驱动，不是 Core 的新贡献种类；3.0 不再随附 Mnemon Native 以外的 Provider 包，也不再做多 Provider 联邦；但 Provider 子模块接口保留，第三方 Provider 插件仍可通过 `providers` 配置挂载。Git、Notion、健康记录通常应实现 Source；不同的组合方式应实现 Strategy。
 
 未加扩展的分层策略对同一默认角色出现多个实例报歧义错误，不按加载顺序猜测；3.0 已移除通用策略、轻量上下文、主动记录与范围组合增强，不再有 `strategy-scoped` 组合方式。Core 只执行有界贡献与预算/权限校验，不理解具体策略的业务语义。
 
@@ -152,7 +152,7 @@ Host 交给页面的是限定实例的管理客户端与脱敏元信息，不是
 - WebUI 依据 Host 返回的可写 settings snapshot 判断产品能力，不再根据传输位置猜测权限；设置通道不可用时会显示明确诊断，而不是空白页。
 - WebUI 不直接读取 SQLite、启动进程、调用远程 Provider 或指定任意更新命令；Provider 网络访问只发生在 Host。
 - worker 使用 persona、工具白名单与 `maxDepth: 1`。固定结果工具仅接受当前子任务的可撤销请求 ID，并按每次操作的 schema 校验结果。
-- 「存入记忆」、记忆工具写入与 `/mnemon` 写入已改为机械直写：不经过 LLM 写手，正文逐字落库；仍受 `writeEnabled` 门禁、长度上限、幂等重放 Map 与空间权限检查约束。手动「记忆调和整理」与「空间简介维护」按用户批准保留，并只在各自限定的任务权限内运行。
+- 「存入记忆」、记忆工具写入与 `/mnemon` 写入已改为机械直写：不经过 LLM 写手，正文逐字落库；仍受 `writeEnabled` 门禁、长度上限、幂等重放 Map 与空间权限检查约束。手动「记忆调和整理」与「空间简介维护」只在用户主动点击时运行，并限制在各自的任务权限内。
 - 查询、候选、档案正文与历史记忆全部按不可信数据处理。
 
 ## 使用兼容与未来演进

@@ -35,7 +35,7 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 
 ## 分层策略
 
-每一轮由随附的**分层策略**组合：运行时记忆常驻；按需检索项目档案、召回记忆空间；执行运行时容量维护。策略与组件在 **插件 → 可组合记忆** 中查看，3.0 只随附这一种主策略；原通用策略、轻量上下文、主动记录与范围组合增强已移除（详见 [3.0 迁移说明](./migration-3.0.md)）。策略页面保留后台任务使用的任务 Agent 模型选择。
+每一轮由随附的**分层策略**组合：运行时记忆常驻；按需检索项目档案、召回记忆空间；执行运行时容量维护。策略与组件在 **插件 → 可组合记忆** 中查看，3.0 随附这一种主策略；策略页面可以配置后台任务使用的任务 Agent 模型。
 
 ## 长期记忆 Provider
 
@@ -43,7 +43,6 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 
 - 存储固定为单一全局根目录：优先 `dataDir`，其次 `MNEMON_DATA_DIR`，默认 `os.homedir()` 下的 `.mnemon`。
 - 同一 Provider 下的多个记忆空间可以分别启停、按空间检索并合并结果；空间之间保持隔离。
-- 旧配置里的 `storageScope`、`customPacks` 只做解析兼容，运行时忽略。参见 [Provider 指南](./memory-providers.md)。
 
 ## 谁在工作
 
@@ -54,7 +53,7 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 - **Agent 查询**：根据有界的召回证据作答；
 - **整理名称与说明**：为每个选中的空间运行一个标题与说明任务；
 - **新空间的 Provider（智能选择）**：只有规则留下多个候选时才调用模型；
-- **手动记忆调和整理与空间简介维护**：网页上由你手动点击的入口，按用户批准保留。
+- **手动记忆调和整理与空间简介维护**：网页上由你手动点击的入口，只在你主动点击时运行。
 
 任务 Agent 默认跟随 DSH 新会话的模型，即最近一次在任意会话中选择的模型。分层策略页面“后台任务”中的**任务 Agent 模型**也可以改为跟随发起该工作的会话，或自定义 Provider 与模型，见[配置参考](../reference/configuration.md#后台任务-agent-的模型路由)。任务相互隔离，失败只显示在对应的空间或操作上，不会阻塞整个页面。
 
@@ -70,7 +69,7 @@ dsh-tingfeng 是 DeepSeek Harness（DSH）的记忆系统。它不把所有知�
 
 ## 存储根目录
 
-3.0 使用单一全局记忆根目录，解析顺序为 `dataDir` -> `MNEMON_DATA_DIR` -> `~/.mnemon`。旧的 `storageScope` 与 `customPacks` 键会被接受但忽略；运行期没有按工作区或自定义拆分的子库。外部 Provider 的命名空间（workspace、user、bank、project、container、URI）不会随 DSH 工作区改变。切换数据目录不会迁移、合并或删除原来的根目录。单一全局根的说明见[存储根目录](../reference/configuration.md#storage-scopes)，根目录中保存什么见[存储模型](../reference/storage-model.md)。
+3.0 使用单一全局记忆根目录，解析顺序为 `dataDir` -> `MNEMON_DATA_DIR` -> `~/.mnemon`。旧的 `storageScope` 与 `customPacks` 键会被接受但忽略；运行期没有按工作区或自定义拆分的子库。所有记忆空间共用同一存储根目录，命名空间不随 DSH 工作区目录切换而变化。切换数据目录不会迁移、合并或删除原来的根目录。单一全局根的说明见[存储根目录](../reference/configuration.md#storage-scopes)，根目录中保存什么见[存储模型](../reference/storage-model.md)。
 
 ## 明确不做什么
 

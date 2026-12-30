@@ -4,6 +4,12 @@
 
 For an existing installation, start with [Compatibility and upgrades](../reference/compatibility.md). Notes below describe their named releases; old UI and benchmark results are not current capability claims.
 
+## v3.0
+
+- [v3.0.0: A smaller tool surface and verbatim memory writes](./v3.0.0.md)
+
+> Release notes for 1.x–2.x are recorded in the root [CHANGELOG](../../../CHANGELOG.md).
+
 ## v0.5
 
 - [v0.5.40: Same-turn Document Editing and Published RC1 Support](./v0.5.40.md)

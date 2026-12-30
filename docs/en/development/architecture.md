@@ -37,9 +37,9 @@ Like a Spring Boot starter, the default distribution chooses dependencies and ex
 
 Storage layout is part of the root package's Host infrastructure. Since 3.0 storage is fixed at one global root: `dataDir` first, then `MNEMON_DATA_DIR`, defaulting to `.mnemon` under `os.homedir()`; legacy `storageScope` and `customPacks` keys are accepted for compatibility and ignored, with no per-workspace stores. Core carries the operation scope and enforces View authority; filesystem canonicalization and environment/home defaults stay in Host code, without a storage contribution API or a separate package.
 
-The Host passes the resolved single root to each default Source. Sources continue to own their formats, transactions and Provider state; old user files under `~/.mnemon/workspaces` are never deleted. Session source filtering (`excludedWorkspaces`) remains; multiple Memory Spaces under the same Mnemon Native Provider keep full listing, activation, isolation, recall and merge behavior. Settings and read-only inventory use the same resolver.
+The Host passes the resolved single root to each default Source. Sources continue to own their formats, transactions and Provider state; old user files under ``/.mnemon/workspaces` are never deleted. Session source filtering (`excludedWorkspaces`) remains; multiple Memory Spaces under the same Mnemon Native Provider keep full listing, activation, isolation, recall and merge behavior. Settings and read-only inventory use the same resolver.
 
-Where the Host copies or counts a Source's files, as a Mnemon Pack, Git sync and the storage inventory on the Status page do, it takes each Source's file names, locks and parsers from that Source's `./contracts`:
+Where the Host copies or counts a Source's files, as a Mnemon Pack (ZIP backup) and the storage inventory on the Status page do, it takes each Source's file names, locks and parsers from that Source's `./contracts`:
 
 - Runtime: its directory, files and lock, and the USER.md/MEMORY.md projection and byte count its controller writes;
 - Documents: its directory, index parser and lock;
@@ -57,7 +57,7 @@ Only the Pack's own checks of an incoming file stay in the Host: the entries of 
 | `dsh-tingfeng-source-skills` | DSH skill folders under a hash fence, local versions and local skill-pack import/export | None: management-only; skills reach the model through DSH's own `skill` tool |
 | `dsh-tingfeng-strategy-default-three-tier` | No memory storage | The Layered strategy: selects the three roles and allocates projection/routes/actions |
 
-The only bundled Provider plugin package is `dsh-tingfeng-provider-mnemon-native`. A Provider runs *inside* Memory Spaces as its storage/retrieval driver, not as a new Core contribution; 3.0 removed multi-Provider federation and external Provider plugins. A Git/Notion/health plugin should normally be a Source; an alternate way to combine them is a Strategy.
+The only bundled Provider plugin package is `dsh-tingfeng-provider-mnemon-native`. A Provider runs *inside* Memory Spaces as its storage/retrieval driver, not as a new Core contribution; 3.0 no longer bundles Provider packages other than Mnemon Native or federates multiple Providers, but the Provider child-module interface remains and third-party Provider plugins can still be mounted via the `providers` configuration. A Git/Notion/health plugin should normally be a Source; an alternate way to combine them is a Strategy.
 
 The unextended Layered strategy rejects duplicate roles rather than guessing by load order; 3.0 removed the General strategy, Light context, Active capture and Scoped composition enhancements, and `strategy-scoped` composition no longer exists. Core only enforces bounded contributions and the budget/authority contract.
 

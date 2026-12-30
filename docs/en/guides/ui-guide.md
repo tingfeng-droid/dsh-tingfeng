@@ -237,15 +237,14 @@ Expand the Mnemon Native card. **Manage embedding settings in DSH** makes the sa
 **Storage** names the components that keep their data in its directory; each name opens that component's page.
 
 - [Storage root](../reference/configuration.md#storage-scopes) explains the single global root and its compatibility rules.
-- **Memory reconciliation** merges what two machines wrote differently; **Check remote** under **Git sync** leads here. **Reconcile** asks an agent for a plan, **What to accomplish** states your goal, and only an accepted plan is applied, all of it or the operations you tick. [Memory reconciliation](./operations.md#memory-reconciliation) explains each step.
-- **Data directory**: **Default** or **Custom**, and the row shows the one directory memory uses. Default is `MNEMON_DATA_DIR` or `~/.mnemon`. Custom opens a field for an absolute path or one starting with `~/`; that path is the single global storage root. An empty field waits for a path; choosing **Default** is how you return to the default. On hosts with a native DSH chooser, **Choose directory** fills the same draft; cancellation changes nothing, and saving still requires **Apply**. Other hosts keep the manual field.
+- **Memory reconciliation** tidies up duplicate or outdated local runtime memory. **Reconcile** asks a model for a set of proposed edits — you can state a goal such as "keep short wording" — and nothing is written until you review and accept it. See [Memory reconciliation](./operations.md#memory-reconciliation).
+- **Data directory**: **Default** or **Custom**, and the row shows the one directory memory uses. Default is `MNEMON_DATA_DIR` or ``/.mnemon`. Custom opens a field for an absolute path or one starting with ``/`; that path is the single global storage root. An empty field waits for a path; choosing **Default** is how you return to the default. On hosts with a native DSH chooser, **Choose directory** fills the same draft; cancellation changes nothing, and saving still requires **Apply**. Other hosts keep the manual field.
 - **Apply** applies the data directory and states the consequence: memory reads and writes the new location, and existing data is never moved, merged or deleted.
 
 **Backup and migration: an exported ZIP previewed before a safe import**
 
 **Backup and migration** exports the current data directory as a ZIP, with the components Storage names, and never includes third-party Provider data or credentials. Importing first shows a verified preview of what the ZIP contains; **Safe import** merges it into the current directory. See [backup and recovery](./operations.md#backup-and-recovery).
 
-**Git sync** publishes that same payload to a Git repository and pulls it on another machine. Its switch sits under **Storage** and is off by default; switched on, the row opens one card in the order it is set up: **Repository**, a GitHub sign-in or an address; **Sync**, with **Sync now** and **Check remote**; **Automatic sync**; **Backup history**; and **Advanced**. [Git repository sync](./operations.md#git-repository-sync) explains each part, and [seeing every machine's backups and differences](./operations.md#seeing-every-machines-backups-and-differences) covers **Check remote** and the history.
 
 ### Interface
 

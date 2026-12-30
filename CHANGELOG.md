@@ -3,8 +3,28 @@
 本文件记录每个发布版本对**使用者**有影响的变化。实现细节与踩坑记录在
 [配置参考](docs/zh-CN/reference/configuration.md)、[README](README.zh-CN.md) 与提交历史里。
 
-版本号从 0.11.0 起，主包与 18 个官方插件**拉齐为同一版本**。此前的插件各自独立编号
-（0.5.x），与主包（0.6.2）并不对应。
+自 3.0.0 起，主包 `dsh-tingfeng` 与随附的 6 个子包统一为同一版本号（2.x 时期为 9 个子包，更早版本的编号规则见各历史条目）。3.0.0 起的版本要点同时收录于 docs 下的发布说明。
+
+## 3.0.0
+
+**精简架构与工具面：固定 7 个记忆工具、记忆写入全部改为逐字直写（不调模型改写）、默认纯本地融合检索、单一全局存储根目录，适配 DSH ≥ 0.3.0。**
+
+### 改了什么
+
+- **运行环境与包结构**：支持 DSH `>=0.3.0`（含 0.4.x 预发布版），不再支持 DSH 0.2.x；Node.js 要求 `>=22.13.0`。Starter 只保留主包 `dsh-tingfeng` 与 6 个子包：`provider-mnemon-native`、`source-documents`、`source-memory-spaces`、`source-runtime`、`source-skills`、`strategy-default-three-tier`；原通用策略、轻上下文策略、范围组合策略及增强包不再随附。Mnemon CLI（0.2.10）随包内置，无需全局安装。
+- **固定 7 个模型工具**：`mnemon_recall`、`mnemon_remember`、`mnemon_forget`、`mnemon_link`、`mnemon_runtime_memory`、`mnemon_document_search`、`mnemon_document_manage`（文档新建并入 `mnemon_document_manage` 的 `action: 'create'`）。
+- **记忆写入零模型改写**：`mnemon_remember`、`mnemon_forget`、`mnemon_link`、`/mnemon` 的写入/删除命令与网页「存入记忆」全部改为直接落库，正文逐字保真，不派 LLM 写子代理。未指定空间时写入 `default`。
+- **本地融合检索**：记忆空间默认使用本地旁路 SQLite（FTS5 词法、精确标签、关系与时间等信号）做融合排序与 MMR 去重，旁路库只读打开主库；未配置向量模型或向量调用失败时回退纯本地融合结果，关闭向量时不请求本机 11434 端口。可选配置 Ollama 或 OpenAI 兼容端点做向量检索与重排（`protocol: auto/ollama/openai`）。只读检索命令带 `--readonly` 并受并发上限控制；候选先用摘要（`--brief`）初筛再补全文。
+- **单一全局记忆库**：存储根固定为 `dataDir` → `MNEMON_DATA_DIR` → `~/.mnemon`。旧的 `storageScope` 与 `customPacks` 仅兼容解析并忽略（日志提示一次），旧磁盘数据不删除也不迁移。
+- **移除的后台与外围模块**：后台空闲审查（`idleReview`）定时器与复盘委派、Git 仓库同步（含 GitHub OAuth 登录与 `sync` RPC 通道）、多 Provider 联邦、技能自进化/回测草案与外部技能市场均不再提供。热记忆/记忆空间写入不再要求会话先固定某个 View。保留 ZIP 导出与「安全导入」合并用于跨机备份迁移，保留手动「记忆整理」与「空间简介维护」按钮（手动点击才调用任务模型）。
+- **高级运维命令包装**：提供终端包装脚本 `mnemon-advanced.cmd`（Windows）或 `.sh`（POSIX），用于通过终端执行 `show <id>` 等高级子命令（默认在 `<dataDir>/tools/mnemon-fallback/`）。
+- **可选的记忆卫生功能（默认关闭）**：`shortIds` 为 `default` 空间条目维护 `Z001` 式短号（插件删除或索引重建时清理失效映射，号段 `next` 不复用）；`indexSync` 在指定文件标记区自动生成索引表（默认防抖 `debounceMs: 60000`，即 1 分钟，写盘前三道自检）；`skillGate` 拦截记忆写入与 4 个规则/记忆文件直到本会话调用过 `skill` 工具读技能。
+
+### 升级须知
+
+- 从 2.x 升级必须先升级 DSH 到 0.3.x / 0.4.x，并阅读 [3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)。
+- 不要把包内 `cordis.patch.yml` 的 `insert` 块复制到 Profile 的 `cordis.patch.yml`；如 Profile 的 `package.json`（`dependencies` 与 `dsh.profile.bundles`）或 `cordis.patch.yml` 里还单独声明了已移除的旧策略包，请删掉对应行并重启。
+- Git 仓库同步已移除：之前靠 Git 分支同步两台机器的用户，请改用插件页「存储 → 备份与迁移」导出 ZIP、在另一台机器用「安全导入」合并。
 
 ## 2.0.2
 

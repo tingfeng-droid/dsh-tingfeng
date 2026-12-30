@@ -19,7 +19,7 @@ Web profile 的 patch 通常是 `~/.dsh/profiles/web/cordis.patch.yml`。旧宿�
 | 界面位置 | 设置 | 保存为 |
 |---|---|---|
 | 记忆组合 | 主策略；每个记忆来源各一个开关；各组件声明的选项 | `memoryView.strategyTypeId` 与 `memoryView.entries.<entry>.config`；组件的开关状态由 DSH 插件管理器写为对应 Entry 的 `disabled` 行 |
-| 存储 | 数据目录、备份与迁移；Git 同步开关 | `dataDir`、`syncEnabled` |
+| 存储 | 数据目录、备份与迁移 | `dataDir` |
 | 界面 | 记忆系统入口、回合记忆栏、存入记忆按钮 | `displayMode`、`conversationInteraction.turnBar`、`conversationInteraction.saveAction` |
 | 运行时记忆页面 | 用户画像范围 | `runtimeUserScope` |
 | 记忆空间页面 | 记忆 Provider；Mnemon Native 嵌入（自动、Ollama 或 OpenAI 兼容） | `state/memory-providers.json` 中的 Provider 注册表；`embedding` |
@@ -104,7 +104,7 @@ mnemon:
 | `runtimeMemory.memoryLimitBytes` | `10240` | 1–1048576 字节 | 完整 `MEMORY.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.userLimitBytes` | `4096` | 1–1048576 字节 | 完整 `USER.md` 投影的 UTF-8 字节上限 |
 | `runtimeMemory.maintenanceMaxTokens` | `8192` | 1–1000000 tokens | Runtime 迁移与压缩 worker 的完成 token 预算；不改变元信息维护预算 |
-| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai）+ timeoutMs/circuitCooldownMs | 开启且 model 非空时，Host 向 Mnemon CLI 子进程注入 endpoint/模型/密钥/协议，并可经同一端点对 P2 本地融合候选重排；model 为空视为未配置并 fail-open 回本地融合顺序。超时、HTTP 失败或维度不一致会打开冷却熔断并原样返回本地融合结果；apiKey 不出现在诊断信息中，外发文本会脱敏。关闭（默认）时剥离继承的 `MNEMON_EMBED_*` 并注入快速失败端点，不发起云端 HTTP 请求也不创建向量 sidecar 文件。`granite-embedding:278m`、`nomic-embed-text` 仅作用户示例，不是硬编码默认值 |
+| `embedding` | `{ enabled: false, endpoint: http://localhost:11434, model: '', apiKey: '', protocol: auto, timeoutMs: 3000, circuitCooldownMs: 60000 }` | enabled + HTTP(S) endpoint + model + 可选 apiKey + protocol（auto/ollama/openai）+ timeoutMs/circuitCooldownMs | 开启且 model 非空时，Host 向 Mnemon CLI 子进程注入 endpoint/模型/密钥/协议，并可经同一端点对 本地融合检索候选重排；model 为空视为未配置并 fail-open 回本地融合顺序。超时、HTTP 失败或维度不一致会打开冷却熔断并原样返回本地融合结果；apiKey 不出现在诊断信息中，外发文本会脱敏。关闭（默认）时剥离继承的 `MNEMON_EMBED_*` 并注入快速失败端点，不发起云端 HTTP 请求也不创建向量 sidecar 文件。`granite-embedding:278m`、`nomic-embed-text` 仅作用户示例，不是硬编码默认值 |
 | `memoryTopology.layers.<id>.enabled` | 三个默认层为 `true` | boolean | 旧版记忆层标记。记忆组合中 Source 的开关会打开或关闭它的 DSH Entry，并同时恢复这个标记；读不到组件时才使用它。关闭 Source 不会删除或迁移数据 |
 | `memoryTopology.layers.<id>.participation` | 每层各自的默认值 | `recall`、`write`、`projection`、`maintenance` 分别取 `off` / `manual` / `automatic` | 分层策略下每一层如何参与各类工作 |
 | `memoryView.strategyTypeId` | 未设置 | Strategy type id，例如 `default-three-tier` | 当前选择的主策略，由**主策略**选择器写入，优先于 `memoryTopology.strategyId` |
@@ -133,7 +133,6 @@ mnemon:
 | `displayMode` | `sidebar` | `sidebar` / `builtin`；兼容旧值 `buildin` | 记忆系统入口：独立 Sidebar 或会话内标签页，共用同一工作台；旧拼写自动迁移为 `builtin` |
 | `tabEnabled` | `true` | boolean | 是否挂载所选入口和工作台；关闭后 Host RPC、命令和 Agent 工具保持注册 |
 | `writeEnabled` | `true` | boolean | 是否暴露语义写工具、写 RPC 和写命令 |
-| `syncEnabled` | `false` | boolean | 本机是否同步到 Git 仓库。默认关闭，关闭时保持沉默：存储页那一行只有标题与开关，不读取状态，也不执行 Git 命令。仓库、分支、目录、提交身份、令牌与自动同步间隔（`autoBackupMinutes`）保存在 `state/sync-git.json`，不在这里 |
 | `taskAgentModel` | `{ mode: inherit }` | `inherit` / `fixed`；`followConversation`：boolean | 独立任务 Agent 的模型路由：`inherit`（**跟随全局**）、`inherit` 加 `followConversation: true`（**跟随会话**），或必须同时保存 `provider` 与 `model` 的 `fixed`（**自定义**）。见[后台任务 Agent 的模型路由](#后台任务-agent-的模型路由) |
 | `remoteAccess` | `read-only` | `read-only` / `trusted-host` | 非 loopback Mnemon 管理授权，仅启动时读取，由 API Gateway 映射执行 |
 | `conversationInteraction.turnBar` | `true` | boolean | 回复下方的回合记忆栏，立即生效 |
@@ -141,7 +140,6 @@ mnemon:
 
 所有值都保存在 `mnemon` 条目下并实时生效：界面的 `mnemon-ui` 设置保存为 `conversationInteraction`，记忆组合保存为 `memoryView`。存储根只会在新运行图初始化成功后原子切换。
 
-Git 同步的默认提交者跟随 Host 在 `state/sync/git` 中解析的 Git 身份；`state/sync-git.json` 中的自定义身份优先。旧的占位姓名/邮箱组合也跟随 Git，只有未配置的字段才使用占位值。优先级与作者被拒绝后的恢复步骤见 [Git 仓库同步](../guides/operations.md#git-仓库同步)。
 
 ### Runtime Memory 容量与维护预算
 
@@ -311,7 +309,7 @@ DSH 的实时模型目录会报告各模型的输入模态，选择器为支持�
 
 冷库条目在 Mnemon 里用 36 位 UUID 寻址，而每次改写都会换一个新的 UUID——CLI 没有 update，改写就是新行加软删除旧行。把 UUID 当作日常检索入口并不成立：它既背不下来，也会在条目被整理后失效。
 
-**短编号**给每条一个 `Z001` 这样的把手。**它是当前行的指针，不是稳定身份**：改写会分配新号并作废旧号，删除会让号作废且**不回收**——复用号码会让历史对话里的 `Z015` 指到别的条目。
+**短编号**给每条一个 `Z001` 这样的把手。**它是当前行的指针，不是稳定身份**：新建 `default` 条目时分配新号；用插件删除条目或索引重建时，指向已不存在条目的映射会被清理。发号计数器 `next` 只增不减，**空出来的号码不会自动发给新条目**；若希望改写前后沿用同一编号，可在写新删旧之间把原编号改指新 UUID。
 
 | 键 | 默认值 | 范围 | 含义 |
 |---|---:|---|---|
@@ -319,7 +317,7 @@ DSH 的实时模型目录会报告各模型的输入模态，选择器为支持�
 | `shortIds.prefix` | `Z` | 非空字符串 | 编号前缀 |
 | `shortIds.digits` | `3` | 1–9 | 编号数字位数，不足补零 |
 
-编号表保存在存储根目录的 `short-ids.json`，与 `runtime/`、`documents/`、`skills/` 同层，**位于 Packs 与 Git 同步之外**：两台机器对同一条目持有不同编号是允许的。宿主升级替换的是包目录，不触及这个文件。
+编号表保存在存储根目录的 `short-ids.json`，与 `runtime/`、`documents/`、`skills/` 同层，**不包含在 ZIP 备份包内**：两台机器对同一条目持有不同编号是允许的。宿主升级替换的是包目录，不触及这个文件。
 
 ### 编号如何被识别
 
@@ -354,7 +352,7 @@ mnemon:
 | `indexSync.summary.maxChars` | `60` | 10–200 | 单条摘要字符上限 |
 | `indexSync.summary.maxInputChars` | `800` | — | 送去摘要的正文前缀长度 |
 
-静默期不是固定间隔而是**推迟写入**：一轮整理合并六条会写六次，若每次都落盘就是同一个文件重写六遍、中间状态被人读到五遍。等库安静下来再写一次。需要立刻读取索引的调用方不走这条路径，它直接写并取消计时器。
+静默期不是固定间隔而是**推迟写入**：一轮整理合并六条会写六次，若每次都落盘就是同一个文件重写六遍、中间状态被人读到五遍。等库安静下来再写一次。需要立刻读取索引的调用方通过 `flush()` 立即写并取消计时器。注意：触发防抖的入口是插件写入/删除 `default` 空间（含 `mnemon_remember`/`mnemon_forget`、`/mnemon` 写入命令、网页「存入记忆」）与宿主启动；直接用 Mnemon CLI 写删库不会触发防抖回调。
 
 ### 三道写前自检
 
@@ -392,20 +390,25 @@ mnemon:
 | `skillGate.enabled` | `false` | boolean | 是否启用 |
 | `skillGate.instruction` | 空 | ≤600 字符 | 自定义拒绝提示；空用内置英文 |
 
-行为是**每个回合拦第一次、同一回合的第二次放行**。硬拦到底会让回合卡死，而卡死之后没人知道卡在哪里；拦一次已经改变了下一步动作，这正是它想要的效果。每个回合重新生效，不是每个会话一次——会话拉长之后技能早已不在上下文里。
+行为是**读到技能即放行**：当前会话一旦调用 `skill` 工具读取过技能，之后本会话内的写入都不再拦截。只有在还没读到技能时，才按「每个模型 turn 拦第一次、同一 turn 重试放行」兜底——DSH 的 turn 是模型循环的一轮而非一个用户回合，早期按 turn 反复重新拦截会让「读一次技能」只管一轮、表现为一直不给写，因此改为会话级读到后放行。
 
-**只拦写**：`mnemon_recall`、`mnemon_document_search`、`mnemon_document_search` 等读取永不拦。**只拦四个文件**：运行时记忆的两份投影与两份规则文件；其他路径的 `write`/`edit` 一律放行，临时文件是最常见的写。
+**只拦写入，且管两类目标**：
+- **4 个记忆/文档写入工具**：`mnemon_runtime_memory`、`mnemon_remember`、`mnemon_forget`、`mnemon_document_manage`。读取类工具（如 `mnemon_recall`、`mnemon_document_search`）永不拦。
+- **4 个规则与记忆投影文件**：运行时记忆的两份投影（`.mnemon/runtime/MEMORY.md`、`.mnemon/runtime/USER.md`）和两份规则文件（`~/.agents/AGENTS.md`、`~/.dsh/AGENTS.md`）。其他路径的 `write`/`edit` 一律放行，临时文件不受影响。
 
+命令行写入同样受管，判据是**目的地**而不是「命令里提到了文件名」：
+
+> 下表中的 `<被守护文件>` 指上面列出的 4 个规则/投影文件之一。
 命令行写入同样受管，判据是**目的地**而不是「命令里提到了文件名」：
 
 | 命令 | 结果 | 原因 |
 |---|---|---|
-| `cp <索引> /tmp/bak` | 放行 | 目标是临时目录，源不是目的地 |
-| `cat <索引> > /tmp/x` | 放行 | 同上 |
-| `sed -n '1,20p' <索引>` | 放行 | `-n` 只打印 |
-| `echo x > <索引>` | 拦 | 目的地是被守护文件 |
-| `cp /tmp/x <索引>` | 拦 | 目的地是被守护文件 |
-| `sed -i 's/a/b/' <索引>` | 拦 | 就地改写 |
+| `cp <被守护文件> /tmp/bak` | 放行 | 目标是临时目录，源不是目的地 |
+| `cat <被守护文件> > /tmp/x` | 放行 | 同上 |
+| `sed -n '1,20p' <被守护文件>` | 放行 | `-n` 只打印 |
+| `echo x > <被守护文件>` | 拦 | 目的地是被守护文件 |
+| `cp /tmp/x <被守护文件>` | 拦 | 目的地是被守护文件 |
+| `sed -i 's/a/b/' <被守护文件>` | 拦 | 就地改写 |
 
 **这是这个功能最容易被改错的地方。** 早期版本按「命令里是否出现文件名」判断，于是备份索引这种日常操作被拒；随后补齐 Windows 动词时又把路径参数一律当目标，导致读取命令被拒；最后是重定向取目的地时用了可跨行的空白模式，多行脚本里前一行的重定向会取到后一行的路径。**判据始终是「目的地是谁」**，请在改这张表之前先读 `skill-gate.ts` 里各条正则上方的理由。
 
@@ -425,7 +428,7 @@ mnemon:
 
 每个子 Agent 都通过固定注册的同一个 `mnemon_subagent_result` 工具交回结果，并带上为它签发的可撤销 `requestId`：子 Agent 返回 `{ requestId, result }`，Host 按该操作的 schema 校验 `result`，拒绝过期或其他子任务提交的结果。
 
-3.0 已移除后台空闲复盘（idleReview）引擎；旧配置中的 `idleReview*` 键不会启动任何后台复盘。
+记忆写入与归档整理以模型当轮显式调用或网页手动操作为主；后台不再运行空闲复盘定时器（兼容规则见上文配置表）。
 
 ## 只读配置
 

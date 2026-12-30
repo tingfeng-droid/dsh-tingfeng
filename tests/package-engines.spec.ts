@@ -45,8 +45,19 @@ describe('3.0.0 package metadata and runtime gates', () => {
     for (const version of ['0.2.1', '0.2.0', '0.2.1-rc.1']) {
       expect(satisfies(version, range, { includePrerelease: true }), version).toBe(false)
     }
-    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-app-boot']).toBe(range)
-    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-typert-protocol']).toBe(range)
+    // npm's default semver rules do NOT satisfy prereleases with '>=0.3.0', and upstream
+    // publishes 0.3/0.4 as rc/alpha tags (latest = 0.4.0-rc.2). Keep engines.dsh at '>=0.3.0'
+    // (the DSH gate passes includePrerelease: true) and widen only npm peers so a normal
+    // `npm install dsh-tingfeng` resolves published prerelease builds without ETARGET.
+    const peerRange = rootManifest.peerDependencies['@deepseek-ai/dsh-app-boot'] as string
+    expect(peerRange).toBe('>=0.3.0-rc.1 || >=0.4.0-alpha.1')
+    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-typert-protocol']).toBe(peerRange)
+    for (const version of ['0.3.0-rc.5', '0.3.0', '0.4.0-alpha.1', '0.4.0-rc.2']) {
+      expect(satisfies(version, peerRange), `npm default semver ${version}`).toBe(true)
+    }
+    for (const version of ['0.2.1-rc.1', '0.2.1']) {
+      expect(satisfies(version, peerRange), `npm default semver rejects ${version}`).toBe(false)
+    }
     expect(rootManifest.engines.node).toBe('>=22.13.0')
   })
 

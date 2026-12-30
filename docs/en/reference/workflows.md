@@ -246,9 +246,9 @@ Archiving is mechanical as well: the Host moves the selected Document's managed 
 
 Archiving writes no cold index and reconciles no Provider receipt. If moving the original fails, the Document remains active and the archive can be retried; if the outcome is uncertain, inspect the Project Documents page before retrying.
 
-## Deterministic Activity Scoring and Idle Review (removed in 3.0)
+## How writes and maintenance are triggered
 
-The background idle review engine (deterministic activity scoring, `idleReviewMs` timer, `idleReview.*` settings, persisted watermark and review delegation) was removed in 3.0. Legacy `idleReview` keys in old Profiles remain accepted for compatibility but start no timer or model call. To write a Project Document, the model calls `mnemon_document_manage` (`action: 'create'`) in the turn or creates one manually on the Documents page; Save to memory and Memory Spaces writes use mechanical direct writes with no task Agent.
+The model calls `mnemon_document_manage` (for example `action: "create"`) in the current turn to write Project Documents, or you create them on the web Documents page. Save to memory and Memory Space writes go straight to storage without a task Agent. Reconciliation and metadata maintenance run only when you click their manual buttons.
 
 ## Configuration switches
 

@@ -19,7 +19,7 @@ The model sees exactly 7 tools: `mnemon_recall`, `mnemon_remember`, `mnemon_forg
 - `mnemon_remember`, `mnemon_forget`, `mnemon_link`, `/mnemon` writes and **Save to memory** all use **mechanical direct writes** — no LLM writer child rewrites the text. Content is stored verbatim without splitting or appended notes.
 - Writes without an explicit space id target `default`. A `default` write allocates a Z handle and triggers the index debounce callback (`indexSync.debounceMs` defaults to `60000` ms = 1 minute; explicit values win). Non-default spaces never receive Z handles. `mnemon_forget` releases the handle and triggers the index hook.
 - Save to memory keeps `#342` idempotent replay, `writeEnabled` gating, the 8000-character body limit and 200-character key limit, with zero model calls.
-- Manual WebUI buttons for memory reconciliation and metadata maintenance remain available as approved by the user.
+Manual web buttons for memory reconciliation (reconcile) and space description maintenance (maintainMetadata) remain and run only when you click them.
 - Skills provides local skill management and local skill pack import/export in the WebUI Skills page; there is no skill marketplace.
 
 <a id="retired-tools"></a>
