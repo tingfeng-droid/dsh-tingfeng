@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { resolveMnemonInvocation } from 'dsh-tingfeng-source-memory-spaces/native-cli'
 import type { ShortIdStore } from './short-ids.ts'
 
 /** One insight, in the shape `mnemon_recall` reports its results. */
@@ -47,16 +48,21 @@ export function lookupHandle(handle: string, store: ShortIdStore, options: Handl
 
   let stdout: string
   try {
+    // Same launch mapping as every other CLI call: the bundled package's npm
+    // launcher is a JavaScript entry, so a direct execFileSync on Windows fails
+    // with EFTYPE. `resolveMnemonInvocation` maps it to the platform binary (or
+    // runs it with the Host binary) under one spawn policy.
+    const invocation = resolveMnemonInvocation(options.command, argv)
     const settings = {
       encoding: 'utf8' as const,
       timeout: options.timeoutMs,
-      env: { ...process.env, ...options.env },
+      env: { ...process.env, ...options.env, ...invocation.env },
       maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
     }
     stdout = options.run === undefined
-      ? execFileSync(options.command, argv, settings)
-      : options.run(options.command, argv, settings)
+      ? execFileSync(invocation.command, invocation.args, settings)
+      : options.run(invocation.command, invocation.args, settings)
   } catch {
     // The entry is gone or the CLI failed: no hit, and no error either. A handle
     // lookup must never be the reason a recall fails.

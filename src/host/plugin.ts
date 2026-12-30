@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { findMnemonCommand } from 'dsh-tingfeng-source-memory-spaces/native-cli'
+import { findMnemonCommand, resolveMnemonInvocation } from 'dsh-tingfeng-source-memory-spaces/native-cli'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ColdIndexSync } from './cold-index-sync.ts'
@@ -56,7 +56,7 @@ function optionalWorkspaceRegistry(ctx: HostContextShape): HostWorkspaceRegistry
  * lists every row, while the recall route answers by relevance and stops at a
  * tier, so an index built from that would quietly lose whatever ranked last.
  */
-function coldIndexSync(
+export function coldIndexSync(
   config: LiveMnemonRuntime['config'],
   dataDir: string,
   coordinator: MnemonSubagentCoordinator,
@@ -67,13 +67,14 @@ function coldIndexSync(
   if (!settings.enabled) return undefined
   const markers = { begin: settings.beginMarker, end: settings.endMarker }
   const collect = async (): Promise<IndexEntry[]> => {
-    // Same discovery as every other CLI call — see the note in tools.ts cliLookup.
+    // Same discovery and launch mapping as every other CLI call — see the note in tools.ts cliLookup.
     const command = findMnemonCommand({ ...(config.cliPath === undefined ? {} : { cliPath: config.cliPath }) }) ?? 'mnemon'
     const argv = ['--data-dir', dataDir, 'recall', '', '--basic', '--limit', '100000', '--readonly']
-    const stdout = execFileSync(command, argv, {
+    const invocation = resolveMnemonInvocation(command, argv)
+    const stdout = execFileSync(invocation.command, invocation.args, {
       encoding: 'utf8',
       timeout: config.timeoutMs,
-      env: { ...process.env, MNEMON_EMBED_MODEL: config.embedding.model },
+      env: { ...process.env, ...invocation.env, MNEMON_EMBED_MODEL: config.embedding.model },
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,
     })
