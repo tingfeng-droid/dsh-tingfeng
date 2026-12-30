@@ -4,7 +4,7 @@
 
 ## 3.0 受支持版本
 
-3.0 是当前发布线。所有包声明 `engines.node >=22.13.0` 与 `engines.dsh >=0.3.0`，DSH 0.2.x 及更早版本会在安装时被拒绝。随附发行包包含根包和六个插件：Runtime、Documents、Memory Spaces、Skills 四个 Source、分层策略与 Mnemon Native Provider。通用策略、可选增强包与第三方 Provider 集合不再随 3.0 提供；变更内容和已有配置的兼容处理见[迁移到 3.0](../guides/migration-3.0.md)。
+3.0 是当前发布线。所有包声明 `engines.node >=22.13.0` 与 `engines.dsh >=0.3.0-rc.1 <0.5.0-0`，DSH 0.2.x 及更早版本会在安装时被拒绝。随附发行包包含根包和六个插件：Runtime、Documents、Memory Spaces、Skills 四个 Source、分层策略与 Mnemon Native Provider。通用策略、可选增强包与第三方 Provider 集合不再随 3.0 提供；变更内容和已有配置的兼容处理见[迁移到 3.0](../guides/migration-3.0.md)。
 
 | 组件 | 基线 | 已验证的范围 |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Migrating to 3.0
 
-This page covers configuration, tool and storage changes when upgrading to dsh-tingfeng `3.0.0`. Normal installation only references package name `dsh-tingfeng` (version `3.0.0`) in the Profile's `dependencies` and `dsh.profile.bundles`. **Do not copy the `insert` block from the package's bundled `cordis.patch.yml` into your profile's `cordis.patch.yml`.**
+This page covers configuration, tool and storage changes when upgrading to dsh-tingfeng `3.0.1`. Normal installation only references package name `dsh-tingfeng` (version `3.0.1`) in the Profile's `dependencies` and `dsh.profile.bundles`. **Do not copy the `insert` block from the package's bundled `cordis.patch.yml` into your profile's `cordis.patch.yml`.**
 
 ## Runtime requirements
 

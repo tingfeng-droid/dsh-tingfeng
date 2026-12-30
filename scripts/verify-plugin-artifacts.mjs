@@ -21,7 +21,7 @@ const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 // realistic upgrade base; upgrading to the same version would test nothing.
 // Use the latest published 2.x release (3.0 no longer supports DSH 0.2.x, so the
 // upgrade must start from a 2.1.3 install on DSH >=0.3.0).
-const upgradeBase = process.env.MNEMON_UPGRADE_BASE ?? '2.1.3'
+const upgradeBase = '2.1.3'
 assert.notEqual(upgradeBase, manifest.version, 'The upgrade base must be an earlier release than the packed version')
 const temporary = await mkdtemp(join(tmpdir(), 'mnemon-plugin-artifacts-'))
 assert(!inside(root, temporary), 'The consumer must be outside the development workspace')

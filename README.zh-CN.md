@@ -130,7 +130,7 @@ Mnemon 用 UUID 寻址条目，而 CLI 没有 update——改写一条通常是�
 
 ## 随附组件
 
-Starter 固定一组经过测试、版本统一的包（均为 `3.0.0`）：1 个 Layered 主策略、3 个记忆 Source、1 个本地技能管理组件与 1 个本地 Mnemon Native Provider。
+Starter 固定一组经过测试、版本统一的包（均为 `3.0.1`）：1 个 Layered 主策略、3 个记忆 Source、1 个本地技能管理组件与 1 个本地 Mnemon Native Provider。
 
 | 包 | 作用 | 默认状态 |
 |---|---|---|

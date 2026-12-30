@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng-strategy-default-three-tier",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Explicit three-tier View Strategy for Composable View Memory.",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -32,11 +32,11 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0 || ~4.2.2-alpha.3",
-    "dsh-tingfeng": "^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0"
+    "dsh-tingfeng": "^3.0.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "dsh-tingfeng": "3.0.0",
+    "dsh-tingfeng": "3.0.1",
     "tsdown": "^0.22.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

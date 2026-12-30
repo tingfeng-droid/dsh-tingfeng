@@ -7,9 +7,9 @@ import { describe, expect, it } from 'vitest'
  * The supported hosts: DSH 0.2.0 from 0.2.0-rc.2 and 0.2.x from 0.2.1-rc.1, finals included,
  * plus DSH 0.3.0-rc.1/final and the 0.4 line from 0.4.0-alpha.1 (development baseline for 2.0.1).
  */
-const SUPPORTED_DSH_RUNTIMES = ['0.3.0', '0.3.1-rc.1', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0', '0.5.0']
+const SUPPORTED_DSH_RUNTIMES = ['0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.5', '0.3.0', '0.4.0-alpha.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1']
 /** Hosts the Starter does not support: DSH 0.1.7, 0.2.0-rc.1, the 0.2.1 alphas, 0.3.1-rc.1, anything before 0.4.0-alpha.1 or from 0.5.0 on. */
-const UNSUPPORTED_DSH_RUNTIMES = ['0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.1-alpha.3', '0.2.1-alpha.5', '0.2.1', '0.2.2', '0.3.0-rc.1']
+const UNSUPPORTED_DSH_RUNTIMES = ['0.1.7-rc.2', '0.2.0-rc.1', '0.2.0-rc.2', '0.2.1-alpha.3', '0.2.1-alpha.5', '0.2.1', '0.2.2', '0.2.3-alpha.4', '0.5.0-alpha.1', '0.5.0']
 
 const root = join(import.meta.dirname, '..')
 const manifests = [

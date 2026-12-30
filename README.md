@@ -72,7 +72,7 @@ npx @deepseek-ai/dsh web
 4. **Mnemon CLI is bundled:** Mnemon Native works out of the box with no global install. Set `cliPath` to an absolute path only if you want to use your own CLI build.
 5. Inspect the Layered strategy, bundled components, and installed third-party components under **Plugins → dsh-tingfeng**.
 
-dsh-tingfeng `3.0.0` supports DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and requires Node.js `>=22.13.0`; DSH `0.2.x` is no longer supported. Upgrading from 2.x: read the [3.0 migration notes](docs/en/guides/migration-3.0.md).
+dsh-tingfeng `3.0.1` supports DSH `>=0.3.0` (covering 0.3.x and 0.4.x, including prereleases) and requires Node.js `>=22.13.0`; DSH `0.2.x` is no longer supported. Upgrading from 2.x: read the [3.0 migration notes](docs/en/guides/migration-3.0.md).
 
 ## Three optional memory-hygiene features
 
@@ -129,7 +129,7 @@ An optional pairing; each plugin works on its own. dsh-tingfeng re-injects rules
 
 ## Bundled packages
 
-The Starter pins a tested set of packages at the same version (`3.0.0`): one Layered strategy, three memory Sources, one local skills component, and one local Mnemon Native Provider.
+The Starter pins a tested set of packages at the same version (`3.0.1`): one Layered strategy, three memory Sources, one local skills component, and one local Mnemon Native Provider.
 
 | Package | Role | Default |
 |---|---|---|

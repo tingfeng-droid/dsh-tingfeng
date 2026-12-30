@@ -1,6 +1,6 @@
 # 3.0 迁移说明
 
-本页说明从 2.x 升级到听风（`dsh-tingfeng`）`3.0.0` 的配置、工具与数据目录变化。正常安装只需在 Profile 的 `package.json` `dependencies` 与 `dsh.profile.bundles` 中引用包名 `dsh-tingfeng`（版本 `3.0.0`），**不要把包内 `cordis.patch.yml` 的 `insert` 块复制到用户 Profile 的 `cordis.patch.yml`**。
+本页说明从 2.x 升级到听风（`dsh-tingfeng`）`3.0.1` 的配置、工具与数据目录变化。正常安装只需在 Profile 的 `package.json` `dependencies` 与 `dsh.profile.bundles` 中引用包名 `dsh-tingfeng`（版本 `3.0.1`），**不要把包内 `cordis.patch.yml` 的 `insert` 块复制到用户 Profile 的 `cordis.patch.yml`**。
 
 ## 运行环境
 

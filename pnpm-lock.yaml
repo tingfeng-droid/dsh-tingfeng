@@ -18,22 +18,22 @@ importers:
         specifier: ^3.18.4
         version: 3.18.5
       dsh-tingfeng-provider-mnemon-native:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-provider-mnemon-native
       dsh-tingfeng-source-documents:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-source-documents
       dsh-tingfeng-source-memory-spaces:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-source-memory-spaces
       dsh-tingfeng-source-runtime:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-source-runtime
       dsh-tingfeng-source-skills:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-source-skills
       dsh-tingfeng-strategy-default-three-tier:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:plugins/dsh-tingfeng-strategy-default-three-tier
       fflate:
         specifier: ^0.8.3
@@ -282,7 +282,7 @@ importers:
         specifier: ^22.0.0
         version: 22.20.1
       dsh-tingfeng-source-memory-spaces:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:../dsh-tingfeng-source-memory-spaces
       tsdown:
         specifier: ^0.22.0
@@ -349,7 +349,7 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       dsh-tingfeng:
-        specifier: 3.0.0
+        specifier: ^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0
         version: link:../..
       immer:
         specifier: ^10.1.1
@@ -473,10 +473,10 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       dsh-tingfeng:
-        specifier: 3.0.0
+        specifier: ^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0
         version: link:../..
       dsh-tingfeng-provider-mnemon-native:
-        specifier: 3.0.0
+        specifier: 3.0.1
         version: link:../dsh-tingfeng-provider-mnemon-native
       immer:
         specifier: ^10.1.1
@@ -600,7 +600,7 @@ importers:
         specifier: ^9.0.0
         version: 9.0.0
       dsh-tingfeng:
-        specifier: 3.0.0
+        specifier: ^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0
         version: link:../..
       immer:
         specifier: ^10.1.1
@@ -685,7 +685,7 @@ importers:
         specifier: ^22.0.0
         version: 22.20.1
       dsh-tingfeng:
-        specifier: 3.0.0
+        specifier: ^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0
         version: link:../..
       tsdown:
         specifier: ^0.22.0
@@ -707,7 +707,7 @@ importers:
         specifier: ^22.0.0
         version: 22.20.1
       dsh-tingfeng:
-        specifier: 3.0.0
+        specifier: ^0.12.2 || ^1.0.0 || ^2.0.0 || ^3.0.0
         version: link:../..
       tsdown:
         specifier: ^0.22.0

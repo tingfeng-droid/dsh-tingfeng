@@ -1,6 +1,6 @@
 {
   "name": "dsh-tingfeng",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Composable, view-based context for DeepSeek Harness. Pluggable sources and strategies, with layered memory and local skill management out of the box.",
   "keywords": [
     "deepseek-harness",
@@ -41,7 +41,7 @@
   },
   "engines": {
     "node": ">=22.13.0",
-    "dsh": ">=0.3.0"
+    "dsh": ">=0.3.0-rc.1 <0.5.0-0"
   },
   "type": "module",
   "main": "lib/index.js",
@@ -174,12 +174,12 @@
   "dependencies": {
     "@deepseek-ai/cosmokit": "^1.8.5",
     "@deepseek-ai/schemastery": "^3.18.4",
-    "dsh-tingfeng-provider-mnemon-native": "3.0.0",
-    "dsh-tingfeng-source-documents": "3.0.0",
-    "dsh-tingfeng-source-memory-spaces": "3.0.0",
-    "dsh-tingfeng-source-runtime": "3.0.0",
-    "dsh-tingfeng-source-skills": "3.0.0",
-    "dsh-tingfeng-strategy-default-three-tier": "3.0.0",
+    "dsh-tingfeng-provider-mnemon-native": "3.0.1",
+    "dsh-tingfeng-source-documents": "3.0.1",
+    "dsh-tingfeng-source-memory-spaces": "3.0.1",
+    "dsh-tingfeng-source-runtime": "3.0.1",
+    "dsh-tingfeng-source-skills": "3.0.1",
+    "dsh-tingfeng-strategy-default-three-tier": "3.0.1",
     "fflate": "^0.8.3",
     "yaml": "^2.9.0",
     "zod": "^4.6.6"
@@ -189,8 +189,8 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.0 || ~4.2.2-alpha.3",
-    "@deepseek-ai/dsh-app-boot": ">=0.3.0-rc.1 || >=0.4.0-alpha.1",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.3.0-rc.1 || >=0.4.0-alpha.1",
+    "@deepseek-ai/dsh-app-boot": ">=0.3.0-rc.1 <0.5.0-0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.3.0-rc.1 <0.5.0-0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },

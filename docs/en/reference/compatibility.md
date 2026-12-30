@@ -4,7 +4,7 @@
 
 ## Supported releases in 3.0
 
-3.0 is the current release line. Every package declares `engines.node >=22.13.0` and `engines.dsh >=0.3.0`; DSH 0.2.x and older are rejected at install time. The bundled distribution contains the root package plus six plugins: Runtime, Documents, Memory Spaces and Skills Sources, the Layered strategy, and the Mnemon Native Provider. The General strategy, the optional enhancement packages and the third-party Provider set are no longer part of 3.0; [Migration to 3.0](../guides/migration-3.0.md) lists what changed and how existing configuration is handled.
+3.0 is the current release line. Every package declares `engines.node >=22.13.0` and `engines.dsh >=0.3.0-rc.1 <0.5.0-0`; DSH 0.2.x and older are rejected at install time. The bundled distribution contains the root package plus six plugins: Runtime, Documents, Memory Spaces and Skills Sources, the Layered strategy, and the Mnemon Native Provider. The General strategy, the optional enhancement packages and the third-party Provider set are no longer part of 3.0; [Migration to 3.0](../guides/migration-3.0.md) lists what changed and how existing configuration is handled.
 
 | Component | Baseline | What is verified |
 |---|---|---|
