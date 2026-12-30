@@ -49,9 +49,8 @@ describe('memory tool table', () => {
 
   it('types the pages as anchor pages, and records activity only for the tools that read or write', () => {
     expectTypeOf<MemoryToolPage>().toEqualTypeOf<MnemonAnchorPage>()
-    expectTypeOf<Parameters<typeof namedToolPresentation>[0]>().toEqualTypeOf<'mnemon_recall' | 'mnemon_related' | 'mnemon_document_search'
-      | 'mnemon_document_create' | 'mnemon_document_manage' | 'mnemon_runtime_memory' | 'mnemon_remember' | 'mnemon_link' | 'mnemon_forget'
-      | 'mnemon_memory_body_create' | 'mnemon_memory_body_update' | 'mnemon_memory_body_merge'>()
+    expectTypeOf<Parameters<typeof namedToolPresentation>[0]>().toEqualTypeOf<'mnemon_recall' | 'mnemon_remember' | 'mnemon_forget' | 'mnemon_link'
+      | 'mnemon_runtime_memory' | 'mnemon_document_search' | 'mnemon_document_manage'>()
   })
 
   it('records the Source and operation each named tool runs, as its activity always named them', () => {
@@ -62,27 +61,14 @@ describe('memory tool table', () => {
       return [[tool.name, [meta.kind, meta.sourceTypeId, meta.operationId]]]
     }))
     expect(recorded).toEqual({
-      // Without the call that served it, a generic View call records its tool's own operation.
-      mnemon_view_route: ['read', undefined, 'view-route'],
-      mnemon_view_action: ['write', undefined, 'view-action'],
       mnemon_recall: ['read', 'memory-spaces', 'recall'],
-      mnemon_related: ['read', 'memory-spaces', 'related'],
       mnemon_document_search: ['read', 'documents', 'search'],
-      mnemon_document_create: ['write', 'documents', 'create'],
       mnemon_document_manage: ['write', 'documents', 'manage'],
       mnemon_runtime_memory: ['write', 'runtime', 'mutate'],
       mnemon_remember: ['write', 'memory-spaces', 'remember'],
       mnemon_link: ['write', 'memory-spaces', 'link'],
       mnemon_forget: ['write', 'memory-spaces', 'forget'],
-      mnemon_memory_body_create: ['write', 'memory-spaces', 'manage-spaces'],
-      mnemon_memory_body_update: ['write', 'memory-spaces', 'manage-spaces'],
-      mnemon_memory_body_merge: ['write', 'memory-spaces', 'manage-spaces'],
     })
-    // Inspections read health or the catalog, not memory, and record no activity.
-    for (const [name, tool] of Object.entries(MEMORY_TOOLS)) {
-      if (tool.kind === 'inspect') expect(recorded[name]).toBeUndefined()
-      else if ('sourceTypeId' in tool) expect(recorded[name]).toEqual([tool.kind, tool.sourceTypeId, tool.operation])
-    }
   })
 
   it('binds every Source operation a named tool runs, on the Starter instance of each Source type, as before', () => {

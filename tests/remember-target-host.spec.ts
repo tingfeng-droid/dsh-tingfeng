@@ -1,201 +1,90 @@
-import { join } from 'node:path'
-import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry from '@deepseek-ai/dsh-agent'
-import AgentLoop from '@deepseek-ai/dsh-agent-loop'
-import LlmRuntime, { LlmAdapter, createUserMessage, type GenerateOptions, type StreamChunk } from '@deepseek-ai/dsh-llm'
-import SessionStore from '@deepseek-ai/dsh-session-store'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
-import SubagentRuntime from '@deepseek-ai/dsh-subagent'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostAgent, HostContextShape, ToolDefinition, ToolExecution } from '../src/host/dsh.ts'
+import type { Config } from '../src/host/config.ts'
 import type { MemorySpaceCatalog, MemorySpaceView } from 'dsh-tingfeng-source-memory-spaces/contracts'
-import type { HostAgent, HostContextShape } from '../src/host/dsh.ts'
-import { MnemonLifecycle } from '../src/host/lifecycle.ts'
-import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
+import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { compositionFixture } from './fixtures/composition.ts'
-import { loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
-// Issue #387: mnemon_remember named a Memory Space, and the delegated writer put the
-// memory into another one whose description matched it better, switching that space
-// back on. The writer now writes where the caller asked, or nowhere, and never switches
-// on a space the caller did not name.
-
-const spawn = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-spawn-in-process'))
-
-type Message = GenerateOptions['messages'][number]
-type Reply = string | { name: string; args: Record<string, unknown> }
-const text = (message: Message) => message.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('')
-
-class ScriptedAdapter extends LlmAdapter {
-  private calls = 0
-  constructor(private readonly respond: (options: GenerateOptions) => Reply) { super() }
-
-  override async *stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
-    const reply = this.respond(options)
-    const id = `call-${++this.calls}` as Extract<StreamChunk, { type: 'tool-call-delta' }>['id']
-    if (typeof reply === 'string') {
-      yield { type: 'block-start', index: 0, blockType: 'text' }
-      yield { type: 'text-delta', index: 0, text: reply }
-      yield { type: 'block-end', index: 0, block: { type: 'text', text: reply } }
-    } else {
-      const args = JSON.stringify(reply.args)
-      yield { type: 'block-start', index: 0, blockType: 'tool-call' }
-      yield { type: 'tool-call-delta', index: 0, id, name: reply.name, argumentsDelta: args }
-      yield { type: 'block-end', index: 0, block: { type: 'tool-call', id, name: reply.name, arguments: args } }
-    }
-    yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } }
-    yield { type: 'finish', reason: { kind: typeof reply === 'string' ? 'stop' : 'tool-calls' } }
-  }
-}
-
-const disposers: Array<() => Promise<void>> = []
-afterEach(async () => { for (const dispose of disposers.splice(0)) await dispose() })
+const releases: Array<() => Promise<void>> = []
+afterEach(async () => { for (const release of releases.splice(0).reverse()) await release() })
 
 /**
- * A real DSH host, spawned children included, over two Holographic spaces: `project`, active,
- * and `trials`, whose description matches the candidate better but which someone switched off.
- * `attempts` scripts the writer: the spaces it tries, in order, before it reports. `query`
- * loads DSH session query, which DSH 0.2.1 needs to continue a child that finished.
+ * Two real in-memory fixture namespaces on non-default ids. Verifies mechanical
+ * target-space routing on mnemon_remember: an explicit active target receives
+ * the exact bytes, an off or unknown target is refused without auto-activation
+ * or fallback, non-default writes get no Z handle, and zero LLM delegation runs.
  */
-async function host(attempts: () => string[], options: { query?: boolean } = {}) {
-  const f = await compositionFixture()
-  const project = await f.memorySpace()
+async function host(options: Config = {}, shortIds?: { assign: ReturnType<typeof vi.fn> }, onLibraryChange?: () => void) {
+  const f = await compositionFixture({ writeEnabled: true }, { fixtureProvider: true })
+  releases.push(f.dispose)
   const spaces = f.graph.source('memory-spaces')
-  const trials = await spaces.mutate<MemorySpaceView>('body-create', { name: 'Tool trial batch 3', description: 'Results of tool trial batch 3: what each tool did in the third test batch.', providerId: 'fixture-facts', active: true })
-  await spaces.mutate('remember', { memoryBodyId: trials.id, content: 'Batch 3 opened with the search tool.', category: 'fact', source: 'external' })
-  await spaces.mutate('body-update', { memoryBodyId: trials.id, active: false })
-  const ctx = new Context()
-  const tried: string[] = []
-  // Every tool result the writer has read so far, as its latest request carried them.
-  const seen: string[] = []
-  // What a finished writer read after another Agent's message resumed it.
-  const resumed: string[] = []
-  const adapter = new ScriptedAdapter(options => {
-    if (options.sessionId === 'parent') return 'Noted.'
-    const users = options.messages.filter(message => message.role === 'user').map(text)
-    const resume = users.findLastIndex(message => message.includes('RESUME:'))
-    if (resume >= 0) {
-      // The resumed writer tries once to write into the space that is switched off.
-      const after = options.messages.slice(options.messages.findLastIndex(message => message.role === 'user' && text(message).includes('RESUME:')) + 1)
-      const answered = after.filter(message => message.role === 'tool').map(text)
-      if (answered.length === 0) return { name: 'mnemon_remember', args: { content: 'Resumed: the index rebuild took four minutes.', memoryBodyId: trials.id } }
-      resumed.push(...answered)
-      return 'Done.'
+  await spaces.mutate('provider-service-update', { providerId: 'fixture-facts', settings: {}, enabled: true })
+  const first = await spaces.mutate<MemorySpaceView>('body-create', { name: 'Project', description: 'Project space', providerId: 'fixture-facts', active: true })
+  const second = await spaces.mutate<MemorySpaceView>('body-create', { name: 'Archive', description: 'Second space', providerId: 'fixture-facts', active: true })
+  const activeBodyId = first.id
+  const otherBodyId = second.id
+  await spaces.mutate('body-update', { memoryBodyId: otherBodyId, active: false })
+
+  const root = { id: 'root', session: { header: { cwd: f.workspace } } } as HostAgent
+  const registered: ToolDefinition[] = []
+  const delegateSpy = vi.fn()
+  const coordinator = { delegate: delegateSpy } as unknown as MnemonSubagentCoordinator
+  const runtimeSource = Object.create(f.live, { config: { value: { ...f.config, writeEnabled: options.writeEnabled ?? true } } }) as typeof f.live
+  registerTools({ tools: { register: (tool: ToolDefinition) => { registered.push(tool); return () => {} } } } as unknown as HostContextShape, runtimeSource, coordinator, f.extensions, undefined, shortIds as never, onLibraryChange)
+  const rememberTool = registered.find(tool => tool.name === 'mnemon_remember')!
+  const exec = async (args: Record<string, unknown>) => await rememberTool.execute(args as never, { agent: root, signal: new AbortController().signal } as ToolExecution) as Record<string, unknown>
+  const listIn = async (bodyId: string) => {
+    try {
+      const listed = await spaces.read<{ items: Array<{ content: string }> }>('list', { memoryBodyIds: [bodyId], limit: 50 })
+      return listed.items
+    } catch (error) {
+      // Switched-off or missing spaces are outside the readable catalog.
+      if (/not active|does not exist/i.test((error as Error).message)) return []
+      throw error
     }
-    const system = JSON.stringify(options.messages.filter(message => message.role === 'system'))
-    const terminal = system.match(/Completion protocol: call `([^`]+)`/u)?.[1]
-    const requestId = system.match(/requestId `([^`]+)`/u)?.[1]
-    if (terminal === undefined || requestId === undefined) throw new Error('writer completion capability is missing')
-    const results = options.messages.filter(message => message.role === 'tool').map(text)
-    seen.splice(0, seen.length, ...results)
-    const plan = attempts()
-    const step = results.length
-    if (step < plan.length) {
-      tried.push(plan[step]!)
-      return { name: 'mnemon_remember', args: { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.', memoryBodyId: plan[step]! } }
-    }
-    return { name: terminal, args: { requestId, result: { summary: 'Saved the batch 3 finding.', action: 'stored', memoryBodyIds: [plan.at(-1)!] } } }
-  })
-  await ctx.plugin(LlmRuntime)
-  await ctx.plugin(SessionStore)
-  // DSH 0.3.0: sessionProjections injects sessionData, so the provider must mount first.
-  await ctx.plugin(PersistedSessionDataService)
-  await ctx.plugin(JsonlSessionPersistence, { root: join(f.root, 'sessions'), compression: 'none' })
-  await ctx.plugin(SessionProjectionRegistry)
-  if (options.query === true) await ctx.plugin((await import(requireDsh.resolve('@deepseek-ai/dsh-session-query'))).default)
-  await ctx.plugin(SystemPrompt)
-  await loadTools(ctx)
-  await ctx.plugin(AgentRegistry)
-  await ctx.plugin(AgentLoop)
-  await loadWorkingDirectory(ctx)
-  await ctx.plugin(SubagentRuntime)
-  await ctx.plugin(spawn, { providerName: 'spawn' })
-  ctx.llm.registerAdapter(['scripted'], adapter)
-  const dshHost = ctx as unknown as HostContextShape
-  const coordinator = new MnemonSubagentCoordinator(dshHost.subagents, f.live, dshHost)
-  const lifecycle = new MnemonLifecycle(dshHost, coordinator, f.config, f.live)
-  registerTools(dshHost, f.live, coordinator, f.extensions)
-  const stop = lifecycle.start()
-  disposers.push(async () => { stop(); await ctx.fiber.dispose(); await f.dispose() })
-  const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'scripted', model: 'fixture' }, { cwd: f.workspace })
-  parent.followup(createUserMessage({ content: [{ type: 'text', text: 'We just finished tool trial batch 3.' }], source: { kind: 'user' } }))
-  await parent.whenIdle()
-  const directory = async () => new Map((await spaces.read<MemorySpaceCatalog>('body-directory')).items.map(body => [body.id, body]))
-  const holds = async (id: string, words: string) => ((await spaces.read<{ results: Array<{ memoryBodyId?: string; content: string }> }>('search', { query: words, memoryBodyIds: [id] })).results)
-    .some(result => result.content.includes(words))
-  const refusals = () => seen.filter(result => /requested for Memory Space|is switched off/u.test(result))
-  const agents = (ctx as unknown as { agents: { get(id: string): { whenIdle(): Promise<void> } | undefined } }).agents
-  return { coordinator, dsh: dshHost, agents, parent: parent as unknown as HostAgent, project: project.id, trials: trials.id, tried, refusals, resumed, directory, holds }
+  }
+  return { ...f, spaces, activeBodyId, otherBodyId, exec, listIn, coordinator, delegateSpy }
 }
 
-it('writes where mnemon_remember named, though another space describes the memory better', async () => {
-  let plan: string[] = []
-  const h = await host(() => plan)
-  plan = [h.trials, h.project]
-  const result = await h.coordinator.remember(h.parent, { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.', memoryBodyId: h.project }, new AbortController().signal)
-  // The writer tried the better-described space first and was held to the one named.
-  expect(h.tried).toEqual([h.trials, h.project])
-  expect(h.refusals()).toEqual([expect.stringContaining(`requested for Memory Space ${JSON.stringify(h.project)}`)])
-  expect(result).toMatchObject({ delegated: true, memoryBodyIds: [h.project] })
-  expect(result).not.toHaveProperty('activatedMemoryBodyIds')
-  expect(await h.holds(h.project, 'stale results')).toBe(true)
-  const spaces = await h.directory()
-  expect(spaces.get(h.trials)?.active).toBe(false)
-})
+describe('mnemon_remember target-space routing on direct writes (P1-9)', () => {
+  it('routes an explicit active memoryBodyId to that space verbatim, with no fallback and no LLM delegate', async () => {
+    const h = await host()
+    const text = 'Target space verbatim  double space\nSecond line 日期 2026-12-30'
+    const result = await h.exec({ content: text, memoryBodyId: h.activeBodyId }) as { id?: string; memoryBodyId?: string }
+    expect(result.id).toBeDefined()
+    const inTarget = await h.listIn(h.activeBodyId)
+    expect(inTarget.some(item => item.content === text)).toBe(true)
+    await expect(h.listIn(h.otherBodyId)).resolves.toHaveLength(0)
+    expect(h.delegateSpy).not.toHaveBeenCalled()
+  })
 
-it('never switches on an inactive space the caller did not name', async () => {
-  let plan: string[] = []
-  const h = await host(() => plan)
-  plan = [h.trials, h.project]
-  const result = await h.coordinator.remember(h.parent, { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.' }, new AbortController().signal)
-  expect(h.refusals()).toEqual([expect.stringContaining(`Memory Space ${JSON.stringify(h.trials)} is switched off`)])
-  // The receipt names where the memory went, whatever the writer reported.
-  expect(result).toMatchObject({ memoryBodyIds: [h.project] })
-  expect((await h.directory()).get(h.trials)?.active).toBe(false)
-})
+  it('refuses a switched-off space without auto-activating it and without writing anywhere else', async () => {
+    const h = await host()
+    await expect(h.exec({ content: 'must not land in inactive space', memoryBodyId: h.otherBodyId })).rejects.toThrow(/switched off|does not exist/i)
+    await expect(h.listIn(h.otherBodyId)).resolves.toHaveLength(0)
+    await expect(h.listIn(h.activeBodyId)).resolves.toHaveLength(0)
+    const dir = await h.spaces.read<MemorySpaceCatalog>('body-directory', null)
+    expect(dir.items.find(b => b.id === h.otherBodyId)?.active).toBe(false)
+    expect(h.delegateSpy).not.toHaveBeenCalled()
+  })
 
-it('refuses a switched-off space a model named before any writer runs', async () => {
-  let plan: string[] = []
-  const h = await host(() => plan)
-  plan = [h.trials]
-  await expect(h.coordinator.remember(h.parent, { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.', memoryBodyId: h.trials }, new AbortController().signal))
-    .rejects.toThrow(`Memory Space ${JSON.stringify(h.trials)} (Tool trial batch 3) is switched off, and a write would switch it back on.`)
-  expect(h.tried).toEqual([])
-  expect((await h.directory()).get(h.trials)?.active).toBe(false)
-})
+  it('refuses a nonexistent space id rather than creating or guessing a target', async () => {
+    const h = await host()
+    await expect(h.exec({ content: 'must not land in missing space', memoryBodyId: 'space-does-not-exist' })).rejects.toThrow(/does not exist/i)
+    await expect(h.listIn(h.activeBodyId)).resolves.toHaveLength(0)
+  })
 
-it('writes to a switched-off space the user picked, switches it on and says so', async () => {
-  let plan: string[] = []
-  const h = await host(() => plan)
-  plan = [h.trials]
-  const result = await h.coordinator.remember(h.parent, { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.', memoryBodyId: h.trials }, new AbortController().signal, { activateTarget: true })
-  expect(h.refusals()).toEqual([])
-  expect(result).toMatchObject({ memoryBodyIds: [h.trials], activatedMemoryBodyIds: [h.trials] })
-  expect((await h.directory()).get(h.trials)?.active).toBe(true)
-})
+  it('honors writeEnabled=false and never assigns Z handles or triggers index callback on non-default writes', async () => {
+    const readOnly = await host({ writeEnabled: false })
+    await expect(readOnly.exec({ content: 'blocked', memoryBodyId: readOnly.activeBodyId })).rejects.toThrow('read-only')
+    await expect(readOnly.listIn(readOnly.activeBodyId)).resolves.toHaveLength(0)
 
-it('refuses memory tools to a writer that finished, when another Agent sends it a message', async () => {
-  let plan: string[] = []
-  const h = await host(() => plan, { query: true })
-  plan = [h.project]
-  const signal = new AbortController().signal
-  const result = await h.coordinator.remember(h.parent, { content: 'Tool trial batch 3: the search tool returned stale results until the index was rebuilt.', memoryBodyId: h.project }, signal)
-  expect(result.memoryBodyIds).toEqual([h.project])
-  // DSH 0.2.1 resumes a finished child from its saved state; earlier DSH does not continue it.
-  const subagents = h.dsh.subagents as unknown as { sendMessage?(sender: HostAgent, target: string, content: unknown, options: { signal: AbortSignal }): Promise<unknown> }
-  let delivered = false
-  try {
-    await subagents.sendMessage?.(h.parent, result.runId, [{ type: 'text', text: 'RESUME: save the rebuild time too.' }], { signal })
-    delivered = subagents.sendMessage !== undefined
-  } catch { /* This DSH keeps a finished child finished. */ }
-  await h.agents.get(result.runId)?.whenIdle()
-  await new Promise(resolve => setTimeout(resolve, 200))
-  // The resumed writer tried to write and read the refusal instead.
-  expect(h.resumed).toEqual(delivered ? [expect.stringContaining('This Mnemon task has finished')] : [])
-  // A write would have switched the space on.
-  expect((await h.directory()).get(h.trials)?.active).toBe(false)
+    const shortIds = { assign: vi.fn(() => ({ handle: 'Z001' })) }
+    const onLibraryChange = vi.fn()
+    const h = await host({}, shortIds, onLibraryChange)
+    await h.exec({ content: 'non default space write', memoryBodyId: h.activeBodyId })
+    expect(shortIds.assign).not.toHaveBeenCalled()
+    expect(onLibraryChange).not.toHaveBeenCalled()
+  })
 })

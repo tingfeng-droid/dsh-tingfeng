@@ -8,7 +8,7 @@ import { findMnemonCommand } from 'dsh-tingfeng-source-memory-spaces/native-cli'
 import { assertParticipation } from './access.ts'
 import type { MemoryCapability, MemoryJsonValue } from '../core/contracts/index.ts'
 import { isHandleQuery, lookupHandle } from './handle-lookup.ts'
-import { completeDirectForget, runViewSourceAction, withShortIds } from './direct-memory.ts'
+import { completeDirectForget, runMechanicalMemoryMutation, runViewSourceAction, withShortIds } from './direct-memory.ts'
 export { withShortIds } from './direct-memory.ts'
 import { agentScope, type MnemonAgentRuntimeSource, type MnemonRuntimeGraph } from './runtime.ts'
 import { MnemonSubagentCoordinator } from './subagent.ts'
@@ -350,7 +350,7 @@ function registerRuntimeTools(ctx: HostContextShape, { requireSource, config, co
 }
 
 /** The three retained Memory Spaces write tools: mechanical Source Actions, never an LLM writer child. */
-function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, sourceAction }: ToolHelpers, shortIds?: ShortIdStore, onLibraryChange?: () => void): void {
+function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, sourceFor, config }: ToolHelpers, shortIds?: ShortIdStore, onLibraryChange?: () => void): void {
   ctx.tools.register(definition({
     name: 'mnemon_remember',
     description: 'Store one durable memory verbatim in a Memory Space (Mnemon Native default). Ordinary new hot memory belongs in mnemon_runtime_memory; use this tool for explicit long-term persistence or when the user asks to remember something in memory spaces. The text you pass is stored verbatim without a writer model rewriting or splitting it.',
@@ -363,7 +363,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
         tags: { type: 'array', items: { type: 'string' }, description: 'At most 20 concise tags.' },
         entities: { type: 'array', items: { type: 'string' }, description: 'At most 50 named entities.' },
         source: { type: 'string', enum: [...SOURCES], description: 'Defaults to agent for model-authored writeback.' },
-        memoryBodyId: { type: 'string', description: 'Target Memory Space id; the write goes there or nowhere. Required unless exactly one space is active. Switch an off space on from the Mnemon settings page before writing to it.' },
+        memoryBodyId: { type: 'string', description: 'Target Memory Space id; defaults to default. Switch an off space on from the Mnemon settings page before writing to it.' },
       },
       required: ['content'],
     },
@@ -371,8 +371,8 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
       presentationMeta: namedToolPresentation('mnemon_remember') },
     async execute(args: { content: string; category?: Category; importance?: number; tags?: string[]; entities?: string[]; source?: Source; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'write')
-      const request = { ...args, source: args.source ?? 'agent' }
-      const result = await sourceAction(exec, 'memory-spaces', 'remember', request)
+      const request: Record<string, unknown> = { ...args, source: args.source ?? 'agent' }
+      const result = await runMechanicalMemoryMutation(sourceFor(exec, 'memory-spaces'), 'remember', request, config.writeEnabled, exec.signal)
       return withShortIds(result, args.content, shortIds, onLibraryChange)
     },
     presentCall: () => ({ card: 'generic', title: 'Write Mnemon memory', kind: 'edit' }),
@@ -398,7 +398,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
       presentationMeta: namedToolPresentation('mnemon_link') },
     async execute(args: { sourceId: string; targetId: string; type?: EdgeType; weight?: number; reason?: string; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'link')
-      return sourceAction(exec, 'memory-spaces', 'link', args)
+      return runMechanicalMemoryMutation(sourceFor(exec, 'memory-spaces'), 'link', { ...args } as Record<string, unknown>, config.writeEnabled, exec.signal)
     },
     presentCall: () => ({ card: 'generic', title: 'Link Mnemon insights', kind: 'edit' }),
     presentResult: () => ({ card: 'generic', title: 'Mnemon insights linked' }),
@@ -416,7 +416,7 @@ function registerMemorySpaceWriteTools(ctx: HostContextShape, { requireSource, s
       presentationMeta: namedToolPresentation('mnemon_forget') },
     async execute(args: { id: string; memoryBodyId?: string }, exec: ToolExecution) {
       requireSource(exec, 'memory-spaces', 'forget')
-      const result = await sourceAction(exec, 'memory-spaces', 'forget', args)
+      const result = await runMechanicalMemoryMutation(sourceFor(exec, 'memory-spaces'), 'forget', { ...args } as Record<string, unknown>, config.writeEnabled, exec.signal)
       return completeDirectForget(result, args.id, args.memoryBodyId, { ...(shortIds === undefined ? {} : { shortIds }), ...(onLibraryChange === undefined ? {} : { onLibraryChange }) })
     },
     presentCall: (args: { id: string }) => ({ card: 'generic', title: 'Forget Mnemon insight', kind: 'edit', rawInput: args.id }),

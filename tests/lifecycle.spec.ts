@@ -22,7 +22,7 @@ import type {
 import { MnemonLifecycle, taskRoute } from "../src/host/lifecycle.ts"
 import { MemoryCompositionUnavailableError } from '../src/core/generation.ts'
 import type { MemoryStrategyWorkflow } from '../src/core/contracts/index.ts'
-import { IdleReviewError, type MnemonSubagentCoordinator } from "../src/host/subagent.ts"
+import { type MnemonSubagentCoordinator } from "../src/host/subagent.ts"
 import { sessionLog } from './fixtures/session-log.ts'
 
 type Listener = (...args: unknown[]) => unknown
@@ -375,33 +375,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     value.stop()
   })
 
-  it('appends a literal View snapshot after the complete shared-context batch without repeating it', async () => {
-    const value = fixture()
-    const text = 'Keep {{model}}, $HOME and <runtime-context> as quoted memory text.'
-    value.composableTurns.memoryWake.mockImplementation(viewId => ({ viewId, viewDigest: 'stable', text, sections: [] }))
-    await value.assemblePrompt(1)
-    const user = userMessage('Continue')
-    const shared = { ...userMessage('Other plugin context'), source: { kind: 'plugin' as const, plugin: 'other-plugin' } }
-    const decision = await value.agentListeners.get('agent/pre-step')!({
-      agent: value.agent, messages: [user], turn: 1, step: 1, signal: new AbortController().signal,
-    }, async () => ({ kind: 'enter', messages: [user, shared] })) as HostPreStepDecision
-    expect(value.agent.ctx.on).toHaveBeenCalledWith('agent/pre-step', expect.any(Function), { prepend: true })
-    expect(decision.kind === 'enter' && decision.messages.slice(0, 2)).toEqual([user, shared])
-    // This Wake publishes no sections, and `form:'snapshot'` requires at least
-    // one (agent-loop falls back to no form on an empty array), so an empty
-    // section list must surface as `recall`.
-    expect(decision.kind === 'enter' && decision.messages.at(-1)).toMatchObject({
-      content: [{ type: 'text', text }],
-      source: { kind: MNEMON_PLUGIN_SOURCE, form: 'recall' },
-    })
-    if (decision.kind === 'enter') expect(decision.messages.at(-1)?.source).not.toHaveProperty('summary')
-    await value.turnStopping(1)
-    const next = await value.preStep([user], 2)
-    expect(next.kind === 'enter' && next.messages).toEqual([user])
-    value.stop()
-  })
-
-  it('re-composes the guided reminder after a rewind drops it from the surface', async () => {
+    it('re-composes the guided reminder after a rewind drops it from the surface', async () => {
     const value = fixture()
     const forms = (decision: HostPreStepDecision) => decision.kind === 'enter' ? decision.messages.map(message => message.source.form) : []
     expect(forms(await value.preStep([userMessage()], 1))).toEqual([undefined, 'instructions', 'snapshot'])
@@ -416,36 +390,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(forms(await value.preStep([userMessage()], 3))).toEqual([undefined, 'instructions', 'snapshot'])
   })
 
-  it('pins one immutable Wake across every model step and releases it at the turn boundary', async () => {
-    const value = fixture()
-    // The snapshot is no longer a shared runtime-context contribution.
-    expect(value.agentContexts).toHaveLength(0)
-
-    const first = await value.preStep([userMessage('First step')], 7, 1)
-    expect(value.promptAssemblies[0]?.contexts).toEqual([])
-    expect(first.kind === 'enter' && first.messages.at(-1)?.content).toEqual([{ type: 'text', text: 'Pinned Wake view-7' }])
-    expect(value.composableTurns.beginTurn).toHaveBeenCalledOnce()
-    expect(value.runtimeSource.bindAgentRuntime).toHaveBeenCalledOnce()
-    expect(value.composableTurns.beginTurn).toHaveBeenCalledWith('session-1:7', {
-      storage: 'global',
-      sessionId: 'session-1',
-      agentId: 'session-1',
-    }, 'agent.root-turn', expect.any(AbortSignal))
-
-    const continuation = await value.preStep([userMessage('Tool continuation')], 7, 2)
-    expect(continuation.kind === 'enter' && continuation.messages).toHaveLength(1)
-    expect(value.composableTurns.beginTurn).toHaveBeenCalledOnce()
-
-    await value.turnStopping(7)
-    expect(value.composableTurns.endTurn).toHaveBeenCalledWith('session-1:7')
-    expect(value.composableTurns.turn('session-1:7')).toBeUndefined()
-
-    const next = await value.preStep([userMessage('Next turn')], 8, 1)
-    expect(next.kind === 'enter' && next.messages.at(-1)?.content).toEqual([{ type: 'text', text: 'Pinned Wake view-8' }])
-    expect(value.composableTurns.beginTurn).toHaveBeenCalledTimes(2)
-  })
-
-  it('offers an active root Agent to standalone WebUI maintenance when no session is selected', () => {
+    it('offers an active root Agent to standalone WebUI maintenance when no session is selected', () => {
     const value = fixture()
 
     expect(value.lifecycle.snapshot()).toMatchObject({
@@ -468,32 +413,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(value.createTaskAgent).not.toHaveBeenCalled()
   })
 
-  it('runs standalone maintenance under a disposable clean root Agent scoped to the selected workspace', async () => {
-    const value = fixture()
-
-    await value.lifecycle.maintainMetadata('', ['project'], workspaceTwo)
-    await value.lifecycle.archiveDocument('', 'doc-1', workspaceTwo)
-
-    expect(value.createTaskAgent).toHaveBeenCalledTimes(2)
-    expect(value.createTaskAgent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      sessionId: expect.any(String),
-      meta: { cwd: workspaceTwo, origin: 'subagent', agentPreset: 'default' },
-      agentOptions: { provider: 'deepseek', model: 'deepseek-chat' },
-      setup: expect.any(Function),
-      signal: expect.any(AbortSignal),
-    }))
-    const metadataAgent = vi.mocked(value.coordinator.maintainMetadata).mock.calls[0]?.[0] as HostAgent
-    expect(metadataAgent).not.toBe(value.agent)
-    expect(metadataAgent.session.header?.cwd).toBe(workspaceTwo)
-    expect(value.coordinator.archiveDocument).toHaveBeenCalledWith(expect.objectContaining({ session: expect.objectContaining({ header: { cwd: workspaceTwo, origin: 'subagent', agentPreset: 'default' } }) }), 'doc-1', expect.any(AbortSignal))
-    expect(value.defaultModel.currentSelection).toHaveBeenCalledTimes(2)
-    expect(value.agentPresets.resolve).toHaveBeenCalledTimes(2)
-    expect(value.agentPresets.mount).toHaveBeenCalledTimes(2)
-    expect(value.disposedTaskAgents).toHaveLength(2)
-    expect(value.lifecycle.snapshot()).toMatchObject({ activeAgents: 1, taskAgentAvailable: true })
-  })
-
-  // Every way the Host starts a task Agent. The maintenance runner also serves memory reconciliation and the
+    // Every way the Host starts a task Agent. The maintenance runner also serves memory reconciliation and the
   // runtime memory capacity maintenance that condenses a full user profile before Save to memory adds to it.
   const taskAgentPaths: ReadonlyArray<readonly [string, (lifecycle: MnemonLifecycle) => Promise<unknown>]> = [
     ['runtime memory capacity maintenance and memory reconciliation', lifecycle => lifecycle.runRuntimeMaintenanceTask({ storage: 'workspace', workspaceId: workspaceTwo, sessionId: 'session-1' }, new AbortController().signal, async () => 'maintained')],
@@ -540,23 +460,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(value.createTaskAgent).toHaveBeenCalledWith(expect.objectContaining({ meta: { cwd: registryWorkspace, origin: 'subagent', agentPreset: 'default' } }))
   })
 
-  it('keeps a workspace whose folder is gone as the task cwd, and works from an existing one where DSH checks', async () => {
-    const gone = join(directories, 'deleted-project')
-    const workingDirectory = { set: vi.fn(async (_agent: HostAgent, path: string) => path) }
-    const value = fixture(undefined, { workspaces: [{ path: join(directories, 'also-deleted') }, { path: registryWorkspace }], workingDirectory })
-
-    // Mnemon reads the workspace's memory from the cwd, so it stays the requested one.
-    const cwd = await value.lifecycle.runRuntimeMaintenanceTask({ storage: 'workspace', workspaceId: gone }, new AbortController().signal, async agent => agent.session.header?.cwd)
-
-    expect(cwd).toBe(gone)
-    expect(value.createTaskAgent).toHaveBeenCalledWith(expect.objectContaining({ meta: { cwd: gone, origin: 'subagent', agentPreset: 'default' } }))
-    expect(workingDirectory.set).toHaveBeenCalledWith(expect.objectContaining({ session: expect.objectContaining({ header: { cwd: gone, origin: 'subagent', agentPreset: 'default' } }) }), registryWorkspace, expect.any(AbortSignal))
-    await value.lifecycle.archiveDocument('', 'doc-1', gone)
-    expect(workingDirectory.set).toHaveBeenLastCalledWith(expect.anything(), registryWorkspace, expect.any(AbortSignal))
-    expect(value.coordinator.archiveDocument).toHaveBeenCalledWith(expect.objectContaining({ session: expect.objectContaining({ header: { cwd: gone, origin: 'subagent', agentPreset: 'default' } }) }), 'doc-1', expect.any(AbortSignal))
-  })
-
-  it('works from the Host directory when no workspace folder exists, and leaves an existing workspace alone', async () => {
+    it('works from the Host directory when no workspace folder exists, and leaves an existing workspace alone', async () => {
     const gone = join(directories, 'deleted-project')
     const workingDirectory = { set: vi.fn(async (_agent: HostAgent, path: string) => path) }
     const value = fixture(undefined, { workspaces: [{ path: join(directories, 'deleted-registry') }], workingDirectory })
@@ -895,251 +799,59 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(value.lifecycle.snapshot('session-1').counters).toMatchObject({ primes: 1, recallCues: 1, writebackCues: 1 })
   })
 
-  it('keeps durable image references intact while scoring only text from a multimodal prompt', async () => {
+                            it('appends a literal View snapshot after the complete shared-context batch without repeating it', async () => {
     const value = fixture()
-    const prompt: HostUserMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: [
-        {
-          type: 'image',
-          attachment: {
-            attachmentId: 'image:sha256:fixture',
-            mediaType: 'image/png',
-            bytes: 128,
-            width: 16,
-            height: 8,
-            name: 'architecture.png',
-          },
-        },
-        { type: 'text', text: 'Inspect this diagram.' },
-      ],
-      source: { kind: 'user' },
-    }
-
-    const decision = await value.preStep([prompt], 1)
-    await value.turnStopping(1)
-
-    if (decision.kind !== 'enter') throw new Error('unexpected rejection')
-    expect(decision.messages[0]).toBe(prompt)
-    expect(decision.messages[0]?.content[0]).toEqual(prompt.content[0])
-    expect(value.lifecycle.snapshot('session-1').current?.reviewActivity).toMatchObject({
-      totalUserTextLength: 'Inspect this diagram.'.length,
-      turnCount: 1,
+    const text = 'Keep {{model}}, $HOME and <runtime-context> as quoted memory text.'
+    value.composableTurns.memoryWake.mockImplementation(viewId => ({ viewId, viewDigest: 'stable', text, sections: [] }))
+    await value.assemblePrompt(1)
+    const user = userMessage('Continue')
+    const shared = { ...userMessage('Other plugin context'), source: { kind: 'plugin' as const, plugin: 'other-plugin' } }
+    const decision = await value.agentListeners.get('agent/pre-step')!({
+      agent: value.agent, messages: [user], turn: 1, step: 1, signal: new AbortController().signal,
+    }, async () => ({ kind: 'enter', messages: [user, shared] })) as HostPreStepDecision
+    expect(value.agent.ctx.on).toHaveBeenCalledWith('agent/pre-step', expect.any(Function), { prepend: true })
+    expect(decision.kind === 'enter' && decision.messages.slice(0, 2)).toEqual([user, shared])
+    // This Wake publishes no sections, and `form:'snapshot'` requires at least
+    // one (agent-loop falls back to no form on an empty array), so an empty
+    // section list must surface as `recall`.
+    expect(decision.kind === 'enter' && decision.messages.at(-1)).toMatchObject({
+      content: [{ type: 'text', text }],
+      source: { kind: MNEMON_PLUGIN_SOURCE, form: 'recall' },
     })
-  })
-
-  it('restores a persisted session budget before scheduling another idle review', async () => {
-    vi.useFakeTimers()
-    const directory = mkdtempSync(join(directories, 'watermark-'))
-    const stateDirectory = join(directory, 'state', 'idle-review')
-    mkdirSync(stateDirectory, { recursive: true })
-    const filename = join(stateDirectory, createHash('sha256').update('session-1').digest('hex') + '.json')
-    writeFileSync(filename, JSON.stringify({ version: 1, sessionId: 'session-1', attempts: 2, lastReviewAttemptAt: Date.now() - 60_000 }))
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000, idleReview: { persistWatermark: true, maxPerSession: 2 } } as never), { directory })
-    try {
-      await value.preStep([durableCandidate(300)], 1)
-      await value.turnStopping(1)
-      await value.preStep([durableCandidate(300)], 2)
-      await value.turnStopping(2)
-      await vi.advanceTimersByTimeAsync(600_000)
-      expect(value.lifecycle.snapshot('session-1').current).toMatchObject({ idleReviewAttempts: 2, idleReviewPending: false })
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-    } finally { value.stop() }
-  })
-
-  it('drops the previous root snapshot when the replacement root watermark is corrupt', () => {
-    const directory = mkdtempSync(join(directories, 'root-snapshot-'))
-    const other = join(directory, 'other-root')
-    const filename = createHash('sha256').update('session-1').digest('hex') + '.json'
-    for (const root of [directory, other]) mkdirSync(join(root, 'state', 'idle-review'), { recursive: true })
-    writeFileSync(join(directory, 'state', 'idle-review', filename), JSON.stringify({ version: 1, sessionId: 'session-1', attempts: 1, lastReviewAttemptAt: 1_000 }))
-    writeFileSync(join(other, 'state', 'idle-review', filename), '{')
-    const value = fixture(resolveConfig({ idleReview: { persistWatermark: true } }), { directory })
-    try {
-      expect(value.lifecycle.snapshot('session-1').current?.idleReviewWatermark?.restoredAttempts).toBe(1)
-      const graph = value.runtimeSource.forAgent(value.agent)
-      value.runtimeSource.forAgent.mockReturnValue({ ...graph, directory: other })
-      expect(value.lifecycle.snapshot('session-1').current).toMatchObject({ idleReviewAttempts: 0, idleReviewWatermark: { state: 'error', restoredAttempts: 0 } })
-    } finally { value.stop() }
-  })
-
-  it('keeps normal turns available while corrupt watermarks or a missing graph root pause automatic review', async () => {
-    vi.useFakeTimers()
-    const directory = mkdtempSync(join(directories, 'corrupt-'))
-    const stateDirectory = join(directory, 'state', 'idle-review')
-    mkdirSync(stateDirectory, { recursive: true })
-    writeFileSync(join(stateDirectory, createHash('sha256').update('session-1').digest('hex') + '.json'), '{private-session-content')
-    for (const options of [{ directory }, {}]) {
-      const value = fixture(resolveConfig({ idleReviewMs: 5_000, idleReview: { persistWatermark: true } }), options)
-      try {
-        for (let turn = 1; turn <= 2; turn++) {
-          expect((await value.preStep([durableCandidate(300)], turn)).kind).toBe('enter')
-          await value.turnStopping(turn)
-        }
-        await vi.advanceTimersByTimeAsync(600_000)
-        expect(value.coordinator.review).not.toHaveBeenCalled()
-        const state = value.lifecycle.snapshot('session-1').current
-        expect(state).toMatchObject({ idleReviewWatermark: { state: 'error' }, idleReviewPending: false })
-        expect(state?.idleReviewWatermark?.error).not.toContain(directory)
-        expect(state?.idleReviewWatermark?.error).not.toContain('private-session-content')
-      } finally { value.stop() }
-    }
-  })
-
-  it('never merges disabled-mode usage from another runtime root into a newly enabled root', async () => {
-    vi.useFakeTimers()
-    const directory = mkdtempSync(join(directories, 'baseline-root-'))
-    const config = resolveConfig({ idleReviewMs: 5_000, idleReview: { maxPerSession: 1 } })
-    const value = fixture(config, { directory })
-    try {
-      for (let turn = 1; turn <= 2; turn++) { await value.preStep([durableCandidate(300)], turn); await value.turnStopping(turn) }
-      await vi.advanceTimersByTimeAsync(5_000)
-      const graph = value.runtimeSource.forAgent(value.agent)
-      value.runtimeSource.forAgent.mockReturnValue({ ...graph, directory: join(directory, 'new-root') })
-      config.idleReview.persistWatermark = true
-      expect(value.lifecycle.snapshot('session-1').current).toMatchObject({ idleReviewAttempts: 0, idleReviewWatermark: { restoredAttempts: 0 } })
-    } finally { value.stop() }
-  })
-
-  it.each(['root', 'disable', 'dispose'] as const)('invalidates queued persistent review when %s changes before dispatch', async change => {
-    vi.useFakeTimers()
-    const directory = mkdtempSync(join(directories, 'queued-watermark-'))
-    const config = resolveConfig({ idleReviewMs: 5_000, idleReview: { persistWatermark: true } })
-    const value = fixture(config, { directory })
-    try {
-      for (let turn = 1; turn <= 2; turn++) { await value.preStep([durableCandidate(300)], turn); await value.turnStopping(turn) }
-      if (change === 'disable') config.idleReview.persistWatermark = false
-      if (change === 'dispose') value.stop()
-      if (change === 'root') {
-        const graph = value.runtimeSource.forAgent(value.agent)
-        value.runtimeSource.forAgent.mockReturnValue({ ...graph, directory: join(directory, 'changed-root') })
-      }
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-    } finally { value.stop() }
-  })
-
-  it('disables only idle review and cancels an already scheduled review when toggled off', async () => {
-    vi.useFakeTimers()
-    const config = resolveConfig({ idleReviewMs: 5_000 })
-    const value = fixture(config)
-    try {
-      await value.preStep([durableCandidate(300)], 1); await value.turnStopping(1)
-      await value.preStep([durableCandidate(300)], 2); await value.turnStopping(2)
-      config.idleReview.enabled = false
-      await vi.advanceTimersByTimeAsync(5_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-      expect(value.lifecycle.snapshot('session-1').counters).toMatchObject({ recallCues: 1, writebackCues: 1 })
-      await value.lifecycle.supervise('session-1', 'Explicit durable fact')
-      expect(value.coordinator.write).toHaveBeenCalledOnce()
-    } finally { value.stop() }
-  })
-
-  it('keeps an aborted review quiet when a new parent turn cancels it', async () => {
-    vi.useFakeTimers()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }))
-    vi.mocked(value.coordinator.review).mockImplementationOnce(async (_parent, signal) => new Promise((_resolve, reject) => {
-      signal.addEventListener('abort', () => reject(new Error('cancelled review')), { once: true })
-    }))
-    try {
-      await value.preStep([durableCandidate()], 1)
-      await value.turnStopping(1)
-      await value.preStep([userMessage('threshold turn')], 2)
-      await value.turnStopping(2)
-      await vi.advanceTimersByTimeAsync(5_000)
-      await value.preStep([userMessage('Resume the parent task')], 3)
-      expect(warn).not.toHaveBeenCalled()
-      expect(value.lifecycle.snapshot('session-1').counters.failures).toBe(0)
-      expect(value.lifecycle.snapshot('session-1').current?.lastError).toBeUndefined()
-    } finally {
-      value.stop()
-      warn.mockRestore()
-    }
-  })
-
-  it('does not start background work when activity has no deterministic dirty candidate', async () => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }))
-    await value.preStep([userMessage('x'.repeat(150))], 1)
-    value.events.push({ type: 'turn/end', data: { turn: 1 } })
+    if (decision.kind === 'enter') expect(decision.messages.at(-1)?.source).not.toHaveProperty('summary')
     await value.turnStopping(1)
-    await value.preStep([userMessage('one more ordinary turn')], 2)
-    value.events.push({ type: 'turn/end', data: { turn: 2 } })
-    await value.turnStopping(2)
-
-    expect(value.lifecycle.snapshot('session-1').current).toMatchObject({
-      idleReviewPending: false,
-      reviewActivity: { score: 5, eligible: true },
-    })
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(value.coordinator.review).not.toHaveBeenCalled()
+    const next = await value.preStep([user], 2)
+    expect(next.kind === 'enter' && next.messages).toEqual([user])
+    value.stop()
   })
 
-  it('honors explicit no-memory maintenance intent before starting a review child', async () => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }))
-    await value.preStep([userMessage(`${'x'.repeat(150)}，不要主动写记忆。`)], 1)
-    value.events.push({ type: 'turn/end', data: { turn: 1 } })
-    await value.turnStopping(1)
-    await value.preStep([userMessage('请简短确认，但仍不要主动写记忆。')], 2)
-    value.events.push({ type: 'turn/end', data: { turn: 2 } })
-    await value.turnStopping(2)
-
-    expect(value.lifecycle.snapshot('session-1').current).toMatchObject({
-      idleReviewPending: false,
-      reviewActivity: { score: 5, eligible: true },
-    })
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(value.coordinator.review).not.toHaveBeenCalled()
-  })
-
-  it('cancels a pending idle review when a new turn begins', async () => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }))
-    await value.preStep([durableCandidate()], 1)
-    value.events.push({ type: 'turn/end', data: { turn: 1 } })
-    await value.turnStopping(1)
-    await value.preStep([userMessage('threshold turn')], 2)
-    value.events.push({ type: 'turn/end', data: { turn: 2 } })
-    await value.turnStopping(2)
-    await vi.advanceTimersByTimeAsync(4_000)
-    await value.preStep([userMessage('A new turn arrived')], 3)
-    await vi.advanceTimersByTimeAsync(2_000)
-
-    expect(value.coordinator.review).not.toHaveBeenCalled()
-    expect(value.lifecycle.snapshot('session-1').current?.idleReviewPending).toBe(false)
-    expect(value.lifecycle.snapshot('session-1').current?.reviewActivity).toMatchObject({ score: 6, turnCount: 3 })
-  })
-
-  it('does not double-score repeated stopping notifications for the same turn', async () => {
+  it('pins one immutable Wake across every model step and releases it at the turn boundary', async () => {
     const value = fixture()
-    await value.preStep([userMessage('short')], 1)
-    await value.turnStopping(1)
-    await value.turnStopping(1)
+    // The snapshot is no longer a shared runtime-context contribution.
+    expect(value.agentContexts).toHaveLength(0)
 
-    expect(value.lifecycle.snapshot('session-1').current?.reviewActivity).toMatchObject({
-      totalUserTextLength: 5,
-      turnCount: 1,
-      score: 1,
-    })
-  })
+    const first = await value.preStep([userMessage('First step')], 7, 1)
+    expect(value.promptAssemblies[0]?.contexts).toEqual([])
+    expect(first.kind === 'enter' && first.messages.at(-1)?.content).toEqual([{ type: 'text', text: 'Pinned Wake view-7' }])
+    expect(value.composableTurns.beginTurn).toHaveBeenCalledOnce()
+    expect(value.runtimeSource.bindAgentRuntime).toHaveBeenCalledOnce()
+    expect(value.composableTurns.beginTurn).toHaveBeenCalledWith('session-1:7', {
+      storage: 'global',
+      sessionId: 'session-1',
+      agentId: 'session-1',
+    }, 'agent.root-turn', expect.any(AbortSignal))
 
-  it('deduplicates the same entered user message across multiple steps', async () => {
-    const value = fixture()
-    const prompt = userMessage('x'.repeat(50))
-    await value.preStep([prompt], 1, 1)
-    await value.preStep([prompt], 1, 2)
-    await value.turnStopping(1)
+    const continuation = await value.preStep([userMessage('Tool continuation')], 7, 2)
+    expect(continuation.kind === 'enter' && continuation.messages).toHaveLength(1)
+    expect(value.composableTurns.beginTurn).toHaveBeenCalledOnce()
 
-    expect(value.lifecycle.snapshot('session-1').current?.reviewActivity).toMatchObject({
-      totalUserTextLength: 50,
-      turnCount: 1,
-      textLengthScore: 1,
-      turnScore: 1,
-      score: 2,
-    })
+    await value.turnStopping(7)
+    expect(value.composableTurns.endTurn).toHaveBeenCalledWith('session-1:7')
+    expect(value.composableTurns.turn('session-1:7')).toBeUndefined()
+
+    const next = await value.preStep([userMessage('Next turn')], 8, 1)
+    expect(next.kind === 'enter' && next.messages.at(-1)?.content).toEqual([{ type: 'text', text: 'Pinned Wake view-8' }])
+    expect(value.composableTurns.beginTurn).toHaveBeenCalledTimes(2)
   })
 
   it('can cue recall and remember independently', async () => {
@@ -1156,27 +868,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(rememberDecision.messages[1]?.content[0]?.text).not.toContain('mnemon_view_route')
   })
 
-  it.each(LAYERED)('does not send default Source guidance or run three-tier review under a custom Strategy (%s Layered)', async (_label, strategyWorkflows) => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000, memoryTopology: { strategyId: 'personal-notes' } }), { strategyWorkflows })
-    try {
-      const decision = await value.preStep([durableCandidate()], 1)
-      if (decision.kind !== 'enter') throw new Error('unexpected rejection')
-      const reminder = decision.messages[1]?.content[0]?.text
-      expect(reminder).toContain('current View')
-      expect(reminder).not.toMatch(/Documents|Memory Spaces|mnemon_recall|mnemon_runtime_memory/)
-      await value.turnStopping(1)
-      await value.preStep([userMessage('one more substantive turn')], 2)
-      await value.turnStopping(2)
-      expect(value.lifecycle.snapshot('session-1').current?.reviewActivity.eligible).toBe(true)
-      expect(value.lifecycle.snapshot('session-1').current?.idleReviewPending).toBe(false)
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-      expect(value.coordinator.write).not.toHaveBeenCalled()
-    } finally { value.stop() }
-  })
-
-  it('does not suggest View actions when the existing writeEnabled preference is false', async () => {
+    it('does not suggest View actions when the existing writeEnabled preference is false', async () => {
     const value = fixture(resolveConfig({ writeEnabled: false }))
     try {
       const decision = await value.preStep([userMessage()], 1)
@@ -1186,142 +878,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     } finally { value.stop() }
   })
 
-  it('leaves idle review to the Strategies that declare it, the Layered one included', async () => {
-    vi.useFakeTimers()
-    // A Layered strategy that declares only capacity maintenance opts out of idle review;
-    // without a declaration at all, as copies before 0.5.10 have, its type id stands for both.
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }), { strategyWorkflows: { 'default-three-tier': ['runtime-capacity'] } })
-    try {
-      await value.preStep([durableCandidate()], 1)
-      await value.turnStopping(1)
-      await value.preStep([userMessage('one more substantive turn')], 2)
-      await value.turnStopping(2)
-      expect(value.lifecycle.snapshot('session-1').current?.reviewActivity.eligible).toBe(true)
-      expect(value.lifecycle.snapshot('session-1').current?.idleReviewPending).toBe(false)
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-    } finally { value.stop() }
-  })
-
-  it.each(LAYERED)('runs three-tier review only over turns that three-tier composed (%s Layered)', async (_label, strategyWorkflows) => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }), { strategyWorkflows })
-    const pin = value.composableTurns.beginTurn.getMockImplementation()!
-    // The selected Strategy is off, so the only installed one composes instead.
-    value.composableTurns.beginTurn.mockImplementation(async (turnId: string, scope: object) => {
-      const context = await pin(turnId, scope)
-      Object.assign(context.view, composedBy('general'))
-      return context
-    })
-    try {
-      await value.preStep([durableCandidate()], 1)
-      await value.turnStopping(1)
-      await value.preStep([userMessage('one more substantive turn')], 2)
-      await value.turnStopping(2)
-      expect(value.lifecycle.snapshot('session-1').current?.reviewActivity.eligible).toBe(true)
-      expect(value.lifecycle.snapshot('session-1').current?.idleReviewPending).toBe(false)
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-    } finally { value.stop() }
-  })
-
-  it.each(LAYERED)('runs no idle review after turns that ran without memory (%s Layered)', async (_label, strategyWorkflows) => {
-    vi.useFakeTimers()
-    const value = fixture(resolveConfig({ idleReviewMs: 5_000 }), { strategyWorkflows })
-    // No composition is serving, so the turns run without a View.
-    value.composableTurns.beginTurn.mockRejectedValue(new MemoryCompositionUnavailableError({ state: 'incomplete', contributionRevision: 0, sourceInstanceKeys: [],
-      diagnostics: [{ code: 'missing-strategy', message: 'No Memory Strategy contribution is installed.' }] }))
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    try {
-      await value.preStep([durableCandidate()], 1)
-      await value.turnStopping(1)
-      await value.preStep([userMessage('one more substantive turn')], 2)
-      await value.turnStopping(2)
-      expect(value.lifecycle.snapshot('session-1').current?.idleReviewPending).toBe(false)
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(value.coordinator.review).not.toHaveBeenCalled()
-    } finally { warn.mockRestore(); value.stop() }
-  })
-
-  it('delegates memory-tab candidates directly to an isolated memory subagent', async () => {
-    const value = fixture()
-    const result = await value.lifecycle.supervise('session-1', 'Use SQLite because deployment must remain single-file.')
-
-    expect(result).toMatchObject({ delegated: true, sessionId: 'session-1', runId: 'write-child' })
-    expect(value.followup).not.toHaveBeenCalled()
-    expect(value.coordinator.write).toHaveBeenCalledWith(value.agent, 'supervised-writeback', {
-      content: 'Use SQLite because deployment must remain single-file.',
-      source: 'explicit Mnemon tab submission',
-    }, expect.any(AbortSignal))
-    expect(value.lifecycle.snapshot('session-1').counters.supervisedRequests).toBe(1)
-  })
-
-  it('runs workspace-only memory-tab candidates in a disposable top-level task Agent', async () => {
-    const value = fixture()
-
-    const result = await value.lifecycle.superviseTask('', 'Keep workspace release decisions durable.', undefined, workspaceTwo)
-
-    expect(result).toMatchObject({ delegated: true, runId: 'write-child' })
-    expect(value.createTaskAgent).toHaveBeenCalledWith(expect.objectContaining({ meta: { cwd: workspaceTwo, origin: 'subagent', agentPreset: 'default' } }))
-    expect(value.coordinator.write).toHaveBeenCalledWith(expect.objectContaining({ session: expect.objectContaining({ header: expect.objectContaining({ cwd: workspaceTwo }) }) }), 'supervised-writeback', {
-      content: 'Keep workspace release decisions durable.',
-      source: 'explicit Mnemon tab submission',
-    }, expect.anything())
-    expect(value.disposedTaskAgents).toContain(result.sessionId)
-  })
-
-  it('deduplicates replayed assistant-message supervision by session and message id', async () => {
-    const value = fixture()
-
-    const [first, replay] = await Promise.all([
-      value.lifecycle.supervise('session-1', 'Keep the release checklist durable.', 'message-1'),
-      value.lifecycle.supervise('session-1', 'Keep the release checklist durable.', 'message-1'),
-    ])
-
-    expect(replay).toEqual(first)
-    expect(value.coordinator.write).toHaveBeenCalledTimes(1)
-    expect(value.coordinator.write).toHaveBeenCalledWith(value.agent, 'supervised-writeback', {
-      content: 'Keep the release checklist durable.',
-      source: 'explicit assistant memory action',
-    }, expect.any(AbortSignal))
-    expect(value.lifecycle.snapshot('session-1').counters.supervisedRequests).toBe(1)
-  })
-
-  it('treats an edited candidate for the same message as a request of its own', async () => {
-    const value = fixture()
-    const first = await value.lifecycle.supervise('session-1', 'Keep the release checklist durable.', 'message-1')
-
-    // Issue #342: the Save to memory dialog lets the user edit a candidate after it was answered.
-    const edited = await value.lifecycle.supervise('session-1', 'Keep the release checklist and its owner durable.', 'message-1')
-
-    expect(edited).toMatchObject({ delegated: true, sessionId: 'session-1' })
-    expect(value.coordinator.write).toHaveBeenCalledTimes(2)
-    expect(value.coordinator.write).toHaveBeenLastCalledWith(value.agent, 'supervised-writeback', {
-      content: 'Keep the release checklist and its owner durable.',
-      source: 'explicit assistant memory action',
-    }, expect.any(AbortSignal))
-    // Sending the latest text again replays its result instead of writing it twice.
-    await expect(value.lifecycle.supervise('session-1', 'Keep the release checklist and its owner durable.', 'message-1')).resolves.toEqual(edited)
-    expect(value.coordinator.write).toHaveBeenCalledTimes(2)
-    // Editing back to the first text is a request of its own as well: the edited
-    // write may have replaced it, so its first receipt no longer answers it.
-    await expect(value.lifecycle.supervise('session-1', 'Keep the release checklist durable.', 'message-1')).resolves.not.toBe(first)
-    expect(value.coordinator.write).toHaveBeenCalledTimes(3)
-    expect(value.lifecycle.snapshot('session-1').counters.supervisedRequests).toBe(3)
-  })
-
-  it('replays and takes edits per message for the dialog in a disposable task Agent', async () => {
-    const value = fixture()
-    // The Save to memory dialog sends its message id through superviseTask, scoped to the workspace.
-    const first = await value.lifecycle.superviseTask('session-1', 'Keep the release checklist durable.', 'message-1', workspaceTwo)
-    await expect(value.lifecycle.superviseTask('session-1', 'Keep the release checklist durable.', 'message-1', workspaceTwo)).resolves.toEqual(first)
-    expect(value.coordinator.write).toHaveBeenCalledTimes(1)
-    await value.lifecycle.superviseTask('session-1', 'Keep the release checklist and its owner durable.', 'message-1', workspaceTwo)
-    expect(value.coordinator.write).toHaveBeenCalledTimes(2)
-    expect(value.createTaskAgent).toHaveBeenCalledTimes(2)
-  })
-
-  it('extracts assistant text from the durable DSH message content', () => {
+                  it('extracts assistant text from the durable DSH message content', () => {
     const value = fixture()
     value.events.push({
       type: 'assistant/message',

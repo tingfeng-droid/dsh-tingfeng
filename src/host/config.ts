@@ -400,7 +400,14 @@ export function resolveConfig(config: Config = {}): ResolvedConfig {
   const cliPath = optionalText(config.cliPath)
   const dataDir = optionalText(config.dataDir)
   const store = optionalText(config.store)
+  if (config.storageScope !== undefined && !['global', 'workspace', 'workspaces', 'custom'].includes(config.storageScope)) {
+    throw new Error(`dsh-tingfeng: unsupported storageScope: ${String(config.storageScope)}`)
+  }
   if (config.storageScope !== undefined && config.storageScope !== 'global' || config.customPacks !== undefined && config.customPacks.length > 0) warnLegacyStorageOnce()
+  if (dataDir !== undefined) {
+    if (dataDir.includes('\0')) throw new Error('dsh-tingfeng: dataDir must not contain a null byte')
+    if (dataDir !== '~' && !dataDir.startsWith('~/') && !isAbsolute(dataDir)) throw new Error('dsh-tingfeng: dataDir must be an absolute path or start with ~/')
+  }
   const runtimeUserScope = config.runtimeUserScope ?? 'storage'
   if (runtimeUserScope !== 'storage' && runtimeUserScope !== 'global') throw new Error(`dsh-tingfeng: unsupported Runtime USER.md scope: ${String(runtimeUserScope)}`)
 

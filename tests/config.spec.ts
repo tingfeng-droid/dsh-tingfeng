@@ -9,20 +9,14 @@ import { Config, resolveConfig } from "../src/host/config.ts"
 afterEach(() => vi.unstubAllEnvs())
 
 describe('Mnemon config and resolution', () => {
-  it('defaults persistent review watermarks off and accepts an explicit opt-in', () => {
-    expect(resolveConfig({}).idleReview.persistWatermark).toBe(false)
-    expect(resolveConfig({ idleReview: { persistWatermark: true } } as never).idleReview.persistWatermark).toBe(true)
-    expect(() => resolveConfig({ idleReview: { persistWatermark: 'yes' } } as never)).toThrow()
+        it('accepts legacy idleReview configuration keys without exposing or enabling idle review at runtime', () => {
+    const parsed = Config({ idleReview: { enabled: true, persistWatermark: true, minIntervalMs: 60_000 }, idleReviewMs: 5000 } as never)
+    expect(parsed).toBeDefined()
+    const resolved = resolveConfig({ idleReview: { enabled: true, persistWatermark: true, minIntervalMs: 60_000 }, idleReviewMs: 5000 } as never)
+    expect('idleReview' in resolved).toBe(false)
+    expect('idleReviewMs' in resolved).toBe(false)
   })
 
-  it.each([{ maxPerSession: -1 }, { maxPerSession: 201 }, { minIntervalMs: 0 }, { maxContextChars: 1 }, { maxTokens: 0 }, { provider: 'unisolated' }, { agentTeams: 'unrestricted' }, { runtimeMemory: 'documents' }])('rejects invalid idle review policy %j', idleReview => {
-    expect(() => resolveConfig({ idleReview } as never)).toThrow()
-  })
-  it('keeps idle review to Documents only when runtime memory is off', () => {
-    // Idle review now defaults off (a product decision), so a test that exercises
-    // its policy switches it on explicitly.
-    expect(resolveConfig({ idleReview: { enabled: true, runtimeMemory: false } }).idleReview).toMatchObject({ enabled: true, runtimeMemory: false, provider: 'spawn' })
-  })
   it('materializes conservative defaults', () => {
     expect(resolveConfig({})).toMatchObject({
       storageScope: 'global',
@@ -61,11 +55,8 @@ describe('Mnemon config and resolution', () => {
       lifecycleEnabled: true,
       recallMode: 'guided',
       writebackMode: 'guided',
-      idleReviewMs: 30_000,
-      // `enabled: false` is the shipped default: automatic idle review is opt-in
-      // because it wrote durable memory in the background with no human checking
-      // it. Every other field keeps its conservative value for when it is on.
-      idleReview: { enabled: false, runtimeMemory: true, persistWatermark: false, provider: 'spawn', fallback: 'spawn', agentTeams: 'pause', minIntervalMs: 300_000, maxPerSession: 20, maxContextChars: 24_000, maxTokens: 4_096 },
+      cliFallback: { enabled: true, commandPath: '' },
+      indexSync: { debounceMs: 60_000 },
       displayMode: 'sidebar',
       tabEnabled: true,
       writeEnabled: true,
@@ -167,7 +158,7 @@ describe('Mnemon config and resolution', () => {
       customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => ({ __jsExpr: value }) }],
     }) as Array<{ insert: Array<{ config: Array<{ id: string; config?: Record<string, unknown> }> }> }>
     const patched = rows[0]!.insert[0]!.config.find(row => row.id === 'mnemon')!.config!
-    expect(Object.keys(patched).sort()).toEqual(['defaultRecallLimit', 'embedding', 'idleReviewMs', 'lifecycleEnabled', 'recallMode', 'recallQuality',
+    expect(Object.keys(patched).sort()).toEqual(['defaultRecallLimit', 'embedding', 'lifecycleEnabled', 'recallMode', 'recallQuality',
       'remoteAccess', 'routingGuidance', 'tabEnabled', 'timeoutMs', 'writeEnabled', 'writebackMode'])
     // The defaults DSH's form shows, and the ones the Host applies, which take embedding and recall quality from Memory Spaces.
     expect(Config({})).toMatchObject(patched)
@@ -221,10 +212,10 @@ describe('Mnemon config and resolution', () => {
     expect(Object.keys(Config.dict?.conversationInteraction?.dict ?? {})).toEqual(['toolviews', 'turnBar', 'saveAction'])
   })
 
-  it.each(['builtin', 'sidebar'] as const)('preserves displayMode=%s without changing storage or visibility', displayMode => {
+  it.each(['builtin', 'sidebar'] as const)('preserves displayMode=%s while ignoring legacy storageScope', displayMode => {
     const legacy = { displayMode, storageScope: 'workspace' as const, tabEnabled: false, writeEnabled: false }
     const parsed = Config(legacy)
-    expect(resolveConfig(parsed)).toMatchObject({ displayMode, storageScope: 'workspace', tabEnabled: false, writeEnabled: false })
+    expect(resolveConfig(parsed)).toMatchObject({ displayMode, storageScope: 'global', tabEnabled: false, writeEnabled: false })
     expect(resolveConfig({}).displayMode).toBe('sidebar')
     expect(Config({}).displayMode).toBe('sidebar')
     expect(legacy).toEqual({ displayMode, storageScope: 'workspace', tabEnabled: false, writeEnabled: false })
@@ -232,7 +223,7 @@ describe('Mnemon config and resolution', () => {
 
   it('normalizes legacy buildin input to builtin without changing storage, visibility, or caller data', () => {
     const legacy = { displayMode: 'buildin' as const, storageScope: 'workspace' as const, tabEnabled: false }
-    expect(resolveConfig(Config(legacy))).toMatchObject({ displayMode: 'builtin', storageScope: 'workspace', tabEnabled: false })
+    expect(resolveConfig(Config(legacy))).toMatchObject({ displayMode: 'builtin', storageScope: 'global', tabEnabled: false })
     expect(resolveConfig(legacy).displayMode).toBe('builtin')
     expect(legacy.displayMode).toBe('buildin')
   })
@@ -242,39 +233,29 @@ describe('Mnemon config and resolution', () => {
     expect(() => resolveConfig({ displayMode } as never)).toThrow('displayMode')
   })
 
-  it('resolves the one storage-scope setting and preserves legacy dataDir as custom', () => {
-    expect(resolveConfig({ storageScope: 'workspace' })).toMatchObject({ storageScope: 'workspace' })
-    expect(resolveConfig({ dataDir: '/memory/custom' })).toMatchObject({
-      storageScope: 'custom', dataDir: '/memory/custom',
-    })
-    expect(() => resolveConfig({ storageScope: 'custom' })).toThrow('custom dataDir')
-    expect(() => resolveConfig({ storageScope: 'custom', dataDir: 'relative/memory' })).toThrow('absolute')
+  it('resolves one global storage scope and keeps only an explicit absolute dataDir override', () => {
+    expect(resolveConfig({ storageScope: 'workspace' })).toMatchObject({ storageScope: 'global' })
+    expect(resolveConfig({ storageScope: 'custom' })).toMatchObject({ storageScope: 'global' })
+    expect(resolveConfig({ dataDir: '/memory/custom' })).toMatchObject({ storageScope: 'global', dataDir: '/memory/custom' })
+    expect(() => resolveConfig({ dataDir: 'relative/memory' })).toThrow('absolute')
+    expect(() => resolveConfig({ dataDir: '/memory/bad\0path' })).toThrow('null byte')
   })
 
-  it('keeps USER.md on the selected root by default and accepts an explicit global profile', () => {
-    expect(resolveConfig({ storageScope: 'workspace' })).toMatchObject({ storageScope: 'workspace', runtimeUserScope: 'storage' })
-    expect(resolveConfig({ storageScope: 'workspace', runtimeUserScope: 'global' })).toMatchObject({ storageScope: 'workspace', runtimeUserScope: 'global' })
+  it('keeps runtimeUserScope storage/global and rejects invalid USER.md scope', () => {
+    expect(resolveConfig({ runtimeUserScope: 'storage' })).toMatchObject({ storageScope: 'global', runtimeUserScope: 'storage' })
+    expect(resolveConfig({ storageScope: 'workspace', runtimeUserScope: 'global' })).toMatchObject({ storageScope: 'global', runtimeUserScope: 'global' })
     expect(() => resolveConfig({ runtimeUserScope: 'workspace' as never })).toThrow('USER.md scope')
   })
 
-  it('migrates the selected root from the former named-Pack settings', () => {
-    expect(resolveConfig({
+  it('ignores legacy customPacks/customPackId in resolved config without crashing', () => {
+    const resolved = resolveConfig({
       storageScope: 'custom',
       customPackId: 'research',
-      customPacks: [
-        { id: 'project', name: 'Project', dataDir: '/memory/project' },
-        { id: 'research', name: 'Research', dataDir: '~/memory/research' },
-      ],
-    })).toMatchObject({
-      storageScope: 'custom',
-      dataDir: '~/memory/research',
-    })
-  })
-
-  it('rejects duplicate, missing, and unsafe custom Pack definitions', () => {
-    expect(() => resolveConfig({ customPacks: [{ id: 'same', name: 'One', dataDir: '/one' }, { id: 'same', name: 'Two', dataDir: '/two' }] })).toThrow('duplicate')
-    expect(() => resolveConfig({ storageScope: 'custom', customPackId: 'missing', customPacks: [{ id: 'other', name: 'Other', dataDir: '/other' }] })).toThrow('unknown custom Pack')
-    expect(() => resolveConfig({ customPacks: [{ id: '../bad', name: 'Bad', dataDir: '/bad' }] })).toThrow('id')
+      customPacks: [{ id: 'research', name: 'Research', dataDir: '~/memory/research' }],
+    } as never)
+    expect(resolved.storageScope).toBe('global')
+    expect(resolved.dataDir).toBeUndefined()
+    expect('customPacks' in resolved).toBe(false)
   })
 
   it('rejects unsafe store names', () => {
@@ -289,11 +270,13 @@ describe('Mnemon config and resolution', () => {
 })
 
 describe('centralized workspace configuration', () => {
-  it('accepts default, home-relative and custom central roots with either USER.md scope', () => {
+  it('resolves legacy storageScope=workspaces to global root with explicit dataDir still honored', () => {
     for (const runtimeUserScope of ['storage', 'global'] as const) {
       for (const dataDir of [undefined, '', '~/central-memory', '/central-memory']) {
-        const input = { storageScope: 'workspaces' as const, runtimeUserScope, ...(dataDir === undefined ? {} : { dataDir }) }
-        expect(resolveConfig(Config(input))).toMatchObject({ storageScope: 'workspaces', runtimeUserScope })
+        const input = { storageScope: 'workspaces' as const, runtimeUserScope, ...(dataDir === undefined || dataDir === '' ? {} : { dataDir }) }
+        const resolved = resolveConfig(Config(input))
+        expect(resolved.storageScope).toBe('global')
+        expect(resolved.runtimeUserScope).toBe(runtimeUserScope)
       }
     }
     expect(() => resolveConfig({ storageScope: 'workspaces', dataDir: 'relative' })).toThrow('absolute')

@@ -16,7 +16,7 @@ import type { HostAgent, HostContextShape, HostSubagentRun } from '../src/host/d
 import { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import { LiveMnemonRuntime } from '../src/host/runtime.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
-import { startGuardedReview } from '../src/host/review-tools.ts'
+import { startGuardedChild } from '../src/host/guarded-child.ts'
 import { startSubagent } from '../src/host/subagent-start.ts'
 import { startWithContinuationTurns } from '../src/host/continuation-turn.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
@@ -83,10 +83,13 @@ async function fixture(provider: 'spawn' | 'fork', hold: boolean | ((options: Ge
   const children: HostAgent[] = []
   ctx.on('agent/created', ({ agent }) => { if (agent.id !== parent.id) children.push(agent as unknown as HostAgent); return undefined })
   const begin = () => { stop = lifecycle.start(); return stop }
-  const start = (signal = new AbortController().signal, creator = parent as unknown as HostAgent) => startGuardedReview(host, creator, ['allowed'], () => startWithContinuationTurns(host, creator, () => startSubagent(host.subagents, host.agents, provider, {
-    parent: creator, label: 'Synthetic ownership review', prompt: [{ type: 'text', text: 'Perform a synthetic review.' }], signal,
-    toolFilter: { allow: ['allowed'] }, persona: 'Synthetic isolated reviewer.',
-  }, host)))
+  const start = (signal = new AbortController().signal, creator = parent as unknown as HostAgent): Promise<HostSubagentRun> => startGuardedChild(host, creator,
+    () => startWithContinuationTurns(host, creator, () => startSubagent(host.subagents, host.agents, provider, {
+      parent: creator, label: 'Synthetic guarded child', prompt: [{ type: 'text', text: 'Perform a synthetic review.' }], signal,
+      toolFilter: { allow: ['allowed'] }, persona: 'Synthetic isolated reviewer.',
+    }, host)),
+    execution => execution.name === 'run_code' || execution.name === 'allowed' ? undefined : 'outside allowlist',
+    { purpose: 'ownership test child' })
   return { ctx, host, parent, coordinator, lifecycle, runtime, memory, children, begin, start, counts: () => ({ modelCalls, allowedCalls, outsideCalls }), async close() {
     stop?.(); coordinator.dispose(); runtime.dispose(); await ctx.fiber.dispose(); await rm(directory, { recursive: true, force: true })
   } }

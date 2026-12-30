@@ -26,7 +26,6 @@
             lifecycleEnabled: true
             recallMode: guided
             writebackMode: guided
-            idleReviewMs: 30000
             tabEnabled: true
             writeEnabled: true
             remoteAccess: read-only

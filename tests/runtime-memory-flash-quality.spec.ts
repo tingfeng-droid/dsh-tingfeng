@@ -221,16 +221,8 @@ async function runScenario(multipleSpaces: boolean) {
     stop = lifecycle.start()
     const parents = await Promise.all(domains.map(domain => ctx.agents.create({ sessionId: SessionId(domain),
       agentOptions: { provider: PROVIDER, model: MODEL, maxTokens: 8192 }, meta: { cwd: f.workspace } })))
-    const settleReviews = async () => {
-      const deadline = Date.now() + 180000
-      while (parents.some(handle => {
-        const current = lifecycle.snapshot(handle.agent.id).current
-        return current?.idleReviewPending || current?.reviewRunning
-      })) {
-        if (Date.now() > deadline) throw new Error('Automatic idle review failed to settle within its bounded wait')
-        await new Promise(resolve => setTimeout(resolve, 250))
-      }
-    }
+    // idleReview background review engine removed in 3.0: no background reviews to settle.
+    const settleReviews = async () => {}
     const snapshot = async (): Promise<Snapshot> => {
       const hot = await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
       const cold = await spaces.read<{ items: Insight[] }>('list', { limit: 1000 })

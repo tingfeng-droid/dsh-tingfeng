@@ -6,11 +6,17 @@ import type { MnemonAgentRuntimeSource, MnemonRuntimeGraph } from '../src/host/r
 import type { MnemonSubagentCoordinator } from "../src/host/subagent.ts"
 import { MemoryExecutions } from '../src/host/memory-executions.ts'
 
-function runtime(fixture: { config: { writeEnabled: boolean; defaultRecallLimit: number; embedding?: { enabled: boolean } }; status?: () => Promise<unknown> }): MnemonAgentRuntimeSource {
+function runtime(fixture: { config: { writeEnabled: boolean; defaultRecallLimit: number; embedding?: { enabled: boolean } }; status?: (...args: unknown[]) => Promise<unknown>; mutate?: (op: string, input: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> }): MnemonAgentRuntimeSource {
   const config = resolveConfig(fixture.config)
   const source = {
     config,
-    forAgent: () => ({ config, source: () => ({ read: fixture.status }) }) as unknown as MnemonRuntimeGraph,
+    forAgent: () => ({
+      config,
+      source: () => ({
+        read: (op: string, ...args: unknown[]) => op === 'body-directory' ? Promise.resolve({ items: [{ id: 'default', active: true }] }) : fixture.status?.(op, ...args),
+        mutate: fixture.mutate,
+      }),
+    }) as unknown as MnemonRuntimeGraph,
     bindAgentRuntime: () => () => {},
   }
   return { ...source, executions: new MemoryExecutions(source) }
@@ -100,12 +106,15 @@ describe('/mnemon command', () => {
     expect(remember).not.toHaveBeenCalled()
   })
 
-  it('returns the memory subagent write receipt', async () => {
-    const service = {
-      config: { writeEnabled: true, defaultRecallLimit: 10 },
-    }
-    const result = await createMnemonCommand(runtime(service), coordinator()).handler(invocation('remember 一条稳定记忆'))
-    expect(result).toEqual({ kind: 'success', text: 'Mnemon 记忆 Agent 已处理：stored · 记忆空间 project' })
+  it('writes directly to default space via Source management without delegating to a writer subagent', async () => {
+    const mutate = vi.fn(async (_op: string, input: Record<string, unknown>) => ({ id: 'mem-1', action: 'added', memoryBodyId: 'default', content: input['content'], embedded: true }))
+    const service = { config: { writeEnabled: true, defaultRecallLimit: 10 }, mutate }
+    const delegate = vi.fn()
+    const coord = coordinator({ delegate } as never)
+    const result = await createMnemonCommand(runtime(service), coord).handler(invocation('remember 一条稳定记忆'))
+    expect(mutate).toHaveBeenCalledWith('remember', expect.objectContaining({ content: '一条稳定记忆', memoryBodyId: 'default' }), expect.anything())
+    expect(delegate).not.toHaveBeenCalled()
+    expect(result).toEqual({ kind: 'success', text: '已记入默认记忆空间 default（ID mem-1）' })
   })
 
   // With the embedding settings at their default no embedding service is set up, and the line says so without alarm;
@@ -113,37 +122,31 @@ describe('/mnemon command', () => {
   const noService = '\n这条记忆暂未生成向量：当前没有可用的嵌入服务，它暂不参与语义匹配，关键词检索不受影响。连接嵌入服务后，可在 Mnemon Native 嵌入设置的「测试状态」中补齐。'
   const failed = '\n未生成向量：嵌入没有成功，这条记忆暂时不参与语义匹配。嵌入服务可用后，可在 Mnemon Native 嵌入设置的「测试状态」中补齐。'
   it.each([
-    ['stored', false, noService],
-    ['stored', true, failed],
-    ['skipped', false, ''],
-    ['skipped', true, ''],
-  ])('says when a %s write saved its memory without a vector, DSH managing the embedding: %s (#388)', async (action, managed, line) => {
-    const service = { config: { writeEnabled: true, defaultRecallLimit: 10, embedding: { enabled: managed } } }
-    const memoryCoordinator = coordinator({
-      remember: vi.fn(async () => ({ delegated: true as const, runId: 'run-1', provider: 'spawn', summary: '', action, memoryBodyIds: ['project'],
-        unembedded: [{ memoryBodyId: 'project', id: 'memory-1' }], hint: 'Saved without a vector.' })),
-    })
-    const result = await createMnemonCommand(runtime(service), memoryCoordinator).handler(invocation('remember 一条稳定记忆'))
-    // A write that put no memory anywhere says nothing about one.
-    expect(result).toEqual({ kind: 'success', text: `Mnemon 记忆 Agent 已处理：${action} · 记忆空间 project${line}` })
+    [false, noService],
+    [true, failed],
+  ])('says when a direct write saved its memory without a vector, DSH managing the embedding: %s (#388)', async (managed, line) => {
+    const mutate = vi.fn(async () => ({ id: 'memory-1', action: 'added', memoryBodyId: 'default', embedded: false }))
+    const service = { config: { writeEnabled: true, defaultRecallLimit: 10, embedding: { enabled: managed } }, mutate }
+    const result = await createMnemonCommand(runtime(service), coordinator()).handler(invocation('remember 一条稳定记忆'))
+    expect(result).toEqual({ kind: 'success', text: `已记入默认记忆空间 default（ID memory-1）${line}` })
   })
 
-  it('reports an explicit forget only after a forgotten receipt', async () => {
-    const memoryCoordinator = coordinator()
-    const result = await createMnemonCommand(runtime({ config: { writeEnabled: true, defaultRecallLimit: 10 } }), memoryCoordinator)
-      .handler(invocation('forget memory-exact-id'))
-    expect(memoryCoordinator.write).toHaveBeenCalledWith(agent, 'forget', { id: 'memory-exact-id' }, expect.any(AbortSignal))
+  it('reports an explicit forget only after a committed direct forget', async () => {
+    const mutate = vi.fn(async () => ({ id: 'memory-exact-id', status: 'deleted' }))
+    const service = { config: { writeEnabled: true, defaultRecallLimit: 10 }, mutate }
+    const delegate = vi.fn()
+    const result = await createMnemonCommand(runtime(service), coordinator({ delegate } as never)).handler(invocation('forget memory-exact-id'))
+    expect(mutate).toHaveBeenCalledWith('forget', { id: 'memory-exact-id' }, expect.anything())
+    expect(delegate).not.toHaveBeenCalled()
     expect(result).toEqual({ kind: 'success', text: '已软删除 Mnemon 记忆：memory-exact-id' })
   })
 
-  it.each(['skipped', 'failed', 'accepted', 'unknown'])('does not report deletion after a %s worker receipt', async action => {
-    const memoryCoordinator = coordinator({ write: vi.fn(async () => ({
-      delegated: true as const, runId: 'child-1', provider: 'spawn', summary: 'No deletion was committed.', action, memoryBodyIds: [],
-    })) })
-    const result = await createMnemonCommand(runtime({ config: { writeEnabled: true, defaultRecallLimit: 10 } }), memoryCoordinator)
-      .handler(invocation('forget memory-exact-id'))
+  it.each(['skipped', 'failed'])('does not report deletion after a direct forget returning %s', async action => {
+    const mutate = vi.fn(async () => ({ action, success: false }))
+    const service = { config: { writeEnabled: true, defaultRecallLimit: 10 }, mutate }
+    const result = await createMnemonCommand(runtime(service), coordinator()).handler(invocation('forget memory-exact-id'))
     expect(result.kind).toBe('error')
-    expect(result.text).toContain('No deletion was committed.')
+    expect(result.text).toContain('Mnemon 未确认删除记忆')
     expect(result.text).not.toContain('已软删除')
   })
 })

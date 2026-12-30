@@ -184,45 +184,6 @@ it.each(['add', 'replace'] as const)('persists well-formed Runtime %s metadata a
   } finally { await reader.fiber.dispose(); await f.dispose() }
 }, 20_000)
 
-it.each(['spawn', 'fork'] as const)('starts a %s review with only registered optional tools', async provider => {
-  for (const absent of ['documents', 'runtime'] as const) {
-    const childRequests: string[][] = []
-    const f = await harness(options => {
-      if (options.sessionId === 'parent') return 'A completed synthetic checkpoint.'
-      childRequests.push((options.tools ?? []).map(tool => tool.name))
-      const system = options.system ?? JSON.stringify(options.messages.filter(message => message.role === 'system'))
-      const requestId = system.match(/requestId `([^`]+)`/u)?.[1]
-      if (!requestId) throw new Error('Missing completion capability')
-      return { name: 'mnemon_subagent_result', args: { requestId, result: { summary: 'Checkpoint reviewed.', action: 'skipped', memoryBodyIds: [], documentIds: [] } } }
-    }, async f => { f.config.idleReview.provider = provider; await f.releases[absent === 'documents' ? 1 : 0]!() })
-    try {
-      await f.turn('Review this synthetic checkpoint.')
-      await expect(f.coordinator.review(f.parent, new AbortController().signal)).resolves.toMatchObject({ delegated: true, action: 'skipped' })
-      expect(childRequests).toHaveLength(1)
-      expect(childRequests[0]?.toSorted()).toEqual(absent === 'documents' ? ['mnemon_runtime_memory', 'mnemon_subagent_result']
-        : ['mnemon_document_create', 'mnemon_document_search', 'mnemon_subagent_result'])
-    } finally { await f.dispose() }
-  }
-}, 20_000)
-
-it.each(['absent', 'read-only', 'scoped'] as const)('skips review without a writable target when Sources are %s', async state => {
-  let childRequests = 0
-  const f = await harness(options => {
-    if (options.sessionId !== 'parent') childRequests++
-    return 'Checkpoint.'
-  }, async f => {
-    if (state === 'absent') { await f.releases[0]!(); await f.releases[1]!() }
-    if (state === 'read-only') f.config.writeEnabled = false
-    if (state === 'scoped') await f.mount(scoped, { instanceId: 'scoped', config: { writableSourceKeys: [] } })
-  })
-  try {
-    await f.turn('A synthetic checkpoint with no applicable writable target.')
-    await expect(f.coordinator.review(f.parent, new AbortController().signal)).resolves.toMatchObject({ delegated: false, action: 'skipped' })
-    expect(childRequests).toBe(0)
-    if (state !== 'absent') expect(f.ctx.tools.getAll()).toHaveLength(17)
-  } finally { await f.dispose() }
-}, 20_000)
-
 it('keeps a surviving in-flight Source call alive while another family is removed', async () => {
   let calls = 0
   const entered = Promise.withResolvers<void>()

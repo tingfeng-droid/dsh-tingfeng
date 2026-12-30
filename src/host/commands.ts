@@ -4,6 +4,7 @@ import { agentScope, type MnemonAgentRuntimeSource } from './runtime.ts'
 import { completeDirectForget, runMechanicalMemoryMutation, withShortIds, type DirectWriteHooksResolver } from './direct-memory.ts'
 import type { MnemonSubagentCoordinator } from './subagent.ts'
 import { assertAgentMemoryIncluded } from './workspace-exclusion.ts'
+import { mutationResultCommitted } from './receipts.ts'
 
 /** What a memory saved without a vector means, in the words the WebUI receipts use (#388). */
 const UNEMBEDDED_LINE = '未生成向量：嵌入没有成功，这条记忆暂时不参与语义匹配。嵌入服务可用后，可在 Mnemon Native 嵌入设置的「测试状态」中补齐。'
@@ -99,7 +100,7 @@ async function execute(serviceOrSource: MnemonAgentRuntimeSource, coordinator: M
       const raw = await runMechanicalMemoryMutation(source, 'forget', { id: argument }, graph.config.writeEnabled, invocation.signal)
       const hooks = writeHooks?.() ?? {}
       const result = completeDirectForget(raw, argument, undefined, hooks) as Record<string, unknown>
-      if (!result['ok']) return { kind: 'error', text: `Mnemon 未确认删除记忆：${argument}` }
+      if (!mutationResultCommitted(result)) return { kind: 'error', text: `Mnemon 未确认删除记忆：${argument}` }
       return { kind: 'success', text: `已软删除 Mnemon 记忆：${argument}` }
     }
     default:

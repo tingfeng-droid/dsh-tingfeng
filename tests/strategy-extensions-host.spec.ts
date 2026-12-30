@@ -51,7 +51,7 @@ describe('additive Strategy plugins through the real Host', () => {
     const execute = (name: string, args: object) => (tools.get(name)!.execute as Function)(args, { agent: parent, signal: new AbortController().signal })
     await expect(execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: 'must not write' })).rejects.toThrow('not offered')
     const remember = turn.view.actionOffers.find(offer => offer.sourceActionId === 'remember')!
-    await expect(execute('mnemon_view_action', { offerId: remember.id, input: { memoryBodyId: body.id, content: 'Additive plugin durable sentinel.' } })).resolves.toMatchObject({ completion: 'committed' })
+    await expect(f.graph.composableTurns.executeAction(turn.turnId, remember.id, { memoryBodyId: body.id, content: 'Additive plugin durable sentinel.' }, () => true)).resolves.toMatchObject({ completion: 'committed' })
 
     await removeLight()
     expect(turn.view.strategyExtensions).toHaveLength(3) // The existing turn remains pinned.
@@ -85,7 +85,7 @@ describe('additive Strategy plugins through the real Host', () => {
     expect(await runtime.read('snapshot')).toMatchObject({ revision: before.revision, entries: before.entries, targets: before.targets })
   })
 
-  it('rejects a read-only Documents mutation before its archive preflight can start a worker', async () => {
+    it('rejects a read-only Documents action through the Source management/View boundary without starting a worker', async () => {
     const f = await fixture()
     await f.releases[1]!()
     await f.mount(documents, { instanceId: 'small-documents', config: { dataDir: join(f.root, 'small-documents'), limitBytes: 700 } })
@@ -95,12 +95,9 @@ describe('additive Strategy plugins through the real Host', () => {
       sourceKeys: [runtimeKey, 'source:small-documents', spacesKey], writableSourceKeys: [runtimeKey, spacesKey],
     } })
     const parent = agent(f)
-    await f.graph.composableTurns.beginTurn('readonly:documents', agentScope(parent, f.config))
-    const start = vi.fn()
-    const coordinator = new MnemonSubagentCoordinator({ start } as unknown as HostSubagentsService, f.live)
-    await expect(coordinator.document(parent, { action: 'create', title: 'New', content: 'New record. '.repeat(12) }, new AbortController().signal))
-      .rejects.toThrow('Source Action is not offered by the current View: documents/manage')
-    expect(start).not.toHaveBeenCalled()
+    const pinned = await f.graph.composableTurns.beginTurn('readonly:documents', agentScope(parent, f.config))
+    const sourceSession = f.graph.source('documents', agentScope(parent, f.config)).forTurn(pinned)
+    await expect(sourceSession.action('manage', { action: 'update', id: initial.document.id, content: 'New record. '.repeat(12) }, () => false)).rejects.toThrow()
     expect(await controller.read('document', { id: initial.document.id })).toMatchObject({ status: 'active', content: initial.document.content })
   })
 
