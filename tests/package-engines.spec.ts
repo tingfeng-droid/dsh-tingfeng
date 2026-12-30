@@ -62,6 +62,7 @@ describe('3.0.0 package metadata and runtime gates', () => {
     const parsedDefault = Config({} as never) as { indexSync: { debounceMs: number } }
     expect(parsedDefault.indexSync.debounceMs).toBe(60_000)
     expect(resolveConfig({}).indexSync.debounceMs).toBe(60_000)
+    expect(resolveConfig({}).embedding.enabled).toBe(false)
     const explicit = resolveConfig({ indexSync: { debounceMs: 300_000 } } as never)
     expect(explicit.indexSync.debounceMs).toBe(300_000)
   })

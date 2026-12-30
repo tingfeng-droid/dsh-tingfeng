@@ -46,6 +46,17 @@ describe('P1-5 E: configurable CLI fallback wrapper script', () => {
     expect(existsSync(join(dataDir, 'tools'))).toBe(false)
   })
 
+  it('prefers an explicit cliPath and locates the bundled optionalDependency CLI when PATH has no mnemon', () => {
+    const emptyPathDir = tempDir('mnemon-cf-empty-path-')
+    const explicit = join(tempDir('mnemon-cf-explicit-'), 'mnemon-custom.exe')
+    expect(findMnemonCommand({ cliPath: explicit })).toBe(explicit)
+    const command = findMnemonCommand({ cliPath: '' }, { env: { PATH: emptyPathDir } })
+    expect(typeof command).toBe('string')
+    expect(command).toBeTruthy()
+    expect(command).not.toBe(explicit)
+    expect(command!.toLowerCase()).toContain('mnemon')
+  })
+
   it('escapes percent/quotes in Windows .cmd scripts and quotes POSIX .sh paths safely', () => {
     const cmd = renderCliFallbackScript({ command: 'C:\\tools\\100%mnemon.exe', args: [] }, 'C:\\data "a"', 'win32')
     expect(cmd).toContain('100%%mnemon.exe')
