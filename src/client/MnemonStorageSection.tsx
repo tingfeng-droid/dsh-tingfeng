@@ -7,59 +7,31 @@ import { ComponentChips } from './CompositionBoard.tsx'
 import { GlobalLocationSetting } from './GlobalLocationSetting.tsx'
 import type { MnemonTranslate } from './locales.ts'
 import css from './MnemonSettingsCard.module.css'
-import { MnemonPackSection, type PackTarget } from './MnemonPackSection.tsx'
+import type { PackTarget } from './MnemonPackSection.tsx'
 import { MnemonReviewSection } from './MnemonReviewSection.tsx'
-import { SelectRow, SettingRow } from './settings-controls.tsx'
+import { SettingRow } from './settings-controls.tsx'
 import { PanelActions, useStaged } from './settings-panel.tsx'
 import type { MnemonDirectoryPicker } from './picker.ts'
 
-type StorageChoice = 'global' | 'workspace' | 'workspaces'
-/** Whether a shared or central directory is Mnemon's default one or one the user chose. */
+/** Whether a directory is Mnemon's global default or a user-chosen custom directory. */
 type LocationChoice = 'default' | 'custom'
 
 interface StorageDraft {
-  scope: StorageChoice
   location: LocationChoice
   dataDir: string
 }
 
-function legacyPackDirectory(value: Config): string {
-  const packs = value.customPacks ?? []
-  return packs.find(pack => pack.id === value.customPackId)?.dataDir?.trim()
-    ?? (packs.length === 1 ? packs[0]?.dataDir?.trim() : undefined)
-    ?? ''
-}
-
-function savedDirectory(value: Config): string {
-  return value.dataDir?.trim() || legacyPackDirectory(value)
-}
-
-/** The scope the configuration stores; a global scope with its own directory is `custom`. */
-function savedScope(value: Config): string {
-  return value.storageScope ?? (savedDirectory(value) === '' ? 'global' : 'custom')
-}
-
-function storedScope(draft: StorageDraft): string {
-  return draft.scope === 'global' ? (draft.location === 'custom' ? 'custom' : 'global') : draft.scope
-}
-
 function storageDraft(value: Config | undefined): StorageDraft {
-  const resolved = value ?? {}
-  const dataDir = savedDirectory(resolved)
-  const stored = savedScope(resolved)
-  const scope: StorageChoice = stored === 'workspace' || stored === 'workspaces' ? stored : 'global'
-  // The global scope ignores a directory it does not store as `custom`; the others use any one set.
-  const location: LocationChoice = stored === 'custom' || (stored !== 'global' && dataDir !== '') ? 'custom' : 'default'
-  return { scope, location, dataDir }
+  const dataDir = value?.dataDir?.trim() ?? ''
+  return { location: dataDir === '' ? 'default' : 'custom', dataDir }
 }
 
-/** Whether the draft waits for a directory to be typed; an empty field is not yet a mistake. */
 function storageMissing(draft: StorageDraft): boolean {
-  return draft.scope !== 'workspace' && draft.location === 'custom' && draft.dataDir.trim() === ''
+  return draft.location === 'custom' && draft.dataDir.trim() === ''
 }
 
 function storageProblem(t: MnemonTranslate, draft: StorageDraft): string | null {
-  if (draft.scope === 'workspace' || draft.location === 'default') return null
+  if (draft.location === 'default') return null
   const directory = draft.dataDir.trim()
   if (directory === '') return null
   const posixAbsolute = directory.startsWith('/')
@@ -70,20 +42,16 @@ function storageProblem(t: MnemonTranslate, draft: StorageDraft): string | null 
   return null
 }
 
-/** A directory as DSH shows a path: its end stays in view, the whole of it on hover. */
 function Path(props: { value: string; label?: string }): JSX.Element {
   return <span className={css.location}>{props.label !== undefined && <span>{props.label}</span>}<PathLabel path={props.value} /></span>
 }
 
 export interface MnemonStorageSectionProps {
   scope: ClientSettingsScope<Config>
-  /** The saved configuration, and what the user file itself holds, for retiring legacy keys. */
   value: Config | undefined
   user: Record<string, unknown>
   disabled: boolean
-  /** The components installed, to name the ones that keep their data here. */
   dashboard: MemoryViewDashboard | null
-  /** The directory memory reads and writes now. */
   target: PackTarget | null
   connection?: ClientConnectionHandle
   directoryPicker?: MnemonDirectoryPicker
@@ -93,40 +61,21 @@ export interface MnemonStorageSectionProps {
   t: MnemonTranslate
   onOpen: (entry: MemoryPluginEntryView) => void
   onSaved: () => void
-  /** A sync, a merge, an import or an applied plan may have changed memory, which views elsewhere show. */
   onDataChanged?: () => void
 }
 
-/**
- * Where memory lives: the scope and directory, applied together because a
- * change moves where every component below reads and writes, the ZIP backup
- * that carries the data from one place to another, and the git sync that
- * carries it between machines.
- *
- * The directory is Mnemon's default one or one the user types, chosen
- * outright rather than implied by an empty field, and the row shows the one
- * path memory uses.
- */
+/** Global storage directory plus workspace participation opt-out. Backup ZIP lives in Common settings. */
 export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Element {
   const { t } = props
   const value = props.value ?? {}
   const saved = storageDraft(value)
   const storage = useStaged(saved, async draft => {
     const operations: SettingsOperation[] = []
-    const scope = storedScope(draft)
-    if (scope !== savedScope(value)) operations.push({ op: 'set', path: ['storageScope'], value: scope })
-    // A workspace's own directory takes none; the others keep the one typed or return to the default.
-    if (draft.scope !== 'workspace') {
-      const directory = draft.location === 'custom' ? draft.dataDir.trim() : ''
-      if (directory !== saved.dataDir.trim()) {
-        // A central root returns to the default as an empty value, which no lower settings layer can fill.
-        operations.push(directory === '' && draft.scope === 'global' ? { op: 'unset', path: ['dataDir'] } : { op: 'set', path: ['dataDir'], value: directory })
-      }
+    const directory = draft.location === 'custom' ? draft.dataDir.trim() : ''
+    if (directory !== saved.dataDir.trim()) {
+      operations.push(directory === '' ? { op: 'unset', path: ['dataDir'] } : { op: 'set', path: ['dataDir'], value: directory })
     }
     if (operations.length === 0) return
-    // A saved directory retires the named Packs an earlier version kept.
-    if (Object.hasOwn(props.user, 'customPackId')) operations.push({ op: 'unset', path: ['customPackId'] })
-    if (Object.hasOwn(props.user, 'customPacks')) operations.push({ op: 'unset', path: ['customPacks'] })
     await props.scope.mutate(operations)
     props.onSaved()
   })
@@ -137,7 +86,6 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
   const [pickerFailed, setPickerFailed] = useState(false)
   const pendingPick = useRef<{ active: boolean } | undefined>(undefined)
   const savedKey = JSON.stringify(saved)
-  // Workspace opt-out the Host already read, shown beside what the draft asks for.
   const statuses = props.dashboard?.workspaces ?? []
   const exclusions = useStaged({ paths: (value.excludedWorkspaces ?? []).join('\n') }, async draft => {
     const paths = [...new Set(draft.paths.split(/\r?\n/u).map(path => path.trim()).filter(Boolean))]
@@ -145,8 +93,6 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
     props.onSaved()
   })
   const excludedPaths = (exclusions.draft.paths ?? '').split(/\r?\n/u).map(path => path.trim()).filter(Boolean)
-  // A chooser can outlive a draft, workspace, permission or saved-setting change.
-  // Its late answer must not overwrite the operator's newer intent.
   useEffect(() => {
     setPickerFailed(false)
     return () => { if (pendingPick.current !== undefined) pendingPick.current.active = false }
@@ -167,22 +113,16 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
       if (pendingPick.current === request) { pendingPick.current = undefined; setPicking(false) }
     }
   }
-  // Choosing to type a directory puts the cursor in the field.
   const focusDirectory = useRef(false)
   const chooseLocation = (location: LocationChoice): void => {
     focusDirectory.current = location === 'custom'
     storage.edit({ location, dataDir: saved.dataDir })
   }
-  // The Sources that keep their data here, in the order a backup lists them.
   const order = (entry: MemoryPluginEntryView): number => (MNEMON_PACK_COMPONENTS as readonly string[]).indexOf(entry.typeId ?? '')
   const users = (props.dashboard?.entries ?? []).filter(entry => entry.roles.includes('source') && order(entry) >= 0).sort((left, right) => order(left) - order(right))
-  // Where memory lives now; while a change waits, the Apply line says what it does instead.
   const current = storage.dirty ? undefined : props.target?.root
-  const defaultRoot = props.target?.defaultRoot ?? (saved.scope === 'global' && saved.location === 'default' ? current : undefined)
-  // The row shows one path: the default one, or this workspace's under a central root; a typed one is in its field.
-  const directoryHint = draft.scope === 'workspaces'
-    ? current === undefined ? '' : <Path label={t('storage.thisWorkspace')} value={current} />
-    : draft.location === 'default' && defaultRoot !== undefined ? <Path value={defaultRoot} /> : ''
+  const defaultRoot = props.target?.defaultRoot ?? (draft.location === 'default' ? current : undefined)
+  const directoryHint = draft.location === 'default' && defaultRoot !== undefined ? <Path value={defaultRoot} /> : ''
   const directoryInput = <input id="mnemon-data-directory" className={css.directoryInput} type="text" value={draft.dataDir}
     aria-label={t('config.dataDirectory')} aria-invalid={problem !== null}
     placeholder={t('storage.directoryExample')}
@@ -198,25 +138,17 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
       })} />
     </div>
     <div className={css.rows}>
-      <SelectRow id="mnemon-storage-scope" label={t('config.scopeTitle')} value={draft.scope} disabled={props.disabled} onChange={scope => storage.edit({ scope })} options={[
-        { value: 'global', label: t('config.global'), detail: t('config.globalScopeHint') },
-        { value: 'workspace', label: t('config.workspace'), detail: t('config.workspaceScopeHint') },
-        { value: 'workspaces', label: t('config.workspaces'), detail: t('config.workspacesHint') },
-      ]} />
-      {/* A workspace keeps its own directory, so there is nothing to choose, only where it is. */}
-      {draft.scope === 'workspace'
-        ? current === undefined ? null : <SettingRow title={t('config.dataDirectory')} hint={<Path value={current} />} />
-        : <GlobalLocationSetting name="mnemon-data-location" className={css.locationRow} ariaLabel={t('config.dataDirectory')}
-          label={t('config.dataDirectory')} hint={directoryHint} defaultLabel={t('storage.default')} customLabel={t('config.custom')}
-          custom={draft.location === 'custom'} workspace={false} disabled={props.disabled}
-          onChange={custom => chooseLocation(custom ? 'custom' : 'default')}>
-          {canPick ? <div className={css.directoryPickerRow}>
-            {directoryInput}
-            <Button variant="outline" size="sm" disabled={props.disabled || storage.saving || picking} aria-busy={picking || undefined}
-              onClick={() => { void pickDirectory() }}>{t('storage.chooseDirectory')}</Button>
-          </div> : directoryInput}
-          {pickerFailed && <p className={css.panelError} role="alert">{t('storage.pickFailed')}</p>}
-        </GlobalLocationSetting>}
+      <GlobalLocationSetting name="mnemon-data-location" className={css.locationRow} ariaLabel={t('config.dataDirectory')}
+        label={t('config.dataDirectory')} hint={directoryHint} defaultLabel={t('storage.default')} customLabel={t('config.custom')}
+        custom={draft.location === 'custom'} workspace={false} disabled={props.disabled}
+        onChange={custom => chooseLocation(custom ? 'custom' : 'default')}>
+        {draft.location !== 'custom' ? null : canPick ? <div className={css.directoryPickerRow}>
+          {directoryInput}
+          <Button variant="outline" size="sm" disabled={props.disabled || storage.saving || picking} aria-busy={picking || undefined}
+            onClick={() => { void pickDirectory() }}>{t('storage.chooseDirectory')}</Button>
+        </div> : directoryInput}
+        {pickerFailed && <p className={css.panelError} role="alert">{t('storage.pickFailed')}</p>}
+      </GlobalLocationSetting>
       <PanelActions dirty={storage.dirty} saving={storage.saving} invalid={problem} failed={storage.failed} applied={storage.applied} disabled={props.disabled || storageMissing(draft)}
         note={t('storage.moveNote')} t={t} onDiscard={storage.discard} onApply={() => { void storage.apply() }} />
       <SettingRow title={t('config.excludedWorkspacesTitle')} hint={t('config.excludedWorkspacesHint')}>
@@ -235,9 +167,6 @@ export function MnemonStorageSection(props: MnemonStorageSectionProps): JSX.Elem
       </SettingRow>
       <PanelActions dirty={exclusions.dirty} saving={exclusions.saving} invalid={null} failed={exclusions.failed} applied={exclusions.applied} disabled={props.disabled || exclusions.saving}
         note={t('config.excludedWorkspacesNote')} t={t} onDiscard={exclusions.discard} onApply={() => { void exclusions.apply() }} />
-      <MnemonPackSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
-        {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} target={props.target}
-        {...(props.onDataChanged === undefined ? {} : { onImported: props.onDataChanged })} t={t} />
       <MnemonReviewSection {...(props.connection === undefined ? {} : { connection: props.connection })} {...(props.sessionId === undefined ? {} : { sessionId: props.sessionId })}
         {...(props.workspaceId === undefined ? {} : { workspaceId: props.workspaceId })} disabled={props.disabled}
         {...(props.onDataChanged === undefined ? {} : { onApplied: props.onDataChanged })} t={t} />

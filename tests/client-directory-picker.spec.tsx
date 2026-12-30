@@ -10,11 +10,11 @@ afterEach(cleanup)
 
 function fixture(overrides: Partial<MnemonStorageSectionProps> = {}, clientPicker = true) {
   const mutate = vi.fn(async () => {})
-  const value = { storageScope: 'custom' as const, dataDir: '/fixture/original' }
+  const value = { dataDir: '/fixture/original' }
   const scope = settingsScope({ value, status: 'ready', writable: true, mode: 'host', base: {}, user: {}, revision: 0 }, mutate)
   const picker = { available: () => true, pick: vi.fn(async (): Promise<string | null> => '/fixture/chosen') }
   const props: MnemonStorageSectionProps = { scope, value, user: {}, disabled: false, dashboard: null,
-    target: { root: '/fixture/original', scope: 'custom', nativeDirectoryPicker: true }, ...(clientPicker ? { directoryPicker: picker } : {}),
+    target: { root: '/fixture/original', scope: 'global', nativeDirectoryPicker: true }, ...(clientPicker ? { directoryPicker: picker } : {}),
     language: 'en', t: translateEn, onOpen: vi.fn(), onSaved: vi.fn(), ...overrides }
   const view = render(<MnemonStorageSection {...props} />)
   return { ...view, props, picker, mutate, update: (next: Partial<MnemonStorageSectionProps>) => view.rerender(<MnemonStorageSection {...props} {...next} />) }
@@ -25,8 +25,8 @@ const choose = () => fireEvent.click(screen.getByRole('button', { name: 'Choose 
 const apply = () => fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
 
 describe('storage directory chooser', () => {
-  it.each(['custom', 'workspaces'] as const)('stages a selected path and preserves the %s scope on Apply', async storageScope => {
-    const f = fixture({ value: { storageScope, dataDir: '/fixture/original' } })
+  it('stages a selected path and writes only dataDir without storageScope', async () => {
+    const f = fixture()
     choose()
     await waitFor(() => expect(field().value).toBe('/fixture/chosen'))
     expect(f.mutate).not.toHaveBeenCalled()
@@ -45,7 +45,6 @@ describe('storage directory chooser', () => {
     expect(f.mutate).not.toHaveBeenCalled()
     apply()
     await waitFor(() => expect(f.mutate).toHaveBeenCalledWith([
-      { op: 'set', path: ['storageScope'], value: 'custom' },
       { op: 'set', path: ['dataDir'], value: '/fixture/chosen' },
     ]))
   })
@@ -106,16 +105,16 @@ describe('storage directory chooser', () => {
     expect(f.picker.pick).not.toHaveBeenCalled()
   })
 
-  it('does not open a chooser in a read-only view or for a workspace-owned directory', () => {
+  it('disables chooser and input in a read-only view', () => {
     const f = fixture({ disabled: true })
-    choose()
+    const button = screen.getByRole('button', { name: 'Choose directory' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(field().disabled).toBe(true)
+    fireEvent.click(button)
     expect(f.picker.pick).not.toHaveBeenCalled()
-    f.update({ value: { storageScope: 'workspace' }, disabled: false })
-    expect(screen.queryByRole('button', { name: 'Choose directory' })).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Data directory' })).toBeNull()
   })
 
-  it.each(['edit', 'default', 'scope', 'workspace', 'permissions', 'saved value', 'unmount'] as const)('ignores a pending result after %s changes', async change => {
+  it.each(['edit', 'default', 'workspace', 'permissions', 'saved value', 'unmount'] as const)('ignores a pending result after %s changes', async change => {
     const f = fixture()
     let resolve!: (path: string) => void
     f.picker.pick.mockImplementation(() => new Promise(next => { resolve = next }))
@@ -124,13 +123,9 @@ describe('storage directory chooser', () => {
     expect(f.picker.pick).toHaveBeenCalledOnce()
     if (change === 'edit') fireEvent.change(field(), { target: { value: '/fixture/newer' } })
     if (change === 'default') fireEvent.click(screen.getByRole('radio', { name: 'Default' }))
-    if (change === 'scope') {
-      fireEvent.click(document.querySelector<HTMLButtonElement>('[aria-labelledby^="mnemon-storage-scope-title "]')!)
-      fireEvent.click(screen.getAllByRole('menuitem').find(item => item.textContent?.startsWith('Workspace'))!)
-    }
     if (change === 'workspace') f.update({ workspaceId: 'different-workspace' })
     if (change === 'permissions') f.update({ disabled: true })
-    if (change === 'saved value') f.update({ value: { storageScope: 'custom', dataDir: '/fixture/elsewhere' } })
+    if (change === 'saved value') f.update({ value: { dataDir: '/fixture/elsewhere' } })
     if (change === 'unmount') f.unmount()
     await act(async () => { resolve('/fixture/stale') })
     expect(screen.queryByDisplayValue('/fixture/stale')).toBeNull()

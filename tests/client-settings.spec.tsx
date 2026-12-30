@@ -550,8 +550,8 @@ describe('MnemonSettingsCard', () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith('/api', 'dshMnemon/read', {
       args: { endpoint: 'task-agent-models', payload: { includeCatalog: false } },
     }))
-    expect(selector('存储范围').disabled).toBe(false)
-    expect(selector('任务 Agent 模型').disabled).toBe(false)
+    expect(directoryChoice('默认').checked).toBe(true)
+    for (const modelButton of screen.getAllByRole('button', { name: /^任务 Agent 模型 /u })) expect((modelButton as HTMLButtonElement).disabled).toBe(false)
     expect(screen.queryByText('当前部署的插件设置为只读。')).toBeNull()
     await waitFor(() => expect(call.mock.calls.some(([, remoteEndpoint, args]) => remoteEndpoint === 'dshMnemon/read' && (args as { args: { endpoint: string } }).args.endpoint === 'provider-services')).toBe(true))
     expect(call.mock.calls.some(([, remoteEndpoint, args]) => remoteEndpoint === 'dshMnemon/pack' && (args as { args: { endpoint: string } }).args.endpoint === 'target')).toBe(true)
@@ -782,7 +782,7 @@ describe('MnemonSettingsCard', () => {
     const mutate = vi.fn(async () => {})
     const snapshot = {
       status: 'ready' as const,
-      value: { storageScope: 'global' as const, ...(displayMode === undefined ? {} : { displayMode }) },
+      value: { ...(displayMode === undefined ? {} : { displayMode }) },
       base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = liveSettingsScope<Config>(snapshot, mutate)
@@ -795,12 +795,14 @@ describe('MnemonSettingsCard', () => {
     choose('记忆系统入口', isBuiltin ? '侧边栏' : '会话标签页')
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['displayMode'], value: isBuiltin ? 'sidebar' : 'builtin' }]))
     expect(selector('记忆系统入口').textContent).toBe(isBuiltin ? '侧边栏' : '会话标签页')
-    // Moving the storage says what it does and waits for its own Apply.
-    choose('存储范围', '工作区')
+    // Moving the storage says what it does and waits for its own Apply (dataDir only, global root).
+    fireEvent.click(directoryChoice('自定义'))
+    const input = screen.getByRole('textbox', { name: '数据目录' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '/tmp/p1-storage' } })
     expect(mutate).toHaveBeenCalledTimes(1)
     expect(screen.getByText('应用后读写新位置，已有数据不会迁移')).toBeTruthy()
     fireEvent.click(apply())
-    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith([{ op: 'set', path: ['storageScope'], value: 'workspace' }]))
+    await waitFor(() => expect(mutate).toHaveBeenLastCalledWith([{ op: 'set', path: ['dataDir'], value: '/tmp/p1-storage' }]))
   })
 
   it('applies a storage change from its own line and says it was saved', async () => {
@@ -809,19 +811,17 @@ describe('MnemonSettingsCard', () => {
       status: 'ready' as const,
       value: { timeoutMs: 10000, defaultRecallLimit: 10, routingGuidance: true, lifecycleEnabled: true, recallMode: 'guided' as const, writebackMode: 'guided' as const, tabEnabled: true, writeEnabled: true },
       base: { timeoutMs: 10000, defaultRecallLimit: 10, routingGuidance: true, lifecycleEnabled: true, recallMode: 'guided' as const, writebackMode: 'guided' as const, tabEnabled: true, writeEnabled: true },
-      user: {},
-      revision: 0,
-      writable: true,
-      mode: 'host' as const,
+      user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot, mutate)
 
     render(<MnemonSettingsCard scope={scope} />)
-    choose('存储范围', '工作区')
     expect(screen.queryByRole('textbox', { name: '数据目录' })).toBeNull()
+    fireEvent.click(directoryChoice('自定义'))
+    fireEvent.change(screen.getByRole('textbox', { name: '数据目录' }), { target: { value: '/tmp/mnemon-a' } })
     fireEvent.click(apply())
 
-    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['storageScope'], value: 'workspace' }]))
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['dataDir'], value: '/tmp/mnemon-a' }]))
     expect(screen.getByText('已保存并实时生效')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '恢复默认' })).toBeNull()
     expect(screen.queryByText(/\.dsh\/settings.yaml/)).toBeNull()
@@ -930,19 +930,16 @@ describe('MnemonSettingsCard', () => {
   it('uses the DSH-bound locale in the plugin configuration slot', () => {
     const snapshot = {
       status: 'ready' as const,
-      value: { storageScope: 'global' as const },
-      base: {},
-      user: {},
-      revision: 0,
-      writable: true,
-      mode: 'host' as const,
+      value: {},
+      base: {}, user: {}, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot)
 
     render(<MnemonSettingsCard scope={scope} t={translateEn} />)
 
-    expect(selector('Storage scope').textContent).toBe('Global')
-    choose('Storage scope', 'Workspace')
+    const radios = within(screen.getByRole('radiogroup', { name: 'Data directory' })).getAllByRole('radio')
+    expect((radios[0] as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(radios[1]!)
     expect(screen.getByText('Memory moves to the new location; existing data stays where it is')).toBeTruthy()
     expect(apply('Apply')).toBeTruthy()
   })
@@ -985,51 +982,31 @@ describe('MnemonSettingsCard', () => {
     expect(directory.placeholder).toBe('例如 ~/Documents/mnemon')
     expect(apply().disabled).toBe(true)
     fireEvent.change(directory, { target: { value: '  /tmp/mnemon-custom  ' } })
-    expect(selector('存储范围').textContent).toBe('全局')
     fireEvent.click(apply())
 
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([
-      { op: 'set', path: ['storageScope'], value: 'custom' },
       { op: 'set', path: ['dataDir'], value: '/tmp/mnemon-custom' },
     ]))
   })
 
-  it('migrates a legacy named Pack to the single selected directory', async () => {
+  it('ignores legacy customPacks/customPackId keys and edits only the single dataDir', async () => {
     const mutate = vi.fn(async () => {})
+    const legacy = { customPackId: 'project', customPacks: [{ id: 'project', name: 'Project', dataDir: '/packs/old' }] }
     const snapshot = {
       status: 'ready' as const,
-      value: {
-        storageScope: 'custom' as const,
-        customPackId: 'project',
-        customPacks: [
-          { id: 'project', name: 'Project', dataDir: '/packs/project' },
-          { id: 'research', name: 'Research', dataDir: '/packs/research' },
-        ],
-      },
-      base: {},
-      user: {
-        storageScope: 'custom' as const,
-        customPackId: 'project',
-        customPacks: [
-          { id: 'project', name: 'Project', dataDir: '/packs/project' },
-          { id: 'research', name: 'Research', dataDir: '/packs/research' },
-        ],
-      },
-      revision: 0, writable: true, mode: 'host' as const,
+      value: { dataDir: '/packs/project', ...legacy } as never,
+      base: {}, user: legacy, revision: 0, writable: true, mode: 'host' as const,
     }
     const scope = settingsScope(snapshot, mutate)
 
     render(<MnemonSettingsCard scope={scope} />)
     const directory = screen.getByRole('textbox', { name: '数据目录' }) as HTMLInputElement
     expect(directory.value).toBe('/packs/project')
-    expect(selector('存储范围').textContent).toBe('全局')
     fireEvent.change(directory, { target: { value: '/packs/research' } })
     fireEvent.click(apply())
 
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([
       { op: 'set', path: ['dataDir'], value: '/packs/research' },
-      { op: 'unset', path: ['customPackId'] },
-      { op: 'unset', path: ['customPacks'] },
     ]))
   })
 
@@ -1061,7 +1038,6 @@ describe('MnemonSettingsCard', () => {
     fireEvent.click(apply())
 
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([
-      { op: 'set', path: ['storageScope'], value: 'global' },
       { op: 'unset', path: ['dataDir'] },
     ]))
   })
@@ -1099,11 +1075,9 @@ describe('MnemonSettingsCard', () => {
 
     render(<><MnemonSettingsCard scope={scope} />{threeTier(scope)}</>)
 
-    expect(selector('存储范围').disabled).toBe(true)
     expect(directoryChoice('默认').disabled).toBe(true)
     expect(directoryChoice('自定义').disabled).toBe(true)
-    expect((screen.getByRole('switch', { name: '启用空闲审查' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(selector('审查方式').disabled).toBe(true)
+    expect((within(document.getElementById('mnemon-confirm-writes')!).getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
     expect(selector('记忆系统入口').disabled).toBe(true)
     expect((screen.getByRole('switch', { name: '回合记忆栏' }) as HTMLButtonElement).disabled).toBe(true)
     // The notice leads the page, above every group, as on DSH's own settings forms.
@@ -1576,16 +1550,14 @@ describe('centralized workspace storage settings', () => {
     const mutate = vi.fn(async () => {})
     return { scope: settingsScope(snapshot, mutate), mutate }
   }
-  it('applies the scope and central root together from the storage section', async () => {
+  it('applies a custom central root from the storage section without writing storageScope', async () => {
     const { scope, mutate } = settings({ storageScope: 'global' })
     render(<MnemonSettingsCard scope={scope} />)
-    choose('存储范围', '集中存储 · 按工作区隔离')
     const section = screen.getByRole('region', { name: '存储' })
     fireEvent.click(directoryChoice('自定义'))
     fireEvent.change(within(section).getByRole('textbox', { name: '数据目录' }), { target: { value: '  /tmp/central-memory  ' } })
     fireEvent.click(within(section).getByRole('button', { name: '应用' }))
     await waitFor(() => expect(mutate).toHaveBeenCalledWith([
-      { op: 'set', path: ['storageScope'], value: 'workspaces' },
       { op: 'set', path: ['dataDir'], value: '/tmp/central-memory' },
     ]))
   })
@@ -1599,15 +1571,14 @@ describe('centralized workspace storage settings', () => {
     expect(screen.getByRole('alert').textContent).toContain('absolute')
     fireEvent.click(directoryChoice('Default', 'Data directory'))
     fireEvent.click(apply('Apply'))
-    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'set', path: ['dataDir'], value: '' }]))
+    await waitFor(() => expect(mutate).toHaveBeenCalledWith([{ op: 'unset', path: ['dataDir'] }]))
   })
-  it('disables the new scope and its root when settings are read-only', () => {
-    const { scope, mutate } = settings({ storageScope: 'workspaces' }, false)
+  it('disables custom root controls when settings are read-only', () => {
+    const { scope, mutate } = settings({ dataDir: '/old-root' }, false)
     render(<MnemonSettingsCard scope={scope} />)
-    expect(selector('存储范围').disabled).toBe(true)
-    expect(selector('存储范围').textContent).toBe('集中存储 · 按工作区隔离')
     expect(directoryChoice('默认').disabled).toBe(true)
     expect(directoryChoice('自定义').disabled).toBe(true)
+    expect((screen.getByRole('textbox', { name: '数据目录' }) as HTMLInputElement).disabled).toBe(true)
     expect(mutate).not.toHaveBeenCalled()
   })
 
@@ -1628,16 +1599,16 @@ describe('centralized workspace storage settings', () => {
     expect(screen.queryByRole('textbox', { name: '数据目录' })).toBeNull()
     first.unmount()
 
-    // A central root: this workspace's own directory under it.
-    const central = connection('/home/me/.mnemon/workspaces/project-1a2b', 'workspaces')
-    const second = render(<MnemonSettingsCard scope={settings({ storageScope: 'workspaces' }).scope} connection={central.connection} />)
-    expect(await screen.findByTitle('/home/me/.mnemon/workspaces/project-1a2b')).toBeTruthy()
-    expect(screen.getByText('本工作区')).toBeTruthy()
+    // Another global root reported by the Host is also shown as the default root, never a per-workspace subdirectory.
+    const central = connection('/home/me/.mnemon-central', 'global')
+    const second = render(<MnemonSettingsCard scope={settings({}).scope} connection={central.connection} />)
+    expect((await screen.findAllByTitle('/home/me/.mnemon')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('本工作区')).toBeNull()
     second.unmount()
 
     // A typed directory shows in its field only; choosing Default shows where memory would go.
     const custom = connection('/data/mnemon', 'custom')
-    render(<MnemonSettingsCard scope={settings({ storageScope: 'custom', dataDir: '/data/mnemon' }).scope} connection={custom.connection} />)
+    render(<MnemonSettingsCard scope={settings({ dataDir: '/data/mnemon' }).scope} connection={custom.connection} />)
     await waitFor(() => expect(custom.call).toHaveBeenCalledWith('/dsh-tingfeng-pack', 'target', expect.anything()))
     await act(async () => {})
     expect((screen.getByRole('textbox', { name: '数据目录' }) as HTMLInputElement).value).toBe('/data/mnemon')
