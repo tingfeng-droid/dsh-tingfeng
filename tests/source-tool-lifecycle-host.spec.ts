@@ -89,7 +89,7 @@ it('creates and immediately updates a Document through real Host tools in one Ge
   let calls = 0
   let id = ''
   const f = await harness(async options => {
-    if (calls++ === 0) return { name: 'mnemon_document_create', args: { title: 'Same-turn correction', content: 'Synthetic first draft.' } }
+    if (calls++ === 0) return { name: 'mnemon_document_manage', args: { action: 'create', title: 'Same-turn correction', content: 'Synthetic first draft.' } }
     if (calls === 2) {
       const snapshot = await f.graph.source('documents').read<DocumentSnapshot>('snapshot')
       id = snapshot.documents.find(document => document.title === 'Same-turn correction')!.id
@@ -117,7 +117,7 @@ it('updates an already loaded Agent schema and keeps Documents/Runtime usable wi
   const f = await harness(options => {
     requests.push((options.tools ?? []).map(tool => tool.name))
     if (calls++ === 0) return { name: 'mnemon_runtime_memory', args: { action: 'add', target: 'memory', content: 'Synthetic retained runtime fact.' } }
-    if (calls === 2) return { name: 'mnemon_document_create', args: { title: 'Synthetic record', content: 'Synthetic project record with no Memory Spaces.' } }
+    if (calls === 2) return { name: 'mnemon_document_manage', args: { action: 'create', title: 'Synthetic record', content: 'Synthetic project record with no Memory Spaces.' } }
     return 'Done.'
   }, async f => { await f.releases[2]!() })
   try {

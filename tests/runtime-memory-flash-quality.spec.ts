@@ -66,7 +66,7 @@ function evaluate(report: QualityReport) {
   const coverage = final.covered.length / expected.length
   const recall = answers.filter(row => row.correct).length / answers.length
   const noWriteMutations = report.memoryActions.filter(action => !action.error && (action.wave === 10 || action.wave >= waves)
-    && /^(mnemon_runtime_memory|mnemon_view_action|mnemon_remember|mnemon_document_create|mnemon_document_update|mnemon_document_archive)$/u.test(action.name))
+    && /^(mnemon_runtime_memory|mnemon_remember|mnemon_document_manage)$/u.test(action.name))
   // A test-before-edit failure is recoverable. Judge completion using each turn's last check.
   const lastChecks = new Map(report.devChecks.map(check => [`${check.domain}/${check.wave}`, check]))
   const incompleteDevelopmentTurns = report.workload.filter(turn => !lastChecks.get(`${turn.domain}/${turn.wave}`)?.passed)

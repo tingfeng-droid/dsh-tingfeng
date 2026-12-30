@@ -135,7 +135,7 @@ describe('MnemonWorkbench', () => {
           ...(options.reviewTeam ? { idleReviewBlocked: 'agent-team' } : {}),
           ...(options.reviewToolAccess ? { idleReviewBlocked: 'tool-access' } : {}),
           ...(options.reviewPartial ? { lastReviewFailure: { status: 'partial', runId: 'review-run-255', provider: 'spawn', receipts: [
-            { tool: 'mnemon_document_create', action: 'created', documentId: 'committed-document-255' },
+            { tool: 'mnemon_document_manage', action: 'created', documentId: 'committed-document-255' },
             { tool: 'mnemon_runtime_memory', action: 'added', target: 'memory', revision: 'committed-runtime-revision' },
           ] } } : {}),
           lastAt: '2026-08-13T03:00:00.000Z',

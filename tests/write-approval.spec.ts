@@ -41,12 +41,12 @@ describe('native memory write confirmation (#140/#775)', () => {
     const off = harness({ confirm: false })
     expect(await off.run('mnemon_remember')).toEqual({ kind: 'allow' })
     const on = harness({ confirm: true })
-    expect(await on.run('mnemon_view_route')).toEqual({ kind: 'allow' })
+    expect(await on.run('mnemon_recall')).toEqual({ kind: 'allow' })
     expect(await on.run('mnemon_recall')).toEqual({ kind: 'allow' })
     expect(await on.run('some_unrelated_write_tool')).toEqual({ kind: 'allow' })
   })
 
-  it.each(['mnemon_runtime_memory', 'mnemon_remember', 'mnemon_forget', 'mnemon_view_action', 'mnemon_document_create', 'mnemon_document_manage', 'mnemon_memory_body_create'])('asks the Host approval pipeline before a %s write runs', async name => {
+  it.each(['mnemon_runtime_memory', 'mnemon_remember', 'mnemon_forget', 'mnemon_document_manage', 'mnemon_link'])('asks the Host approval pipeline before a %s write runs', async name => {
     const f = harness({ confirm: true })
     expect(await f.run(name)).toMatchObject({ kind: 'ask', reason: 'Mnemon memory writes require confirmation.' })
   })

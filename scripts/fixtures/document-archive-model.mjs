@@ -59,7 +59,7 @@ export function documentArchiveModel(report) {
     const receipts = results(request)
     const stage = stages.get(terminal.key) ?? 0
     stages.set(terminal.key, stage + 1)
-    if (stage === 0) return { name: 'mnemon_memory_bodies', args: {} }
+    if (stage === 0) return { name: terminal.name, args: { action: 'skipped', summary: 'Cold archive planner retired in 3.0.', memoryBodyIds: [] } }
     const catalog = receipts.find(value => Array.isArray(value.items))
     const body = catalog?.items.find(item => item.active && item.provider?.capabilities?.remember)
     assert(body, 'legacy archive needs an active writable space')

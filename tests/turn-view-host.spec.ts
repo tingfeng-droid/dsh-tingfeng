@@ -99,8 +99,8 @@ async function fixture(mode: Mode, start = true) {
       calls.set(String(options.sessionId), count + 1)
       const step = count % 3
       if (step === 2) return 'Synthetic read complete.'
-      const name = step === 0 ? 'mnemon_status' : 'mnemon_document_search'
-      const args = step === 0 ? {} : { query: 'synthetic' }
+      const name = step === 0 ? 'mnemon_recall' : 'mnemon_document_search'
+      const args = { query: 'synthetic' }
       return mode === 'native' ? { name, args } : { name: 'run_code', args: {
         description: 'Read synthetic memory through the current turn.',
         // DSH 0.3.0's PTC runtime defaults to `persistent-in-memory` with
@@ -158,7 +158,7 @@ it.each(['native', 'ptc'] as const)('pins first, later and resumed %s turns when
   let refreshed = false
   f.ctx.on('tools/execute', async (execution, next) => {
     const result = await next()
-    if (!refreshed && execution.name === 'mnemon_status') {
+    if (!refreshed && execution.name === 'mnemon_recall') {
       refreshed = true
       await f.graph.source('runtime').mutate('mutate', { action: 'add', target: 'memory', content: 'Synthetic next-turn fact.' })
     }
@@ -172,7 +172,7 @@ it.each(['native', 'ptc'] as const)('pins first, later and resumed %s turns when
     handle = await f.ctx.agents.resume({ resumeSessionId: SessionId('turn-view-parent'), agentOptions: { provider: 'fixture', model: 'fixture' } })
     await f.turn(handle.agent)
     expect(f.receipts.map(({ name, isError }) => ({ name, isError }))).toEqual(Array.from({ length: 3 }, () => [
-      { name: 'mnemon_status', isError: false }, { name: 'mnemon_document_search', isError: false },
+      { name: 'mnemon_recall', isError: false }, { name: 'mnemon_document_search', isError: false },
     ]).flat())
     expect(f.requests.map(request => request.turn)).toEqual([1, 1, 1, 2, 2, 2, 3, 3, 3])
     for (const request of f.requests) expectWake(request.text)
@@ -182,7 +182,7 @@ it.each(['native', 'ptc'] as const)('pins first, later and resumed %s turns when
     expect(f.requests[3]!.viewId).not.toBe(f.requests[0]!.viewId)
     expect(f.graph.composableTurns.activeTurn(handle.agent.id)).toBeUndefined()
     if (mode === 'native') {
-      const outside = await executeTool(handle.agent.ctx, { agent: handle.agent, signal: new AbortController().signal, callId: ToolCallId('outside-turn'), name: 'mnemon_status', arguments: {} })
+      const outside = await executeTool(handle.agent.ctx, { agent: handle.agent, signal: new AbortController().signal, callId: ToolCallId('outside-turn'), name: 'mnemon_recall', arguments: {} })
       expect(outside.isError).toBe(true)
       expect(JSON.stringify(outside.content)).toContain('View pinned to the current turn')
     }
@@ -219,7 +219,7 @@ it('pins a delegated child when prompt middleware omits later assembly listeners
   try {
     await f.turn(child.agent)
     expect(f.receipts.map(({ name, isError }) => ({ name, isError }))).toEqual([
-      { name: 'mnemon_status', isError: false }, { name: 'mnemon_document_search', isError: false },
+      { name: 'mnemon_recall', isError: false }, { name: 'mnemon_document_search', isError: false },
     ])
     expect(f.requests.map(request => request.turn)).toEqual([1, 1, 1])
     expectWake(f.requests[0]!.text)
@@ -250,13 +250,13 @@ it('retains execution policy when a View is prepared by the accepted step', asyn
   const f = await fixture('native')
   f.ctx.on('system-prompt/assemble', async assembly => assembly, { prepend: true })
   const handle = await f.create()
-  handle.agent.ctx.tools.guard(execution => execution.name === 'mnemon_status' ? 'Synthetic policy denied status.' : undefined)
+  handle.agent.ctx.tools.guard(execution => execution.name === 'mnemon_recall' ? 'Synthetic policy denied recall.' : undefined)
   try {
     await f.turn(handle.agent)
     expect(f.receipts.map(({ name, isError }) => ({ name, isError }))).toEqual([
-      { name: 'mnemon_status', isError: true }, { name: 'mnemon_document_search', isError: false },
+      { name: 'mnemon_recall', isError: true }, { name: 'mnemon_document_search', isError: false },
     ])
-    expect(f.receipts[0]!.text).toContain('Synthetic policy denied status.')
+    expect(f.receipts[0]!.text).toContain('Synthetic policy denied recall.')
     expectWake(f.requests[0]!.text)
   } finally { await handle.dispose(); await f.close() }
 })

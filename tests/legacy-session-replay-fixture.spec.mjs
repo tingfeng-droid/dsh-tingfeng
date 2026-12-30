@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { legacyReplayExpected, legacySessionReplayModel } from '../scripts/fixtures/legacy-session-replay-model.mjs'
 
 function continuation() {
-  return { tools: [{ type: 'function', function: { name: 'mnemon_view_action' } }], messages: [
+  return { tools: [{ type: 'function', function: { name: 'mnemon_recall' } }], messages: [
     { role: 'assistant', tool_calls: [{ id: legacyReplayExpected.id, type: 'function', function: {
       name: legacyReplayExpected.name, arguments: legacyReplayExpected.arguments,
     } }] },

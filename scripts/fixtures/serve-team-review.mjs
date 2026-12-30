@@ -157,12 +157,6 @@ await writeFile(join(dshHome, 'profiles/web/cordis.patch.yml'), disabled.map(id 
 - id: mnemon
   config:
     cliPath: ${JSON.stringify(process.env.MNEMON_CLI_PATH)}
-    idleReviewMs: 5000
-    idleReview:
-      agentTeams: ${values.policy}
-      provider: ${values.provider}
-      minIntervalMs: 5000
-      maxPerSession: 1
 - insert:
     - id: e2e-directory-picker
       name: '@deepseek-ai/dsh-host-directory-picker-browse'

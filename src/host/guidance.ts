@@ -23,7 +23,8 @@ export function cliFallbackHint(): string | undefined {
 }
 
 function routingSectionText(routing: string | undefined, routingEnabled: boolean): string | undefined {
-  const base = routingEnabled ? (routing ?? ROUTING_GUIDANCE) : undefined
+  if (!routingEnabled) return undefined
+  const base = routing ?? ROUTING_GUIDANCE
   const hint = cliFallbackHint()
   if (base === undefined && hint === undefined) return undefined
   return base === undefined ? hint : hint === undefined ? base : `${base}\n${hint}`

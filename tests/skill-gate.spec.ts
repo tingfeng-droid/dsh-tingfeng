@@ -19,7 +19,7 @@ describe('gateDecision', () => {
   it('lets a read through — gating recall would stop the library being usable', () => {
     expect(gateDecision(call('mnemon_recall', { query: 'x' }), on)).toBeUndefined()
     expect(gateDecision(call('mnemon_document_search', { query: 'x' }), on)).toBeUndefined()
-    expect(gateDecision(call('mnemon_memory_bodies'), on)).toBeUndefined()
+    expect(gateDecision(call('mnemon_recall'), on)).toBeUndefined()
   })
 
   it('refuses a write to each of the four files the curator owns', () => {

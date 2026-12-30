@@ -1782,31 +1782,12 @@ describe('Mnemon root/child tool split', () => {
     await recall.execute({ query: 'child query', memoryBodyIds: ['project'] } as never, { agent: child, signal })
     expect(coordinator.recall).toHaveBeenNthCalledWith(1, root, { query: 'root query' }, signal, { requirePinnedView: true })
     expect(coordinator.recall).toHaveBeenNthCalledWith(2, child, { query: 'child query', memoryBodyIds: ['project'] }, signal, { requirePinnedView: true })
-    await registered.find(tool => tool.name === 'mnemon_related')!.execute({ id: 'm1', depth: 2, memoryBodyId: 'project' } as never, { agent: child, signal })
-    expect(coordinator.related).toHaveBeenCalledWith(child, 'm1', 'project', signal, { depth: 2, requirePinnedView: true })
     expect(registered.some(tool => tool.name === 'mnemon_memory_zoom')).toBe(false)
     expect(JSON.stringify(recall.parameters)).not.toMatch(/viewId|viewNodeId|viewCapability/u)
-    expect(registered.find(tool => tool.name === 'mnemon_memory_bodies')!.description).toContain('Never call it to route Recall')
     f.graph.composableTurns.endTurn('root:tools')
   })
 
-  it('returns Source-owned bounded health evidence without control-plane paths', async () => {
-    const f = await compositionFixture()
-    releases.push(f.dispose)
-    await f.memorySpace()
-    const root = parent()
-    root.session.header!.cwd = f.workspace
-    await f.graph.composableTurns.beginTurn('root:health', agentScope(root, f.config), 'test')
-    const registered: ToolDefinition[] = []
-    registerTools({ tools: { register: (tool: ToolDefinition) => { registered.push(tool); return () => {} } } } as unknown as HostContextShape, f.live, {} as MnemonSubagentCoordinator, f.extensions)
-    const status = await registered.find(tool => tool.name === 'mnemon_status')!.execute({} as never, { agent: root, signal: new AbortController().signal })
-    expect(status).toMatchObject({ memorySpaces: { active: 1 }, healthy: true })
-    expect(JSON.stringify(status)).not.toMatch(/cliPath|dataDir|memoryBodyDirectory|dbPath|byCategory|topEntities|apiKey/)
-    expect(JSON.stringify(status).length).toBeLessThan(5_000)
-    f.graph.composableTurns.endTurn('root:health')
-  })
-
-  it('enforces configured automatic participation without a management escape in model tools', async () => {
+    it('enforces configured automatic participation without a management escape in model tools', async () => {
     const f = await compositionFixture({ memoryTopology: { layers: { runtime: { participation: { write: 'manual' } }, 'memory-spaces': { enabled: false } } } })
     releases.push(f.dispose)
     const registered: ToolDefinition[] = []
@@ -1815,7 +1796,6 @@ describe('Mnemon root/child tool split', () => {
     const signal = new AbortController().signal
     await expect(registered.find(tool => tool.name === 'mnemon_recall')!.execute({ query: 'blocked' } as never, { agent: parent(), signal })).rejects.toThrow('does not allow automatic recall')
     expect(() => registered.find(tool => tool.name === 'mnemon_runtime_memory')!.execute({ action: 'add', target: 'memory', content: 'blocked' } as never, { agent: parent(), signal })).toThrow('does not allow automatic write')
-    await expect(registered.find(tool => tool.name === 'mnemon_memory_bodies')!.execute({} as never, { agent: parent(), signal })).rejects.toThrow('does not allow automatic maintenance')
     expect(coordinator.recall).not.toHaveBeenCalled()
     expect(coordinator.runtime).not.toHaveBeenCalled()
   })

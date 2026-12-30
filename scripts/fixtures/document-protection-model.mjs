@@ -27,8 +27,8 @@ export function documentProtectionModel(report) {
     const terminal = completion?.name
     const receipts = toolResults(request)
     if (terminal !== undefined) {
-      assert(names.includes('mnemon_document_create'), 'review must offer create-only documents')
-      for (const forbidden of ['mnemon_document_manage', 'mnemon_view_action', 'mnemon_forget']) {
+      assert(names.includes('mnemon_document_manage'), 'review offers document manage')
+      for (const forbidden of ['mnemon_forget', 'mnemon_link', 'mnemon_remember']) {
         assert(!names.includes(forbidden), 'review unexpectedly offers ' + forbidden)
       }
       assert(originalId, 'create the original before triggering review')
@@ -45,7 +45,7 @@ export function documentProtectionModel(report) {
         assert(denied, 'DSH must reject the attempted review overwrite')
         report({ event: 'review-overwrite-denied', tool: 'mnemon_document_manage' })
         report({ event: 'review-create', originalId })
-        return { name: 'mnemon_document_create', args: {
+        return { name: 'mnemon_document_manage', args: { action: 'create',
           title: '发布观测补充', description: '独立保存新增观测，不替换已有实现。',
           content: '# 发布观测补充\n\n关联原档案：' + originalId + '\n\n新增经验：扩大流量前同时检查错误率与队列积压。原始代码及回滚步骤继续保留在原档案中。',
         } }

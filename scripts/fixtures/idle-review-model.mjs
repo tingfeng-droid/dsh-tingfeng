@@ -16,7 +16,8 @@ export function idleReviewModel(report) {
       report({ event: 'review-start', run: stages.size, checkpointChars: (request.messages ?? []).reduce((sum, message) => sum + (typeof message.content === 'string' ? message.content.length : 0), 0) })
       return { name: 'mnemon_document_search', args: { query: 'Idle review reconciliation fixture', limit: 1 } }
     }
-    if (stage === 1) return { name: 'mnemon_document_create', args: {
+    if (stage === 1) return { name: 'mnemon_document_manage', args: {
+      action: 'create',
       title: 'Idle review reconciliation fixture', description: 'Synthetic partial-failure receipt evidence.',
       content: '# Synthetic review checkpoint\n\nThe disposable fixture uses SQLite. This document is created before an intentional model failure and must remain available for reconciliation.',
     } }

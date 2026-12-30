@@ -86,12 +86,10 @@ describe('memory tool table', () => {
     }
     const generation = { sourceInstances: () => instances.map(([sourceInstanceKey, sourceTypeId]) => ({ sourceInstanceKey, sourceTypeId })) }
     const lines = presentMemoryWake(generation as never, view as never).text.split('\n')
-    expect(lines.filter(line => line.startsWith('MNEMON VIEW TOOLS'))).toEqual(['MNEMON VIEW TOOLS (available in this View): mnemon_document_search, '
-      + 'mnemon_memory_bodies / mnemon_status, mnemon_recall, mnemon_related, mnemon_runtime_memory, mnemon_document_manage, mnemon_document_create, '
-      + 'mnemon_remember, mnemon_link, mnemon_forget, mnemon_memory_body_create / mnemon_memory_body_update / mnemon_memory_body_merge'])
-    // The other runtime instance keeps its exact offer for mnemon_view_action.
-    const routes = lines.find(line => line.startsWith('MNEMON VIEW ROUTES'))!
-    expect(JSON.parse(routes.slice(routes.indexOf(': ') + 2))).toEqual([{ source: other, routes: [], actions: [{ id: `${other}/mutate`, description: 'mutate', inputSchema: {} }] }])
+    expect(lines.filter(line => line.startsWith('MNEMON VIEW TOOLS'))).toEqual([
+      'MNEMON VIEW TOOLS (available in this View): mnemon_document_search, mnemon_recall, mnemon_runtime_memory, mnemon_document_manage, mnemon_remember, mnemon_link, mnemon_forget',
+    ])
+    expect(lines.some(line => line.startsWith('MNEMON VIEW ROUTES'))).toBe(false)
   })
 
   it('counts each settled call in the counter it always added to', () => {
@@ -106,22 +104,13 @@ describe('memory tool table', () => {
     const counters = ['recalls', 'writes', 'documentSearches', 'inspections', 'failures'] as const
     const counted = Object.fromEntries(activities.map(activity => [activity.names[0], counters.filter(counter => activity[counter] > 0)]))
     expect(counted).toEqual({
-      mnemon_view_route: [],
-      mnemon_view_action: [],
-      mnemon_memory_bodies: ['inspections'],
       mnemon_recall: ['recalls'],
-      mnemon_related: ['recalls'],
-      mnemon_status: ['inspections'],
       mnemon_document_search: ['documentSearches'],
-      mnemon_document_create: ['writes'],
       mnemon_document_manage: ['writes'],
       mnemon_runtime_memory: ['writes'],
       mnemon_remember: ['writes'],
       mnemon_link: ['writes'],
       mnemon_forget: ['writes'],
-      mnemon_memory_body_create: ['writes'],
-      mnemon_memory_body_update: ['writes'],
-      mnemon_memory_body_merge: ['writes'],
       mnemon_subagent_result: [],
       mnemon_notes_digest: [],
     })
@@ -133,8 +122,8 @@ describe('memory tool table', () => {
     await f.memorySpace()
     const turn = await f.graph.composableTurns.beginTurn('root:tools', { storage: 'custom', workspaceId: f.workspace, agentId: 'root' })
     const named = modelMemoryWake(f.graph, turn).text.split('\n').filter(line => line.startsWith('MNEMON VIEW TOOLS'))
-    expect(named).toEqual(['MNEMON VIEW TOOLS (available in this View): mnemon_document_search, mnemon_memory_bodies / mnemon_status, mnemon_recall, mnemon_related, '
-      + 'mnemon_runtime_memory, mnemon_document_manage, mnemon_document_create, mnemon_memory_body_create / mnemon_memory_body_update / mnemon_memory_body_merge, '
-      + 'mnemon_remember, mnemon_forget'])
+    expect(named).toEqual([
+      'MNEMON VIEW TOOLS (available in this View): mnemon_document_search, mnemon_recall, mnemon_runtime_memory, mnemon_document_manage, mnemon_remember, mnemon_forget',
+    ])
   })
 })

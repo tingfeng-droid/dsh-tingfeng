@@ -42,7 +42,7 @@ try {
   })
   // The native folder chooser is irrelevant to the protocol smoke. Automatic
   // review has separate real native/PTC turn-integrity tests in the root suite.
-  await writeFile(join(home, 'profiles/web/cordis.patch.yml'), '- id: directory-picker\n  disabled: true\n- id: mnemon\n  config:\n    idleReview:\n      enabled: false\n')
+  await writeFile(join(home, 'profiles/web/cordis.patch.yml'), '- id: directory-picker\n  disabled: true\n- id: mnemon\n  config:\n    writeEnabled: true\n')
   const { createLaunchEnvironmentSnapshot } = await load('@deepseek-ai/dsh-launch-environment')
   const { runProfile } = await import(pathToFileURL(join(dsh, 'lib/profile-boot.js')).href)
   const { LlmAdapter, createUserMessage } = await load('@deepseek-ai/dsh-llm')
@@ -58,9 +58,9 @@ try {
         observations.push({ id: options.sessionId, tools, memory: text.includes('MNEMON RUNTIME MEMORY SNAPSHOT'), guide: text.includes('[MNEMON]') })
       }
       if (tools.length > 0 && prior < 2) {
-        const name = tools.includes('run_code') ? 'run_code' : prior === 0 ? 'mnemon_status' : 'mnemon_document_search'
+        const name = tools.includes('run_code') ? 'run_code' : prior === 0 ? 'mnemon_recall' : 'mnemon_document_search'
         const args = name === 'run_code' ? { description: 'Synthetic read', code: prior === 0
-          ? 'return await tools.mnemon_status({})' : 'return await tools.mnemon_document_search({query:"synthetic"})' } : prior === 0 ? {} : { query: 'synthetic' }
+          ? 'return await tools.mnemon_recall({query:"synthetic"})' : 'return await tools.mnemon_document_search({query:"synthetic"})' } : { query: 'synthetic' }
         const id = `synthetic-${options.sessionId}-${prior}`
         yield { type: 'block-start', index: 0, blockType: 'tool-call' }
         yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: JSON.stringify(args) }
@@ -92,9 +92,9 @@ try {
       assert.deepEqual(errors, [false, false])
       assert(events.some(event => event.type === 'turn/end'))
       assert(requests.every(request => preset === 'ptc' ? request.tools.includes('run_code')
-        : request.tools.includes('mnemon_status') && request.tools.includes('mnemon_document_search')))
+        : request.tools.includes('mnemon_recall') && request.tools.includes('mnemon_document_search')))
       presets.push({ preset, modelRequests: requests.length, guide: true, memorySnapshot: true,
-        toolsRead: ['mnemon_status', 'mnemon_document_search'], toolErrors: errors, completedTurn: true })
+        toolsRead: ['mnemon_recall', 'mnemon_document_search'], toolErrors: errors, completedTurn: true })
     } finally { await handle.dispose() }
   }
   const result = { dsh: require('@deepseek-ai/dsh/package.json').version, node: process.version,

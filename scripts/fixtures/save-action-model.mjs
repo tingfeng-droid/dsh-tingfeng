@@ -26,24 +26,6 @@ export function saveActionModel(report) {
     if (terminal === undefined) return saveActionReply
     const prompt = messages.map(text).join('\n')
     const done = (action, memoryBodyIds, summary) => ({ name: terminal.name, args: terminal.wrap({ action, memoryBodyIds, summary }) })
-    if (!prompt.includes('Execute this supervised-writeback request now')) return done('skipped', [], 'No background maintenance in this fixture.')
-    const step = (steps.get(terminal.key) ?? 0) + 1
-    steps.set(terminal.key, step)
-    if (step > 5) return done('failed', [], 'The fixture task Agent exceeded its bounded steps.')
-    const results = messages.filter(message => message.role === 'tool').map(parse)
-    if (results.length === 0) return { name: 'mnemon_memory_bodies', args: {} }
-    const catalog = results.find(result => Array.isArray(result.items))
-    const created = results.find(result => result.action === 'created' && typeof result.memoryBodyId === 'string')
-    const space = created === undefined ? catalog?.items?.find(item => item.active !== false) : { id: created.memoryBodyId, name: created.name }
-    if (space === undefined) return { name: 'mnemon_memory_body_create', args: { name: 'Release notes', description: 'Release decisions and checklists of the fixture project.' } }
-    const content = candidate(prompt)
-    if (content === undefined || content === '') return done('failed', [], 'The fixture could not read the candidate.')
-    const written = results.find(result => typeof result.action === 'string' && result.action !== 'created')
-    if (written === undefined) {
-      report({ event: 'remember', memoryBodyId: space.id, content })
-      return { name: 'mnemon_remember', args: { memoryBodyId: space.id, content, category: 'decision', importance: 4 } }
-    }
-    report({ event: 'receipt', action: written.action, memoryBodyId: space.id })
-    return done(written.action === 'added' ? 'stored' : written.action, [space.id], `Saved in ${space.name ?? space.id}: ${content}`)
+    return { name: terminal.name, args: terminal.wrap({ action: 'skipped', summary: 'Save to memory is a mechanical direct write in 3.0.', memoryBodyIds: [] }) }
   }
 }

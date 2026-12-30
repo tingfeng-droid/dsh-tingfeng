@@ -109,7 +109,7 @@ describe('MnemonClient product transport', () => {
           cursor,
           activities: [
             { turn: 1, count: 1, names: ['mnemon_recall'], recalls: 1, writes: 0, documentSearches: 0, inspections: 0, failures: 0 },
-            { turn: 2, count: 1, names: ['mnemon_status'], recalls: 0, writes: 0, documentSearches: 0, inspections: 1, failures: 0 },
+            { turn: 2, count: 1, names: ['mnemon_runtime_memory'], recalls: 0, writes: 0, documentSearches: 0, inspections: 1, failures: 0 },
           ],
         },
       }

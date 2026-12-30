@@ -240,6 +240,7 @@ class MnemonAgentLifecycle {
       // context behind it, and `recordTurnMessages` sees the complete batch
       // rather than a partial one.
       this.agent.ctx.on('agent/pre-step', ((payload: PreStepPayload, next: () => Promise<HostPreStepDecision>) => this.preStep(payload, next)) as never, { prepend: true }),
+      this.agent.ctx.on('agent/turn-stopping', ((payload: { turn: number }) => { this.releaseView(payload.turn) }) as never),
     ]
     // The gate is a tool guard rather than a pre-step message on purpose: a
     // reminder in context can be read and skipped, while a refused call stops the

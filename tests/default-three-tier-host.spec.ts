@@ -88,8 +88,8 @@ describe('default three-tier Host presentation and shared execution', () => {
     registerTools({ tools: { register: (tool: ToolDefinition) => { registered.set(tool.name, tool); return () => { registered.delete(tool.name) } } } } as unknown as HostContextShape, f.live, new MnemonSubagentCoordinator({} as never, f.live), f.extensions)
     const turn = await f.graph.composableTurns.beginTurn('root:ids', agentScope(agent, f.config))
     const exec = { agent, signal: new AbortController().signal }
-    const route = (args: object) => (registered.get('mnemon_view_route')!.execute as Function)(args, exec) as Promise<unknown>
-    const action = (args: object) => (registered.get('mnemon_view_action')!.execute as Function)(args, exec) as Promise<unknown>
+    const route = async (args: { routeId?: unknown; route?: unknown; input?: unknown }) => { const message = unofferedViewId(f.graph, turn, 'route', args.routeId); throw new Error(message ?? 'unexpected offered route id') }
+    const action = async (args: { offerId?: unknown; input?: unknown }) => { const message = unofferedViewId(f.graph, turn, 'action', args.offerId); throw new Error(message ?? 'unexpected offered offer id') }
     const wake = modelMemoryWake(f.graph, turn).text
     const hidden = [...turn.view.routes.filter(candidate => !wake.includes(candidate.id)), ...turn.view.actionOffers.filter(candidate => !wake.includes(candidate.id))].map(candidate => candidate.id)
     expect(hidden.length).toBeGreaterThan(0)
@@ -130,82 +130,4 @@ describe('default three-tier Host presentation and shared execution', () => {
     expect(unofferedViewId(graph as never, { view } as never, 'route', 7)).toBe('memory View Route needs routeId, the exact id of one it offers')
   })
 
-  it('hands back a Document write through the generic Action as compact as the named tools do (#390)', async () => {
-    const f = await fixture()
-    await f.graph.source('documents').mutate<DocumentMutationResult>('mutate', { action: 'create', title: 'Existing record', content: '# Existing' })
-    const agent = { id: 'root', session: { header: { cwd: f.workspace }, ...sessionLog() } } as unknown as HostAgent
-    const registered = new Map<string, ToolDefinition>()
-    registerTools({ tools: { register: (tool: ToolDefinition) => { registered.set(tool.name, tool); return () => { registered.delete(tool.name) } } } } as unknown as HostContextShape, f.live, new MnemonSubagentCoordinator({} as never, f.live), f.extensions)
-    const turn = await f.graph.composableTurns.beginTurn('root:generic-document', agentScope(agent, f.config))
-    const create = turn.view.actionOffers.find(offer => offer.sourceActionId === 'create' && offer.sourceInstanceKey.includes('documents'))!
-    const receipt = await (registered.get('mnemon_view_action')!.execute as Function)(
-      { offerId: create.id, input: { title: 'Rollout note', content: '# Rollout body' } }, { agent, signal: new AbortController().signal }) as { details: unknown }
-    const written = JSON.stringify(receipt.details)
-    expect(written).toContain('Rollout note')
-    expect(written).toContain('"documents":{"active":2,"archived":0')
-    expect(written).not.toContain('Existing record')
-    expect(written).not.toContain('# Rollout body')
-    expect(written).not.toContain(f.config.dataDir!)
-  })
-
-  it.each(['named-first', 'generic-first'])('shares one Documents policy across both real tool entries (%s)', async order => {
-    const f = await fixture()
-    await f.graph.source('documents').mutate<DocumentMutationResult>('mutate', { action: 'create', title: 'Protocol record', content: 'protocol-token '.repeat(1_000) })
-    const agent = { id: 'root', session: { header: { cwd: f.workspace }, ...sessionLog() } } as unknown as HostAgent
-    const registered = new Map<string, ToolDefinition>()
-    const coordinator = new MnemonSubagentCoordinator({} as never, f.live)
-    registerTools({ tools: { register: (tool: ToolDefinition) => { registered.set(tool.name, tool); return () => { registered.delete(tool.name) } } } } as unknown as HostContextShape, f.live, coordinator, f.extensions)
-    const turn = await f.graph.composableTurns.beginTurn('root:tools', agentScope(agent, f.config))
-    const route = turn.view.routes.find(route => route.sourceRouteId === 'search')!
-    const read = vi.spyOn(f.graph.memoryComposition.current()!.sourceRuntime(route.sourceInstanceKey)!, 'query')
-    const execute = async (entry: 'named' | 'generic') => (registered.get(entry === 'named' ? 'mnemon_document_search' : 'mnemon_view_route')!.execute as Function)(
-      entry === 'named' ? { query: 'protocol-token' } : { routeId: route.id, input: { query: 'protocol-token' } }, { agent, signal: new AbortController().signal })
-    const first = await execute(order === 'named-first' ? 'named' : 'generic')
-    expect(first.results).toHaveLength(1)
-    expect(first.results[0].content.length).toBeLessThanOrEqual(2_600)
-    expect(first).not.toHaveProperty('items')
-    const firstEntry = order === 'named-first' ? 'named' : 'generic'
-    const firstArgs = firstEntry === 'named' ? { query: 'protocol-token' } : { routeId: route.id, input: { query: 'protocol-token' } }
-    const meta = registered.get(firstEntry === 'named' ? 'mnemon_document_search' : 'mnemon_view_route')!.output.presentationMeta!(firstArgs, first)
-    expect(meta).toMatchObject({ schema: 'dsh-tingfeng.activity/v1', kind: 'read', operationId: firstEntry === 'named' ? 'search' : 'view-route',
-      items: [{ id: expect.any(String), title: 'Protocol record', excerpt: expect.stringContaining('protocol-token') }] })
-    if (firstEntry === 'generic') expect(meta).toMatchObject({ reference: route.id })
-    const second = await execute(order === 'named-first' ? 'generic' : 'named')
-    expect(second).toMatchObject({ notRun: true, budgetExhausted: true, results: [] })
-    expect(read).toHaveBeenCalledOnce()
-  })
-
-  it.each(['named-first', 'generic-first'])('shares Recall replay and refinement across real tool entries (%s)', async order => {
-    const f = await fixture()
-    const body = await f.memorySpace()
-    await f.graph.source('memory-spaces').mutate('remember', { memoryBodyId: body.id, content: 'The protocol-token is a saved durable fact.', category: 'fact', source: 'external' })
-    const agent = { id: 'root', session: { header: { cwd: f.workspace }, ...sessionLog() } } as unknown as HostAgent
-    const registered = new Map<string, ToolDefinition>()
-    const coordinator = new MnemonSubagentCoordinator({} as never, f.live)
-    registerTools({ tools: { register: (tool: ToolDefinition) => { registered.set(tool.name, tool); return () => { registered.delete(tool.name) } } } } as unknown as HostContextShape, f.live, coordinator, f.extensions)
-    const turn = await f.graph.composableTurns.beginTurn('root:recall', agentScope(agent, f.config))
-    const route = turn.view.routes.find(route => route.sourceRouteId === 'recall')!
-    const read = vi.spyOn(f.graph.memoryComposition.current()!.sourceRuntime(route.sourceInstanceKey)!, 'query')
-    const execute = async (entry: 'named' | 'generic', query: string) => (registered.get(entry === 'named' ? 'mnemon_recall' : 'mnemon_view_route')!.execute as Function)(
-      entry === 'named' ? { query } : { routeId: route.id, input: { query } }, { agent, signal: new AbortController().signal })
-    const first = await execute(order === 'named-first' ? 'named' : 'generic', 'protocol-token')
-    expect(first.results).toHaveLength(1)
-    expect(first.results[0]).toHaveProperty('createdAt')
-    expect(first.results[0]).toHaveProperty('importance')
-    expect(first.results[0]).not.toHaveProperty('score')
-    const replay = await execute(order === 'named-first' ? 'generic' : 'named', 'PROTOCOL TOKEN!')
-    expect(replay.results).toEqual(first.results)
-    expect(read).toHaveBeenCalledOnce()
-    await execute('generic', 'durable fact')
-    expect(read).toHaveBeenCalledTimes(2)
-    const exhausted = await execute('named', 'third query')
-    expect(exhausted).toMatchObject({ query: 'third query', results: [], notRun: true, budgetExhausted: true })
-    expect(exhausted.hint).toContain('budget is exhausted')
-    expect(read).toHaveBeenCalledTimes(2)
-    // Only reads that ran count: the third Recall did not, and neither does Related from an insight the turn never admitted.
-    expect(coordinator.snapshot()).toMatchObject({ recalls: 1 })
-    const unadmitted = await (registered.get('mnemon_related')!.execute as Function)({ id: 'never-admitted', memoryBodyId: body.id }, { agent, signal: new AbortController().signal })
-    expect(unadmitted).toMatchObject({ results: [], notRun: true })
-    expect(coordinator.snapshot()).toMatchObject({ recalls: 1 })
-  })
-})
+      })

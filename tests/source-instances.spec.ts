@@ -56,7 +56,7 @@ describe('a second Source of one type beside the Starter instance (issue 397)', 
     const f = await fixture()
     const turn = await f.begin()
     // Both instances offer their mutate Action. The Starter one is bound to the named tool,
-    // so only the other one is listed for mnemon_view_action.
+    // The other instance is unbound in the wake text and executes via its exact offer.
     const mutate = turn.view.actionOffers.filter(offer => offer.sourceActionId === 'mutate')
     expect(mutate.map(offer => offer.sourceInstanceKey).sort()).toEqual([runtimeKey, otherRuntimeKey])
     const wake = presentMemoryWake(f.graph.memoryComposition.generation(turn.view.runtimeGeneration)!, turn.view).text
@@ -68,7 +68,7 @@ describe('a second Source of one type beside the Starter instance (issue 397)', 
     expect(await f.runtimeEntries(otherRuntimeKey)).toEqual([])
     // The other track still takes writes through its exact offer.
     const other = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === otherRuntimeKey && offer.sourceActionId === 'mutate')!
-    await f.execute('mnemon_view_action', { offerId: other.id, input: { action: 'add', target: 'memory', content: 'Shared fact for the global track.' } })
+    await f.graph.composableTurns.executeAction(turn.turnId, other.id, { action: 'add', target: 'memory', content: 'Shared fact for the global track.' }, () => true)
     expect(await f.runtimeEntries(otherRuntimeKey)).toEqual(['Shared fact for the global track.'])
     expect(await f.runtimeEntries(runtimeKey)).toEqual(['Project fact for the Starter track.'])
     f.graph.composableTurns.endTurn(turn.turnId)

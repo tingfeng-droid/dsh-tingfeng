@@ -54,7 +54,7 @@ export function strictTemplateModel(report) {
     const created = history.filter(message => message.role === 'tool').map(message => parse(message.content))
       .find(value => value?.action === 'created' && value.document?.title === strictTemplateDocument.title)
     if (stage === 0) return { name: 'mnemon_document_search', args: { query: 'SQLite review checkpoints', limit: 1 } }
-    if (stage === 1) return { name: 'mnemon_document_create', args: strictTemplateDocument }
+    if (stage === 1) return { name: 'mnemon_document_manage', args: { action: 'create', ...strictTemplateDocument } }
     assert(created?.document?.id, 'review must have a real document creation receipt')
     if (stage === 2) {
       const prompt = history.findLastIndex(message => message.role === 'user' && message.content === prompts.get(completion.key))

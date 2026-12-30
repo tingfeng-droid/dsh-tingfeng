@@ -155,7 +155,7 @@ describe('conversation interaction surfaces', () => {
     expect(screen.queryByRole('button', { name: /turnTail\.label/ })).toBeNull()
   })
 
-  it.each(['mnemon_document_search', 'mnemon_document_create'])('opens %s from turn activity on the Documents page', async toolName => {
+  it.each(['mnemon_document_search', 'mnemon_document_manage'])('opens %s from turn activity on the Documents page', async toolName => {
     const rpcCall = vi.fn(async (_channel: string, endpoint: string) => {
       if (endpoint !== 'turn-activities') throw new Error(`unexpected endpoint: ${endpoint}`)
       return {
@@ -236,22 +236,13 @@ describe('conversation interaction surfaces', () => {
 
   it('names and opens every memory tool chip as it always did', async () => {
     const expected: Record<string, [string, string]> = {
-      mnemon_view_route: ['turnTail.tool.viewRoute', 'memory-spaces/spaces'],
-      mnemon_view_action: ['turnTail.tool.viewAction', 'memory-spaces/spaces'],
-      mnemon_memory_bodies: ['turnTail.tool.spaces', 'memory-spaces/spaces'],
       mnemon_recall: ['turnTail.tool.recall', 'memory-spaces/explore'],
-      mnemon_related: ['turnTail.tool.related', 'memory-spaces/explore'],
-      mnemon_status: ['turnTail.tool.status', 'status'],
       mnemon_document_search: ['turnTail.tool.documentSearch', 'documents/library'],
-      mnemon_document_create: ['turnTail.tool.documentCreate', 'documents/library'],
       mnemon_document_manage: ['turnTail.tool.documentManage', 'documents/library'],
       mnemon_runtime_memory: ['turnTail.tool.runtime', 'runtime/entries'],
       mnemon_remember: ['turnTail.tool.remember', 'memory-spaces/spaces'],
       mnemon_link: ['turnTail.tool.link', 'memory-spaces/spaces'],
       mnemon_forget: ['turnTail.tool.forget', 'memory-spaces/spaces'],
-      mnemon_memory_body_create: ['turnTail.tool.spaceCreate', 'memory-spaces/spaces'],
-      mnemon_memory_body_update: ['turnTail.tool.spaceUpdate', 'memory-spaces/spaces'],
-      mnemon_memory_body_merge: ['turnTail.tool.spaceMerge', 'memory-spaces/spaces'],
       // Another tool keeps its own name.
       mnemon_notes_digest: ['mnemon_notes_digest', 'memory-spaces/spaces'],
     }

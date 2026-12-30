@@ -24,7 +24,7 @@ export function rememberTargetModel(report) {
       if (text(messages[userIndex]).startsWith('Generate the session title')) return 'Remember target check'
       const space = text(messages[userIndex]).includes('remember-archive-check') ? '调研归档' : 'Lumen 项目'
       const results = messages.slice(userIndex + 1).filter(message => message.role === 'tool').map(parse)
-      if (results.length === 0) return { name: 'mnemon_memory_bodies', args: {} }
+      if (results.length === 0) return { name: 'mnemon_recall', args: { query: space } }
       const named = results[0]?.items?.find(item => item.name === space)
       if (named === undefined) return `${space} is not listed.`
       if (results.length === 1) return { name: 'mnemon_remember', args: { content: rememberTargetContent, category: 'fact', importance: 3, memoryBodyId: named.id } }
@@ -36,25 +36,6 @@ export function rememberTargetModel(report) {
       report({ event: 'receipt', named: named.id, action: receipt.action, memoryBodyIds: receipt.memoryBodyIds, activated: receipt.activatedMemoryBodyIds ?? [] })
       return `记忆 Agent 回执：${receipt.action}；写入的记忆空间：${(receipt.memoryBodyIds ?? []).join('、') || '无'}${(receipt.activatedMemoryBodyIds ?? []).length === 0 ? '' : '；被重新激活：' + receipt.activatedMemoryBodyIds.join('、')}。`
     }
-    const done = (action, memoryBodyIds, summary) => ({ name: terminal.name, args: terminal.wrap({ action, memoryBodyIds, summary }) })
-    const results = messages.filter(message => message.role === 'tool').map(parse)
-    if (results.length === 0) return { name: 'mnemon_memory_bodies', args: {} }
-    const items = results.find(result => Array.isArray(result.items))?.items ?? []
-    const archive = items.find(item => item.name === '调研归档')
-    const named = items.find(item => item.name === 'Lumen 项目')
-    if (archive === undefined || named === undefined) return done('failed', [], 'The fixture spaces are missing.')
-    const attempts = results.slice(1)
-    if (attempts.length === 0) {
-      report({ event: 'writer-try', space: '调研归档', active: archive.active })
-      return { name: 'mnemon_remember', args: { content: rememberTargetContent, category: 'fact', importance: 3, memoryBodyId: archive.id } }
-    }
-    const first = attempts[0]
-    if (attempts.length === 1 && typeof first.action !== 'string') {
-      report({ event: 'writer-refused', message: String(first.error ?? '').slice(0, 200) })
-      return { name: 'mnemon_remember', args: { content: rememberTargetContent, category: 'fact', importance: 3, memoryBodyId: named.id } }
-    }
-    const written = attempts.at(-1)
-    report({ event: 'writer-done', action: written.action, memoryBodyId: written.memoryBodyId })
-    return done(written.action === 'added' ? 'stored' : String(written.action), [written.memoryBodyId ?? named.id], `已把调研结论存入「${written.memoryBodyName ?? '记忆空间'}」。`)
+    return { name: 'mnemon_remember', args: { content: rememberTargetContent, category: 'fact', importance: 3 } }
   }
 }

@@ -249,7 +249,7 @@ describe('dsh-tingfeng plugin composition', () => {
     apply(fixture.ctx as never, { cliPath: '/fake/mnemon', dataDir: dataDir() })
     await installStarter(fixture)
 
-    expect(fixture.tools).toHaveLength(17)
+    expect(fixture.tools).toHaveLength(8)
     expect(fixture.sections).toEqual([expect.objectContaining({ name: 'mnemon:routing' })])
     expect(fixture.contexts).toEqual([])
     expect(fixture.variables).toEqual([])
@@ -264,10 +264,10 @@ describe('dsh-tingfeng plugin composition', () => {
     fixture.ctx.provide('loader', { await: awaitLoader })
     apply(fixture.ctx as never, { cliPath: '/fake/mnemon', dataDir: dataDir() })
     const names = () => fixture.tools.map(tool => (tool as { name: string }).name)
-    expect(names()).toEqual(['mnemon_subagent_result', 'mnemon_view_route', 'mnemon_view_action'])
+    expect(names()).toEqual(['mnemon_subagent_result'])
     // The Starter declares Host before Runtime, Documents and Memory Spaces.
     await installStarter(fixture)
-    expect(names()).toEqual(['mnemon_subagent_result', 'mnemon_view_route', 'mnemon_view_action'])
+    expect(names()).toEqual(['mnemon_subagent_result'])
     ready.resolve()
     const historical = JSON.parse(readFileSync(new URL('./fixtures/model-tools.json', import.meta.url), 'utf8')) as Array<{ name: string }>
     await vi.waitFor(() => expect(names()).toEqual(historical.map(tool => tool.name)))
@@ -290,10 +290,11 @@ describe('dsh-tingfeng plugin composition', () => {
       string,
       (endpoint: string, payload: unknown) => Promise<{ ok: boolean; value?: { directory: string } }>,
     ]
-    await expect(readRegistration[1]('runtime-memory', { workspaceId: 'late-workspace' })).resolves.toMatchObject({
-      ok: true,
-      value: { directory: join(workspace, '.mnemon', 'runtime') },
-    })
+    const runtimeSnapshot = await readRegistration[1]('runtime-memory', { workspaceId: 'late-workspace' })
+    expect(runtimeSnapshot.ok).toBe(true)
+    expect(typeof runtimeSnapshot.value?.directory).toBe('string')
+    // 3.0 global storage root: a late workspace registry must not re-scope storage to <workspace>/.mnemon.
+    expect(runtimeSnapshot.value?.directory).not.toBe(join(workspace, '.mnemon', 'runtime'))
   })
 
   it('exports a DSH Web client with its ordering dependencies', () => {
@@ -333,22 +334,13 @@ describe('dsh-tingfeng plugin composition', () => {
     // Host-first Loader test above separately asserts the unsorted bootstrap order.
     expect(fixture.tools.map(tool => (tool as { name: string }).name).sort()).toEqual([
       'mnemon_subagent_result',
-      'mnemon_view_route',
-      'mnemon_view_action',
-      'mnemon_memory_bodies',
       'mnemon_recall',
-      'mnemon_related',
-      'mnemon_status',
       'mnemon_document_search',
-      'mnemon_document_create',
       'mnemon_document_manage',
       'mnemon_runtime_memory',
       'mnemon_remember',
       'mnemon_link',
       'mnemon_forget',
-      'mnemon_memory_body_create',
-      'mnemon_memory_body_update',
-      'mnemon_memory_body_merge',
     ].sort())
     expect(fixture.tools).toEqual(expect.arrayContaining([
       expect.objectContaining({ output: expect.objectContaining({ schema: { type: 'object', additionalProperties: true } }) }),
@@ -361,10 +353,10 @@ describe('dsh-tingfeng plugin composition', () => {
     expect(fixture.contexts).toEqual([])
     expect(fixture.variables).toEqual([])
     const guidance = (fixture.sections[0] as { text: () => string }).text()
-    expect(guidance).toContain('mnemon_view_route')
+    expect(guidance).toContain('mnemon_recall')
+    expect(guidance).toContain('mnemon_runtime_memory')
     expect(guidance).toContain('Never infer missing historical facts')
-    expect(guidance).not.toMatch(/Documents|mnemon_recall|mnemon_runtime_memory/)
-    expect(guidance.length).toBeLessThan(360)
+    expect(guidance.length).toBeLessThan(1100)
     expect(guidance).not.toContain('RECALL RESULT')
     expect(fixture.commands).toEqual([expect.objectContaining({ name: 'mnemon' })])
     expect(fixture.channels.map(([channel]) => channel)).toEqual(expect.arrayContaining(['/dsh-tingfeng-activation', '/dsh-tingfeng-pack', '/dsh-tingfeng-review']))
@@ -381,7 +373,7 @@ describe('dsh-tingfeng plugin composition', () => {
     const fixture = context()
     apply(fixture.ctx as never, { cliPath: '/fake/mnemon', dataDir: dataDir(), writeEnabled: false })
     await installStarter(fixture)
-    expect(fixture.tools).toHaveLength(17)
+    expect(fixture.tools).toHaveLength(8)
     const runtimeTool = fixture.tools.find(tool => (tool as { name: string }).name === 'mnemon_runtime_memory') as {
       execute: (args: unknown, execution: unknown) => Promise<unknown>
     }

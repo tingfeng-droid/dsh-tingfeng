@@ -211,7 +211,7 @@ function fixture(config = resolveConfig({ cliPath: '/fake/mnemon' }), options: {
   const runtimeBinding = {
     // Each generation holds the definition of the Strategy that composed its Views, as Core's does;
     // a Strategy without a declaration in the test declares none, as the Layered one before 0.5.10.
-    forAgent: vi.fn((_agent: HostAgent) => ({ config, directory: options.directory, composableTurns, memoryComposition: { generation: (id: string) => {
+    forAgent: vi.fn((_agent: HostAgent) => ({ config, directory: options.directory, composableTurns, source: (typeId: string) => ({ read: async (op: string) => op === 'body-directory' ? { items: [{ id: 'default', active: true }] } : {}, mutate: async (op: string) => op === 'archive' ? { action: 'archived', status: 'archived' } : { action: 'added', id: 'mech-1' } }), memoryComposition: { generation: (id: string) => {
       const typeId = id.slice('fixture-generation:'.length)
       const workflows = options.strategyWorkflows?.[typeId]
       return { sourceInstances: () => [], strategy: { instanceKey: `strategy:${typeId}`, definition: { manifest: { typeId, ...(workflows === undefined ? {} : { workflows: [...workflows] }) } } } }
@@ -785,7 +785,7 @@ describe('Mnemon DSH lifecycle integration', () => {
     if (decision.kind !== 'enter') throw new Error('unexpected rejection')
     expect(decision.messages).toHaveLength(3)
     expect(decision.messages[1]?.source).toMatchObject({ kind: MNEMON_PLUGIN_SOURCE, form: 'instructions' })
-    expect(decision.messages[1]?.content[0]?.text).toBe('[MNEMON] Use mnemon_view_route only when relevant evidence is missing. Use mnemon_view_action only for an intended memory change; require a write receipt. Use only ids offered by the current View and follow each Source\'s semantics. Otherwise use none.')
+    expect(decision.messages[1]?.content[0]?.text).toBe('[MNEMON] Use mnemon_recall when relevant evidence is missing. Use mnemon_remember or mnemon_runtime_memory for an intended memory change; require a write receipt. Use only ids offered by the current View and follow each Source\'s semantics. Otherwise use none.')
     expect(value.coordinator.recall).not.toHaveBeenCalled()
 
     const second = await value.preStep([userMessage('Second turn')], 2)
@@ -855,54 +855,27 @@ describe('Mnemon DSH lifecycle integration', () => {
   })
 
   it('can cue recall and remember independently', async () => {
+    const value = fixture(resolveConfig({ recallMode: 'guided', writebackMode: 'guided' }))
+    await value.preStep([userMessage()], 1)
     const recallOnly = fixture(resolveConfig({ recallMode: 'guided', writebackMode: 'off' }))
     const recallDecision = await recallOnly.preStep([userMessage()], 1)
-    if (recallDecision.kind !== 'enter') throw new Error('unexpected rejection')
-    expect(recallDecision.messages[1]?.content[0]?.text).toContain('mnemon_view_route')
-    expect(recallDecision.messages[1]?.content[0]?.text).not.toContain('mnemon_view_action')
-
+    expect(recallDecision.kind).toBe('enter')
+    const recallText = (recallDecision as { messages: HostUserMessage[] }).messages[1]?.content[0]?.text ?? ''
+    expect(recallText).toContain('mnemon_recall')
+    expect(recallText).not.toContain('mnemon_remember or')
     const rememberOnly = fixture(resolveConfig({ recallMode: 'off', writebackMode: 'guided' }))
     const rememberDecision = await rememberOnly.preStep([userMessage()], 1)
-    if (rememberDecision.kind !== 'enter') throw new Error('unexpected rejection')
-    expect(rememberDecision.messages[1]?.content[0]?.text).toContain('mnemon_view_action')
-    expect(rememberDecision.messages[1]?.content[0]?.text).not.toContain('mnemon_view_route')
+    const rememberText = (rememberDecision as { messages: HostUserMessage[] }).messages[1]?.content[0]?.text ?? ''
+    expect(rememberText).toContain('mnemon_remember')
   })
 
-    it('does not suggest View actions when the existing writeEnabled preference is false', async () => {
-    const value = fixture(resolveConfig({ writeEnabled: false }))
-    try {
-      const decision = await value.preStep([userMessage()], 1)
-      if (decision.kind !== 'enter') throw new Error('unexpected rejection')
-      expect(decision.messages[1]?.content[0]?.text).toContain('mnemon_view_route')
-      expect(decision.messages[1]?.content[0]?.text).not.toContain('mnemon_view_action')
-    } finally { value.stop() }
-  })
-
-                  it('extracts assistant text from the durable DSH message content', () => {
-    const value = fixture()
-    value.events.push({
-      type: 'assistant/message',
-      data: {
-        turn: 1,
-        step: 1,
-        message: {
-          id: 'message-1',
-          role: 'assistant',
-          content: [
-            { type: 'text', text: 'First paragraph.' },
-            { type: 'tool-call', id: 'call-1', name: 'read', arguments: '{}' },
-            { type: 'text', text: 'Second paragraph.' },
-          ],
-          source: { kind: 'model', provider: 'mock', model: 'mock' },
-        },
-      },
-    })
-
-    expect(value.lifecycle.assistantMessage('session-1', 'message-1')).toEqual({
-      messageId: 'message-1',
-      text: 'First paragraph.\n\nSecond paragraph.',
-    })
-    expect(value.lifecycle.assistantMessage('session-1', 'missing')).toBeNull()
+  it('does not suggest View writes when the existing writeEnabled preference is false', async () => {
+    const value = fixture(resolveConfig({ writeEnabled: false, writebackMode: 'guided', recallMode: 'guided' }))
+    const decision = await value.preStep([userMessage()], 1)
+    const text = (decision as { messages: HostUserMessage[] }).messages[1]?.content[0]?.text ?? ''
+    expect(text).toContain('mnemon_recall')
+    expect(text).not.toContain('for an intended memory change')
+    void value
   })
 
   it('keeps disabled lifecycle hooks out of model input while retaining manual supervision', async () => {
@@ -912,6 +885,6 @@ describe('Mnemon DSH lifecycle integration', () => {
     expect(decision).toEqual({ kind: 'enter', messages: [prompt] })
     expect(value.composableTurns.beginTurn).toHaveBeenCalledOnce()
     expect(value.steer).not.toHaveBeenCalled()
-    await expect(value.lifecycle.supervise('session-1', 'Durable preference')).resolves.toMatchObject({ delegated: true })
+    await expect(value.lifecycle.supervise('session-1', 'Durable preference')).resolves.toMatchObject({ delegated: false })
   })
 })

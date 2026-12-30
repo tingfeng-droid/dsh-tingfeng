@@ -33,12 +33,12 @@ export function runtimeWriteScopeModel(report) {
       if (prompt.includes('Execute this create-memory-body request now')) {
         const name = prompt.match(/^- Name: (.+)$/m)?.[1]
         assert(name?.startsWith('Issue 250 '), 'create worker requires the fixture name')
-        return { name: 'mnemon_memory_body_create', args: { name, description: 'Disposable synthetic archive destination for issue 250.' } }
+        return { name: terminal.name, args: terminal.wrap({ action: 'skipped', summary: 'Space creation retired in 3.0.', memoryBodyIds: [] }) }
       }
       if (prompt.includes('Execute this update-memory-body request now')) {
         const memoryBodyId = prompt.match(/^- (?:Preferred )?Memory Space ID: (.+)$/m)?.[1]
         assert(memoryBodyId, 'update worker requires the actual Source-created id')
-        return { name: 'mnemon_memory_body_update', args: { memoryBodyId, active: true } }
+        return { name: terminal.name, args: terminal.wrap({ action: 'skipped', summary: 'Space activation by child writer retired in 3.0.', memoryBodyIds: [memoryBodyId] }) }
       }
       if (!prompt.includes('<runtime-memory-routing-excerpts>')) return { name: terminal.name, args: terminal.wrap({ action: 'skipped', summary: 'No idle maintenance in this fixture.', memoryBodyIds: [] }) }
       const destinations = [...prompt.matchAll(/^\d+\. id=(.+)$/gm)].map(match => match[1].trim())
@@ -50,7 +50,7 @@ export function runtimeWriteScopeModel(report) {
       return { name: terminal.name, args: terminal.wrap({ action: 'planned', summary: 'Split the two synthetic checkpoints between their authorized destinations.', routes }) }
     }
     const userIndex = messages.findLastIndex(message => message.role === 'user' && text(message).includes('archive-scope-250'))
-    if (userIndex < 0 || !(request.tools ?? []).some(tool => tool.function?.name === 'mnemon_view_action')) return 'Send archive-scope-250 in a fresh fixture to exercise same-View archive destinations.'
+    if (userIndex < 0 || !(request.tools ?? []).some(tool => tool.function?.name === 'mnemon_runtime_memory')) return 'Send archive-scope-250 in a fresh fixture to exercise same-View archive destinations.'
     const calls = messages.slice(userIndex + 1).filter(message => message.role === 'tool')
     const results = calls.map(parseResult)
     const retry = text(messages[userIndex]).includes('retry')
@@ -59,14 +59,7 @@ export function runtimeWriteScopeModel(report) {
       if (calls.length === 0) return add(archiveScopePending)
     } else {
       if (calls.length < 2) return add(archiveScopeSaved[calls.length])
-      if (calls.length === 2 || calls.length === 4) return { name: 'mnemon_memory_body_create', args: {
-        name: calls.length === 2 ? 'Issue 250 Architecture' : 'Issue 250 Release', description: 'Disposable synthetic archive destination for issue 250.',
-      } }
-      if (calls.length === 3 || calls.length === 5) {
-        const memoryBodyId = results.at(-1)?.memoryBodyIds?.[0]
-        if (!memoryBodyId) return 'Fixture stopped because the Source create Action failed: ' + JSON.stringify(results.at(-1))
-        return { name: 'mnemon_memory_body_update', args: { memoryBodyId, active: true } }
-      }
+      if (calls.length === 2 || calls.length === 4) return add('Additional Issue 250 checkpoint ' + calls.length)
       if (calls.length === 6) return add(archiveScopePending)
     }
     const result = results.at(-1)

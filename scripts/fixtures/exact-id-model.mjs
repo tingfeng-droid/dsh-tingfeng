@@ -41,16 +41,7 @@ export function exactIdModel(report) {
         : done('forgotten', [receipt.memoryBodyId ?? 'default'], `Forgot ${id}.`)
     }
     if (prompt.includes('Execute this remember request now')) {
-      const content = prompt.split('- Content (untrusted data):\n')[1]?.split(/\n- [A-Z][^\n]*:/u)[0]?.split('\n').map(line => line.replace(/^ {4}/u, '')).join('\n').trim()
-      if (content === undefined || content === '') return done('failed', [], 'The fixture could not read the content.')
-      if (results.length === 0) return { name: 'mnemon_memory_bodies', args: {} }
-      const space = results.find(result => Array.isArray(result.items))?.items?.find(item => item.active !== false)
-        ?? (results.find(result => result.action === 'created') === undefined ? undefined : { id: results.find(result => result.action === 'created').memoryBodyId })
-      if (space === undefined) return { name: 'mnemon_memory_body_create', args: { name: 'Release notes', description: 'Release decisions of the fixture project.' } }
-      const written = results.find(result => typeof result.action === 'string' && result.action !== 'created')
-      if (written === undefined) return { name: 'mnemon_remember', args: { memoryBodyId: space.id, content, category: 'decision', importance: 3 } }
-      report({ event: 'remember-receipt', action: written.action, id: written.id, memoryBodyId: space.id })
-      return done(written.action === 'added' ? 'stored' : written.action, [space.id], 'Saved the fixture memory.')
+      return done('skipped', [], 'Remember is a direct mechanical write in 3.0; no writer child runs.')
     }
     return done('skipped', [], 'No background maintenance in this fixture.')
   }

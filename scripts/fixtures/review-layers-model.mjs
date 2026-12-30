@@ -27,7 +27,7 @@ export function reviewLayersModel(report) {
     const created = results.map(parse).find(value => value?.action === 'created' && value.document?.title === reviewLayersDocument.title)
     const complete = summary => ({ name: completion.name, args: completion.wrap({ action: 'created', memoryBodyIds: [], documentIds: [created.document.id], summary }) })
     if (stage === 0) return { name: 'mnemon_document_search', args: { query: reviewLayersDocument.title, limit: 1 } }
-    if (stage === 1) return { name: 'mnemon_document_create', args: reviewLayersDocument }
+    if (stage === 1) return { name: 'mnemon_document_manage', args: { action: 'create', ...reviewLayersDocument } }
     assert(created?.document?.id, 'review must have a real document creation receipt')
     if (stage === 2) {
       report({ event: 'document-created', documentId: created.document.id })

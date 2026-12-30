@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { servePackedWebFixture } from './fixtures/packed-web-fixture.mjs'
 
 // Exercise published DSH and all packed Mnemon plugins in disposable storage.
-// Only the model's choice is scripted; mnemon_status runs through native tools.
+// Only the model's choice is scripted; mnemon_document_search runs through native tools.
 await servePackedWebFixture({
   issue: 'sidebar-bundle',
   options: {
@@ -16,7 +16,7 @@ await servePackedWebFixture({
     }
   },
   complete({ receipts }) {
-    if (receipts.length === 0) return { reply: { name: 'mnemon_status', args: {} } }
+    if (receipts.length === 0) return { reply: { name: 'mnemon_document_search', args: { query: 'status' } } }
     return { reply: `Native Mnemon status receipt:\n\n${JSON.stringify(receipts.at(-1).result, null, 2)}` }
   },
 })

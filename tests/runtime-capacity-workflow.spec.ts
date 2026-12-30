@@ -47,8 +47,10 @@ async function fixture(taskRunner?: RuntimeMaintenanceTaskRunner, config: Config
     graph.composableTurns.pinTurn(child.id + ':1', agentScope(child, graph.config), turn.view.id)
     return turn
   }
-  const execute = (name: string, input: object, agent = root, signal = new AbortController().signal) =>
-    tools.get(name)!.execute(input as never, { agent, signal })
+  const execute = (name: string, input: Record<string, unknown>, agent = root, signal = new AbortController().signal) =>
+    name === 'view-action-direct'
+      ? f.graph.composableTurns.executeAction(String(f.graph.composableTurns.activeTurn(String(agentScope(agent, f.config).agentId))!.turnId), String(input.offerId), input.input as never, () => true, signal)
+      : tools.get(name)!.execute(input as never, { agent, signal })
   const management = async (sourceInstanceKey = runtimeKey, input: object = { action: 'add', target: 'memory', content: pending }) => ({
     workspaceId: 'workspace', sourceInstanceKey, operation: 'mutate', input, confirmed: true,
     expectedRevision: await f.live.snapshot().memoryComposition.current()!.managementRevision(sourceInstanceKey, { storage: f.config.storageScope, workspaceId: f.workspace }),
@@ -70,8 +72,8 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     else {
       const offer = turn!.view.actionOffers.find(value => value.sourceInstanceKey === runtimeKey && value.sourceActionId === 'mutate')!
       // A model-provided flag cannot bypass the Source's automatic-write policy.
-      await expect(f.execute('mnemon_view_action', { offerId: offer.id, input: { ...mutation, preserveImportance: false } }, f.child)).rejects.toThrow('unsupported property')
-      await f.execute('mnemon_view_action', { offerId: offer.id, input: mutation }, f.child)
+      await expect(f.execute('view-action-direct', { offerId: offer.id, input: { ...mutation, preserveImportance: false } }, f.child)).rejects.toThrow('unsupported property')
+      await f.execute('view-action-direct', { offerId: offer.id, input: mutation }, f.child)
     }
     const entries = (await runtime.read<RuntimeMemorySnapshot>('snapshot')).entries
     expect(entries.find(row => row.content === content)?.importance).toBe('critical')
@@ -96,7 +98,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
       .toMatchObject({ memoryBodyIds: [], knownMemoryBodyIds: [body.id] })
     const offerId = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === spacesKey && offer.sourceActionId === 'manage-spaces')!.id
     const agent = caller.endsWith('root') ? f.root : f.child
-    await f.execute('mnemon_view_action', { offerId, input: { operation: 'update', memoryBodyId: body.id, active: true } }, agent)
+    await f.execute('view-action-direct', { offerId, input: { operation: 'update', memoryBodyId: body.id, active: true } }, agent)
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }, agent))
       .resolves.toMatchObject({ added: pending, maintenance: { memoryBodyIds: [body.id] } })
     expect((await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([pending])
@@ -111,10 +113,10 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     await spaces.mutate('body-update', { memoryBodyId: original.id, active: false })
     const turn = await f.begin()
     const offerId = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === spacesKey && offer.sourceActionId === 'manage-spaces')!.id
-    const created = await f.execute('mnemon_view_action', { offerId, input: {
+    const created = await f.execute('view-action-direct', { offerId, input: {
       operation: 'create', request: { name: 'Own View archive', description: 'Synthetic same-View archive destination.' },
     } }) as { details: { memoryBodyId: string } }
-    await f.execute('mnemon_view_action', { offerId, input: { operation: 'update', memoryBodyId: created.details.memoryBodyId, active: true } })
+    await f.execute('view-action-direct', { offerId, input: { operation: 'update', memoryBodyId: created.details.memoryBodyId, active: true } })
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
       .resolves.toMatchObject({ added: pending, maintenance: { memoryBodyIds: [created.details.memoryBodyId] } })
     expect(f.start).not.toHaveBeenCalled()
@@ -259,11 +261,11 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     expect(turn.view.readGrants.find(grant => grant.sourceInstanceKey === spacesKey)!.value).toMatchObject({ memoryBodyIds: [], knownMemoryBodyIds: [] })
     const offerId = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === spacesKey && offer.sourceActionId === 'manage-spaces')!.id
     for (const index of [0, 1]) {
-      const created = await f.execute('mnemon_view_action', { offerId, input: { operation: 'create', request: {
+      const created = await f.execute('view-action-direct', { offerId, input: { operation: 'create', request: {
         name: `Native checkpoint ${index}`, description: 'Disposable issue 250 integration destination.',
       } } }) as { details: { memoryBodyId: string } }
       const memoryBodyId = created.details.memoryBodyId
-      await f.execute('mnemon_view_action', { offerId, input: { operation: 'update', memoryBodyId, active: true } })
+      await f.execute('view-action-direct', { offerId, input: { operation: 'update', memoryBodyId, active: true } })
       routes.push({ sourceIndexes: [index + 1], memoryBodyId })
     }
     await expect(f.execute('mnemon_runtime_memory', { action: 'add', target: 'memory', content: pending }))
@@ -289,7 +291,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
         const turn = await f.begin()
         const agent = entry.startsWith('child-') ? f.child : f.root
         const result = entry.endsWith('-tool') ? await f.execute('mnemon_runtime_memory', input, agent)
-          : await f.execute('mnemon_view_action', { offerId: turn.view.actionOffers.find(offer => offer.sourceInstanceKey === runtimeKey)!.id, input }, agent)
+          : await f.execute('view-action-direct', { offerId: turn.view.actionOffers.find(offer => offer.sourceInstanceKey === runtimeKey)!.id, input }, agent)
         expect(result).toMatchObject(entry.endsWith('-tool')
           ? { added: pending, maintenance: { kind: 'mnemon-archive' }, memoryReceipt: { completion: 'committed' } }
           : { completion: 'committed', details: { added: pending, maintenance: { kind: 'mnemon-archive' } } })
@@ -311,7 +313,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     const before = await f.graph.source('runtime').read<RuntimeMemorySnapshot>('snapshot')
     const input = { action: 'add', target: 'memory', content: pending }
     if (entry === 'web') expect(await f.write('source-management-mutate', await f.management())).toMatchObject({ ok: false, error: { message: expect.stringContaining('not offered') } })
-    else await expect(f.execute(entry === 'tool' ? 'mnemon_runtime_memory' : 'mnemon_view_action', entry === 'tool' ? input : {
+    else await expect(f.execute(entry === 'tool' ? 'mnemon_runtime_memory' : 'view-action-direct', entry === 'tool' ? input : {
       offerId: turn.view.actionOffers.find(offer => offer.sourceInstanceKey === runtimeKey)!.id, input,
     }, f.child)).rejects.toThrow('not offered')
     expect(await f.graph.source('runtime').read('snapshot')).toMatchObject({ revision: before.revision, entries: before.entries, targets: before.targets })
@@ -424,7 +426,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
     expect(await f.write('runtime-memory', { workspaceId: 'workspace', action: 'add', target: 'user', content: next })).toMatchObject({
       ok: true, value: { added: next, maintenance: { kind: 'local-compaction', memoryBodyIds: [] } },
     })
-    expect(taskRunner).toHaveBeenCalledWith({ storage: 'custom', workspaceId: f.workspace }, expect.any(AbortSignal), expect.any(Function))
+    expect(taskRunner).toHaveBeenCalledWith({ storage: 'global', workspaceId: f.workspace }, expect.any(AbortSignal), expect.any(Function))
     expect((await runtime.read<RuntimeMemorySnapshot>('snapshot')).entries.filter(entry => entry.target === 'user').map(entry => entry.content)).toEqual([merged, next])
     expect(f.start).not.toHaveBeenCalled()
   })
@@ -458,7 +460,7 @@ describe('default Runtime capacity workflow across Host entry points', () => {
       const turn = await f.begin()
       const offerId = turn.view.actionOffers.find(offer => offer.sourceInstanceKey === otherKey)!.id
       const input = { action: 'add', target: 'memory', content: pending }
-      await expect(entry === 'tool' ? f.execute('mnemon_runtime_memory', input, f.child) : f.execute('mnemon_view_action', { offerId, input }, f.child))
+      await expect(entry === 'tool' ? f.execute('mnemon_runtime_memory', input, f.child) : f.execute('view-action-direct', { offerId, input }, f.child))
         .resolves.toMatchObject(entry === 'tool' ? { memoryReceipt: { completion: 'committed' } } : { completion: 'committed' })
     }
     expect((await other.read<RuntimeMemorySnapshot>('snapshot')).entries.map(entry => entry.content)).toEqual([pending])

@@ -46,8 +46,7 @@ describe('writtenInsights', () => {
     expect(writtenInsights([
       receipt('mnemon_link', { action: 'linked', id: 'edge-1' }),
       receipt('mnemon_forget', { action: 'forgotten', id: 'uuid-gone' }),
-      receipt('mnemon_document_create', { action: 'created', id: 'doc-1' }),
-      receipt('mnemon_memory_body_create', { action: 'created', id: 'space-1' }),
+      receipt('mnemon_document_manage', { action: 'created', id: 'doc-1' }),
     ])).toEqual([])
   })
 

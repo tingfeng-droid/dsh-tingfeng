@@ -86,7 +86,7 @@ describe('Runtime USER tool empty-branch compatibility (issue 281)', () => {
     const before = await f.snapshot()
     await expect(f.runtime.mutate('mutate', input)).rejects.toThrow('branches applies to target=memory only')
     const offer = f.turn.view.actionOffers.find(offer => offer.sourceActionId === 'mutate')!
-    await expect(f.execute({ offerId: offer.id, input }, 'mnemon_view_action')).rejects.toThrow('branches applies to target=memory only')
+    await expect(f.graph.composableTurns.executeAction(f.turn.turnId, offer.id, input, () => true)).rejects.toThrow('branches applies to target=memory only')
     expect(await f.snapshot()).toMatchObject({ entries: before.entries, revision: before.revision })
   })
 })

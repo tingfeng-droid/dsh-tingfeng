@@ -51,15 +51,15 @@ async function fixture(types = ['runtime', 'documents', 'memory-spaces'], initia
 
 describe('global Source tool lifecycle (issue 522)', () => {
   it.each([
-    { types: ['runtime', 'documents', 'memory-spaces'], count: 17 },
-    { types: ['runtime', 'documents'], count: 7 },
-    { types: ['runtime', 'memory-spaces'], count: 14 },
-    { types: ['documents', 'memory-spaces'], count: 16 },
-    { types: [], count: 3 },
+    { types: ['runtime', 'documents', 'memory-spaces'], count: 8 },
+    { types: ['runtime', 'documents'], count: 4 },
+    { types: ['runtime', 'memory-spaces'], count: 6 },
+    { types: ['documents', 'memory-spaces'], count: 7 },
+    { types: [], count: 1 },
   ])('advertises $count tools with $types registered', async ({ types, count }) => {
     const f = await fixture(types)
     expect(f.names()).toHaveLength(count)
-    expect(f.names()).toEqual(expect.arrayContaining(['mnemon_subagent_result', 'mnemon_view_route', 'mnemon_view_action']))
+    expect(f.names()).toEqual(expect.arrayContaining(['mnemon_subagent_result']))
   })
 
   it('removes the last instance, restores repeated cycles, and keeps other families registered', async () => {
@@ -67,11 +67,11 @@ describe('global Source tool lifecycle (issue 522)', () => {
     const runtimeTool = f.ctx.tools.get('mnemon_runtime_memory')
     for (let cycle = 0; cycle < 3; cycle++) {
       f.releases['memory-spaces']!()
-      expect(f.names()).toHaveLength(7)
+      expect(f.names()).toHaveLength(4)
       expect(f.ctx.tools.get('mnemon_recall')).toBeUndefined()
       expect(f.ctx.tools.get('mnemon_runtime_memory')).toBe(runtimeTool)
       f.releases['memory-spaces'] = f.mount('memory-spaces')
-      expect(f.names()).toHaveLength(17)
+      expect(f.names()).toHaveLength(8)
     }
   })
 
@@ -84,16 +84,16 @@ describe('global Source tool lifecycle (issue 522)', () => {
     replacement()
     expect(f.ctx.tools.get('mnemon_recall')).toBeUndefined()
     f.mount('memory-spaces', 'another-vendor')
-    expect(f.names()).toHaveLength(17)
+    expect(f.names()).toHaveLength(8)
   })
 
   it('follows Sources loaded after Host bootstrap', async () => {
     const f = await fixture([])
-    expect(f.names()).toHaveLength(3)
+    expect(f.names()).toHaveLength(1)
     f.mount('documents')
-    expect(f.names()).toHaveLength(6)
+    expect(f.names()).toHaveLength(3)
     f.mount('runtime')
-    expect(f.names()).toHaveLength(7)
+    expect(f.names()).toHaveLength(4)
   })
 
   it('publishes only the committed final registry through nested transactions and rollback', async () => {
@@ -117,7 +117,7 @@ describe('global Source tool lifecycle (issue 522)', () => {
       f.releases['memory-spaces']!()
       expect(f.ctx.tools.get('mnemon_recall')).toBe(recall)
     })
-    expect(f.names()).toHaveLength(7)
+    expect(f.names()).toHaveLength(4)
   })
 
   it('uses the committed baseline when Host registration starts in a transaction', async () => {
@@ -138,9 +138,12 @@ describe('global Source tool lifecycle (issue 522)', () => {
       await ctx.plugin(nativeRegistry as never, {} as never)
       cleanups.push(() => ctx.fiber.dispose())
       stop = registerTools(ctx as unknown as HostContextShape, {} as never, {} as never, f.runtime)
-      expect(ctx.tools.getAll()).toHaveLength(16)
+      expect(ctx.tools.getAll().map(tool => tool.name).sort()).toEqual([
+        'mnemon_document_manage', 'mnemon_document_search', 'mnemon_forget', 'mnemon_link', 'mnemon_recall', 'mnemon_remember', 'mnemon_runtime_memory',
+      ])
       f.releases['memory-spaces'] = f.mount('memory-spaces')
-      expect(ctx.tools.getAll()).toHaveLength(16)
+      // Uncommitted mount does not change the committed baseline inside the transaction.
+      expect(ctx.tools.getAll()).toHaveLength(7)
     })
     stop?.()
   })
@@ -153,23 +156,24 @@ describe('global Source tool lifecycle (issue 522)', () => {
     const documents = f.mount('documents')
     f.mount('memory-spaces')
     documents()
-    expect(f.names()).toEqual(['mnemon_subagent_result', 'mnemon_view_route', 'mnemon_view_action'])
+    expect(f.names()).toEqual(['mnemon_subagent_result'])
     await f.runtime.batch(async () => {
       f.mount('documents')
       // Readiness inside a transaction must still see the committed baseline.
       ready.resolve()
       await ready.promise
       await Promise.resolve()
-      expect(f.names()).not.toContain('mnemon_document_create')
+      expect(f.names()).toHaveLength(6)
+      expect(f.names()).not.toContain('mnemon_document_search')
     })
-    expect(f.names()).toHaveLength(17)
+    expect(f.names()).toHaveLength(8)
     for (const tool of independent) expect(f.ctx.tools.get(tool!.name)).toBe(tool)
   })
 
   it('does not resurrect tools after disposal while Loader readiness is pending', async () => {
     const ready = Promise.withResolvers<void>()
     const f = await fixture(['runtime', 'documents', 'memory-spaces'], ready.promise)
-    expect(f.names()).toHaveLength(3)
+    expect(f.names()).toHaveLength(1)
     f.stop()
     ready.resolve()
     await ready.promise

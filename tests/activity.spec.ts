@@ -28,7 +28,7 @@ describe('TurnActivityProjection', () => {
       call(1, 1, 'recall', 'mnemon_recall'), result(2, 1, 'recall'),
       call(3, 1, 'documents', 'mnemon_document_search'), result(4, 1, 'documents'),
       call(5, 1, 'write-failed', 'mnemon_remember'), result(6, 1, 'write-failed', true),
-      call(7, 1, 'status', 'mnemon_status'), result(8, 1, 'status'),
+      call(7, 1, 'write-doc', 'mnemon_document_manage'), result(8, 1, 'write-doc'),
       call(9, 1, 'write-pending', 'mnemon_runtime_memory'),
     ]
 
@@ -37,11 +37,11 @@ describe('TurnActivityProjection', () => {
       activities: [{
         turn: 1,
         count: 4,
-        names: ['mnemon_recall', 'mnemon_document_search', 'mnemon_remember', 'mnemon_status'],
+        names: ['mnemon_recall', 'mnemon_document_search', 'mnemon_remember', 'mnemon_document_manage'],
         recalls: 1,
-        writes: 0,
+        writes: 1,
         documentSearches: 1,
-        inspections: 1,
+        inspections: 0,
         failures: 1,
         retrieved: [],
         writebacks: [],
@@ -49,8 +49,7 @@ describe('TurnActivityProjection', () => {
     })
 
     events.push(result(10, 1, 'write-pending'))
-    expect(projection.snapshot(events).activities[0]).toMatchObject({ count: 5, writes: 1, failures: 1 })
-    expect(projection.snapshot(events).activities[0]).toMatchObject({ count: 5, writes: 1, failures: 1 })
+    expect(projection.snapshot(events).activities[0]).toMatchObject({ count: 5, writes: 2, failures: 1 })
   })
 
   it('projects only tool-authored bounded reads and committed writebacks', () => {
@@ -92,7 +91,7 @@ describe('TurnActivityProjection', () => {
     const projection = new TurnActivityProjection()
     projection.snapshot([call(1, 1, 'first', 'mnemon_recall'), result(2, 1, 'first')])
 
-    expect(projection.snapshot([call(1, 2, 'second', 'mnemon_status')])).toEqual({ cursor: 1, activities: [] })
+    expect(projection.snapshot([call(1, 2, 'second', 'mnemon_notes_digest')])).toEqual({ cursor: 1, activities: [] })
   })
 
   it('records a committed create-only Document as a visible document writeback', () => {
@@ -100,9 +99,9 @@ describe('TurnActivityProjection', () => {
     const meta = memoryWritePresentation('documents', 'create')({ title: 'Rollout follow-up', content: 'Separate new evidence.' }, {
       action: 'created', memoryReceipt: { status: 'succeeded', completion: 'committed', committedAt: '2026-09-08T00:00:00.000Z' },
     })
-    const events = [call(1, 1, 'created', 'mnemon_document_create'), result(2, 1, 'created', false, meta)]
+    const events = [call(1, 1, 'created', 'mnemon_document_manage'), result(2, 1, 'created', false, meta)]
     expect(projection.snapshot(events).activities[0]).toMatchObject({
-      writes: 1, names: ['mnemon_document_create'], writebacks: [{ toolName: 'mnemon_document_create', sourceTypeId: 'documents',
+      writes: 1, names: ['mnemon_document_manage'], writebacks: [{ toolName: 'mnemon_document_manage', sourceTypeId: 'documents',
         operationId: 'create', item: { title: 'Rollout follow-up', excerpt: 'Separate new evidence.' } }],
     })
   })
@@ -143,7 +142,7 @@ describe('Unicode-safe activity summaries (#548)', () => {
       reference: 'o'.repeat(598) + '…',
       item: { id: 'i'.repeat(298) + '…', title: 't'.repeat(158) + '…', excerpt: 'c'.repeat(498) + '…' },
     })
-    expect(parseMnemonActivityMeta(JSON.parse(JSON.stringify(meta)), 'write', 'mnemon_view_action').writeback).toBeDefined()
+    expect(parseMnemonActivityMeta(JSON.parse(JSON.stringify(meta)), 'write', 'mnemon_document_manage').writeback).toBeDefined()
   })
 
   it.each([
