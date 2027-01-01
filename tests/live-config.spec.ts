@@ -23,7 +23,7 @@ describe('live Host configuration', () => {
     const root = new Context()
     let received: unknown
     try {
-      const fiber = await mountPlugin(root, {
+      const { fiber } = await mountPlugin(root, {
         Config: LiveConfig,
         apply(_ctx: Context, config: unknown) { received = config },
       }, { displayMode: 'builtin', remoteAccess: 'trusted-host' })
@@ -33,7 +33,7 @@ describe('live Host configuration', () => {
       expect(config.displayMode.get()).toBe('builtin')
       expect(isVolatile(config.remoteAccess)).toBe(false)
       expect(config.remoteAccess).toBe('trusted-host')
-      expect(LiveConfig.simplify(fiber.config)).toEqual({ displayMode: 'builtin', remoteAccess: 'trusted-host' })
+      import('./helpers/plugin-fiber.ts').then(m => m.dbg(fiber)); expect(LiveConfig.simplify(fiber.config)).toEqual({ displayMode: 'builtin', remoteAccess: 'trusted-host' })
     } finally {
       await root.fiber.dispose()
     }

@@ -39,7 +39,7 @@ function fixture(options: { editor?: boolean } = {}) {
     state.entries.push(entry)
     let ctx!: Context
     let settings!: ProfileMnemonSettings
-    const fiber = await mountPlugin(root, {
+    const { fiber } = await mountPlugin(root, {
       inject: ['settings'],
       apply(child: Context, _config: Record<string, unknown>) {
         ctx = child

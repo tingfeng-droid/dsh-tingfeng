@@ -116,7 +116,7 @@ function host(disk: Files) {
     state.entries.push(entry)
     let ctx!: Context
     let settings!: ProfileMnemonSettings
-    const fiber = await mountPlugin(root, { inject: ['settings'], apply(child: Context) {
+    const { fiber } = await mountPlugin(root, { inject: ['settings'], apply(child: Context) {
       ctx = child
       Object.assign(child.fiber, { entry })
       child.fiber.config = Config(raw)

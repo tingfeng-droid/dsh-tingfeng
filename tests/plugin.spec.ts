@@ -165,7 +165,7 @@ describe('dsh-tingfeng plugin composition', () => {
     // same pair the shipped Web profile does.
     await mountPlugin(root, { inject: ['webRuntime'], apply: (ctx: Context) => { new ConnectionAuthentication(ctx) } })
     await mountPlugin(root, { inject: ['connection.authentication'], apply: (ctx: Context) => { new HostConnectionService(ctx, []) } })
-    const host = await mountPlugin(root, { inject, apply: (ctx: Context) => apply(ctx, { dataDir: dataDir() }) })
+    const { fiber: host } = await mountPlugin(root, { inject, apply: (ctx: Context) => apply(ctx, { dataDir: dataDir() }) })
     const connectionFiber = [...root.registry.values()].flatMap(runtime => [...runtime.fibers])
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))
     expect(connectionFiber).toBeDefined()
