@@ -33,7 +33,7 @@ describe('live Host configuration', () => {
       expect(config.displayMode.get()).toBe('builtin')
       expect(isVolatile(config.remoteAccess)).toBe(false)
       expect(config.remoteAccess).toBe('trusted-host')
-      import('./helpers/plugin-fiber.ts').then(m => m.dbg(fiber)); expect(LiveConfig.simplify(fiber.config)).toEqual({ displayMode: 'builtin', remoteAccess: 'trusted-host' })
+      expect(LiveConfig.simplify(fiber.config)).toEqual({ displayMode: 'builtin', remoteAccess: 'trusted-host' })
     } finally {
       await root.fiber.dispose()
     }
