@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ToolExecutionInput, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
 
 /**
@@ -56,12 +57,12 @@ export const dsh030 = isDsh030(dshVersion)
  * older `agentLoop.create` was literally this call unwrapped. Use this helper
  * from real-host specs so they compose whichever DSH they run against.
  */
-export async function createAgent(ctx: Context, id: unknown, options: Record<string, unknown> = {}, meta: Record<string, unknown> = {}) {
-  const loop = (ctx as unknown as { agentLoop?: { create?: (id: unknown, options?: Record<string, unknown>, meta?: Record<string, unknown>) => Promise<unknown> } }).agentLoop
+export async function createAgent(ctx: Context, id: unknown, options: Record<string, unknown> = {}, meta: Record<string, unknown> = {}): Promise<Agent> {
+  const loop = (ctx as unknown as { agentLoop?: { create?: (id: unknown, options?: Record<string, unknown>, meta?: Record<string, unknown>) => Promise<Agent> } }).agentLoop
   if (typeof loop?.create === 'function') {
-    return loop.create(id, options, meta) as Promise<{ id: string; [key: string]: unknown }>
+    return loop.create(id, options, meta)
   }
-  const agents = (ctx as unknown as { agents: { create: (input: Record<string, unknown>) => Promise<{ agent: { id: string; [key: string]: unknown } }> } }).agents
+  const agents = (ctx as unknown as { agents: { create: (input: Record<string, unknown>) => Promise<{ agent: Agent }> } }).agents
   const handle = await agents.create({ sessionId: id, agentOptions: options, meta })
   return handle.agent
 }

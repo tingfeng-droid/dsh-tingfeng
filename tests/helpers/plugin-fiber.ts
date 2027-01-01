@@ -13,18 +13,29 @@ import type { Context, Fiber } from '@deepseek-ai/cordis'
  * use. The synchronous return value is still the Fiber in both, so settle the
  * returned value and fall back to it when the awaited result has no Fiber.
  */
-export async function awaitPlugin<T = unknown>(mount: PromiseLike<Fiber> | Fiber, ...rest: unknown[]): Promise<Fiber> {
-  void rest
-  const pending = mount as unknown as PromiseLike<Fiber> & Fiber
-  const settled = (await pending) as Fiber | undefined
-  return (settled ?? pending) as Fiber
+/** Whether a value looks like a live Cordis Fiber of this generation. */
+function looksLikeFiber(value: unknown): value is Fiber {
+  return value !== undefined && value !== null && typeof value === 'object'
+    && 'ctx' in value && 'dispose' in value
 }
 
 /**
  * Convenience overload for call sites that pass `ctx` plus plugin/config:
  * calls `ctx.plugin(plugin, config)` and returns the settled Fiber.
  */
-export async function mountPlugin(ctx: Context, plugin: unknown, config?: unknown): Promise<Fiber> {
+export async function mountPlugin(ctx: Context, plugin: Parameters<Context['plugin']>[0], config?: unknown): Promise<Fiber> {
   const pending = (ctx as unknown as { plugin(plugin: unknown, config?: unknown): PromiseLike<Fiber> & Fiber }).plugin(plugin, config)
-  return awaitPlugin(pending)
+  const settled = (await (pending as PromiseLike<Fiber>)) as Fiber | undefined
+  if (looksLikeFiber(settled)) return settled
+  if (looksLikeFiber(pending)) return pending
+  // Some Cordis generations settle the thenable to nothing and hand back no
+  // synchronous Fiber either; the freshly created fiber is still the newest
+  // entry of the plugin's runtime registry — recover it there.
+  const registry = (ctx as unknown as { registry?: { values(): IterableIterator<{ fibers: IterableIterator<Fiber> }> } }).registry
+  if (registry !== undefined) {
+    const fibers = [...registry.values()].flatMap(runtime => [...runtime.fibers])
+    const newest = fibers.at(-1)
+    if (looksLikeFiber(newest)) return newest
+  }
+  throw new Error('mountPlugin: no Fiber returned or recoverable for the mounted plugin')
 }

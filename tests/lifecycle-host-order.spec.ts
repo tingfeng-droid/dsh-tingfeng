@@ -40,7 +40,10 @@ function setup() {
     // absent) and its `validateToolOrder` would throw "toolOrder is not iterable"
     // on a Volatile wrapper — so only wrap it when the running schema says so.
     ...(toolOrderVolatile() ? { toolOrder: volatile(undefined) } : {}),
-  })
+    // The conditional spread covers both schema generations, which no single
+    // static type expresses; the constructor's own runtime validation is the
+    // contract under test here.
+  } as ConstructorParameters<typeof SystemPrompt>[1])
   const events: HostSessionEvent[] = [{ type: 'turn/start', data: { turn: 1 } }]
   const agent = {
     id: 'real-prompt-session',

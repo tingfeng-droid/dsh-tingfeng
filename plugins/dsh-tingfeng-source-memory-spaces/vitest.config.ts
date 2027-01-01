@@ -1,5 +1,17 @@
 import { fileURLToPath } from 'node:url'
+import { existsSync } from 'node:fs'
 import { defineConfig } from 'vitest/config'
+
+// DSH Client packages ship browser loader chunks (window.__ModuleLoader__) in lib/;
+// tests import their TypeScript source instead, as the root vitest config does.
+// The source trees live at ../../node_modules in the workspace and stay behind the
+// alias below. In the standalone artifact check (verify-plugin-artifacts) the
+// package is installed from npm, whose tarball carries no src/ — there the alias
+// must fall back to the shipped lib chunk, so the subpath loads at all.
+function clientAlias(source: string, lib: string): string {
+  const sourcePath = fileURLToPath(new URL(source, import.meta.url))
+  return existsSync(sourcePath) ? sourcePath : fileURLToPath(new URL(lib, import.meta.url))
+}
 
 // DSH Client packages ship browser loader chunks (window.__ModuleLoader__) in lib/; tests
 // import their TypeScript source instead, as the root vitest config does.
@@ -9,8 +21,8 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: {
-      '@deepseek-ai/dsh-client-ui-primitives/client': fileURLToPath(new URL('../../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', import.meta.url)),
-      '@deepseek-ai/dsh-client-ui-slots/client': fileURLToPath(new URL('../../node_modules/@deepseek-ai/dsh-client-ui-slots/src/client/index.ts', import.meta.url)),
+      '@deepseek-ai/dsh-client-ui-primitives/client': clientAlias('../../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', '../../node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/client.js'),
+      '@deepseek-ai/dsh-client-ui-slots/client': clientAlias('../../node_modules/@deepseek-ai/dsh-client-ui-slots/src/client/index.ts', '../../node_modules/@deepseek-ai/dsh-client-ui-slots/lib/client.js'),
     },
   },
 

@@ -163,9 +163,9 @@ describe('dsh-tingfeng plugin composition', () => {
     // the service by hand therefore throws "cannot get property
     // connection.authentication without inject"; mounting the plugin composes the
     // same pair the shipped Web profile does.
-    await mountPlugin(root, { inject: ['webRuntime'], apply: ctx => { new ConnectionAuthentication(ctx) } })
-    await mountPlugin(root, { inject: ['connection.authentication'], apply: ctx => { new HostConnectionService(ctx, []) } })
-    const host = await mountPlugin(root, { inject, apply: ctx => apply(ctx, { dataDir: dataDir() }) })
+    await mountPlugin(root, { inject: ['webRuntime'], apply: (ctx: Context) => { new ConnectionAuthentication(ctx) } })
+    await mountPlugin(root, { inject: ['connection.authentication'], apply: (ctx: Context) => { new HostConnectionService(ctx, []) } })
+    const host = await mountPlugin(root, { inject, apply: (ctx: Context) => apply(ctx, { dataDir: dataDir() }) })
     const connectionFiber = [...root.registry.values()].flatMap(runtime => [...runtime.fibers])
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))
     expect(connectionFiber).toBeDefined()
