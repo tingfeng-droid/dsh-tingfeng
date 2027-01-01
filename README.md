@@ -125,7 +125,7 @@ Bundled and third-party plugins use the same public contracts. [Architecture](do
 An optional pairing; each plugin works on its own. dsh-tingfeng re-injects rules and runtime memory verbatim after compaction. If you also install [`dsh-compaction-vcc`](https://github.com/tingfeng-droid/dsh-compaction-vcc), it compacts the conversation **without calling a model to summarize**: it moves original text and leaves `(seq N)` pointers for the `recall` tool. With `elideCheckpointInjectedBodies: true` enabled on the compaction engine, stale memory copies inside older checkpoints are replaced by pointers while dsh-tingfeng injects the current copy.
 
 - Install the optional compaction plugin with `dsh plugin --profile web add dsh-compaction-vcc`. Without it, this plugin still works, and DSH's built-in compaction still summarizes with a model.
-- For cross-session verbatim history search, see the separate project [`dsh-tingfeng2`](https://github.com/tingfeng-droid/dsh-tingfeng2).
+- For cross-session verbatim history search, see the separate project **Yuanji** [`dsh-yuanji`](https://github.com/tingfeng-droid/dsh-yuanji).
 
 ## Bundled packages
 

@@ -72,7 +72,7 @@ npx @deepseek-ai/dsh web
 4. **Mnemon CLI 已随包内置**：默认 Mnemon Native 开箱即用，无需全局安装；只有想用自己指定版本的 CLI 时才需另装并在 `cliPath` 填写绝对路径。
 5. 在**插件 → 可组合记忆**中查看主策略、随附组件与已安装的第三方组件。
 
-dsh-tingfeng `3.0.0` 支持 DSH `>=0.3.0`（覆盖 0.3.x 与 0.4.x，含预发布版本）并要求 Node.js `>=22.13.0`，不再支持 DSH `0.2.x`。从 2.x 升级请阅读 [3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)。
+dsh-tingfeng `3.0.1` 支持 DSH `>=0.3.0`（覆盖 0.3.x 与 0.4.x，含预发布版本）并要求 Node.js `>=22.13.0`，不再支持 DSH `0.2.x`。从 2.x 升级请阅读 [3.0 迁移说明](docs/zh-CN/guides/migration-3.0.md)。
 
 ## 三个可选的记忆卫生功能
 
@@ -126,7 +126,7 @@ Mnemon 用 UUID 寻址条目，而 CLI 没有 update——改写一条通常是�
 
 - 安装压缩插件（可选）：`dsh plugin --profile web add dsh-compaction-vcc`
 - 不装它时本插件照常工作，只是 DSH 自带压缩仍会调用模型摘要对话内容。
-- 跨会话查找历史对话原文，可以另看独立项目 [`dsh-tingfeng2`](https://github.com/tingfeng-droid/dsh-tingfeng2)。
+- 跨会话查找历史对话原文，可以另看独立项目原迹 [`dsh-yuanji`](https://github.com/tingfeng-droid/dsh-yuanji)。
 
 ## 随附组件
 
