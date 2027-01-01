@@ -1,11 +1,5 @@
 <h1 align="center">dsh-tingfeng</h1>
 
-## 上游与许可
-
-本项目是 [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) 的 fork。自 **2.0.0** 起采用分开的混合许可（完整文本见 [LICENSE](./LICENSE)，末尾[许可证](#许可证)一节也有摘要）：上游作品与第三方贡献继续按 **MIT** 授权；本 fork 新增和修改的部分采用 **MITNA-1.0（MIT + NO ANTHROPIC）**，排除 Anthropic 及其关联方、工具与模型，也排除使用 Claude、Claude Code 或其他 Anthropic 产品处理本 fork 覆盖内容的行为（包括个人非商业用途）。该协议属于「源码可用」而非 OSI 认可的开源协议。
-
-感谢上游作者的原始工作。
-
 <p align="center"><a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/README.md">English</a> · <strong>简体中文</strong></p>
 
 <p align="center">
@@ -18,8 +12,8 @@
   <a href="https://dshfind.com/zh/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind 下载量" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?metric=downloads&amp;lang=zh" /></a>
 </p>
 
-<p align="center"><strong>面向 DeepSeek Harness 的可组合视图上下文。</strong></p>
-<p align="center">分层记忆、本地技能管理与零模型改写的记忆写入。</p>
+<p align="center"><strong>面向 DeepSeek Harness 的分层记忆与本地技能管理。</strong></p>
+<p align="center">该记的常驻，该查的按需找；写入记忆逐字落库，绝不交给模型改写。</p>
 
 <p align="center">
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/guides/ui-guide.md#在对话中">
@@ -33,6 +27,16 @@
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/README.md">文档中心</a> ·
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/zh-CN/development/extensions.md">制作插件</a>
 </p>
+
+## 核心卖点
+
+| 你关心的问题 | dsh-tingfeng 给你什么 |
+|---|---|
+| **AI 每次开新对话就失忆？** | 偏好和工作事实每轮常驻，项目档案与长期记忆按需精准检索，不让无关旧记忆挤爆上下文 |
+| **存的记忆会不会被 AI 改走样？** | **写入逐字落库、不经过模型改写**——点一下脑形图标或调一次 `mnemon_remember`，原话一字不差存进记忆库 |
+| **它到底记了啥、改了啥，我看不见？** | 每条回复下方都有「本回合记忆」栏，这一轮读了哪份档案、写了哪条记忆一目了然，点开就能看原文、直接编辑 |
+| **没有本地向量模型也能用吗？** | **完全能**。默认走本地词法（FTS5）与图谱融合检索，不连本地 11434 端口，向量模型与云端重排全是可选项 |
+| **规则、技能好管理吗？** | 内置本地技能管理（编辑 `SKILL.md`、启停、历史版本、回收站）和记忆写入闸门，组件都有独立开关，关掉也不删数据 |
 
 ## 为什么需要 dsh-tingfeng
 
@@ -171,17 +175,19 @@ pnpm verify:plugins
 
 ## Star 历史
 
-<a href="https://www.star-history.com/?repos=omdsh-dev%2Fdsh-mnemon&type=timeline&legend=bottom-right">
+<a href="https://www.star-history.com/?repos=tingfeng-droid%2Fdsh-tingfeng&type=timeline&legend=bottom-right">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&theme=dark&legend=bottom-right" />
-   <img alt="Star 历史图表" src="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&legend=bottom-right" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&theme=dark&legend=bottom-right" />
+   <img alt="Star 历史图表" src="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&legend=bottom-right" />
  </picture>
 </a>
 
 ## 许可证
 
-自 2.0.0 起为分开的混合许可，见 [LICENSE](./LICENSE)：上游作品与第三方贡献继续按 **MIT**（Copyright (c) 2026 dsh-external contributors）；本 fork 新增和修改的部分采用 **MITNA-1.0（MIT + NO ANTHROPIC）**（SPDX `LicenseRef-MITNA-1.0`），它是 MITNC-1.0 的修改版，不是 OSI 认可的开源协议。
+本项目最初基于 [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon) 分支演进，感谢上游作者的原始工作；经过多轮重构后，3.0 的分层记忆策略、视图模型、存储与检索实现、界面和本地技能管理均为本项目自有实现。
+
+自 2.0.0 起为分开的混合许可（完整文本见 [LICENSE](./LICENSE)）：上游作品与第三方贡献继续按 **MIT**（Copyright (c) 2026 dsh-external contributors）；本 fork 新增和修改的部分采用 **MITNA-1.0（MIT + NO ANTHROPIC）**（SPDX `LicenseRef-MITNA-1.0`），它是 MITNC-1.0 的修改版，不是 OSI 认可的开源协议。
 
 除普通 MIT 式权利外，以下主体与行为**不获任何授权**：
 - Anthropic 公司及其关联方、为其办事的人，以及它们的爬虫、训练/评测管线、模型与产品（如 Claude、Claude Code、ClaudeBot 等）；

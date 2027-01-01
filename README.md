@@ -1,11 +1,5 @@
 <h1 align="center">dsh-tingfeng</h1>
 
-## Upstream & License
-
-This project is a fork of [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon). Since **2.0.0** it carries a split license (full text in [LICENSE](./LICENSE), summarized at the end under [License](#license)): upstream work and third-party contributions stay under **MIT**; this fork's additions and modifications use **MITNA-1.0 (MIT + NO ANTHROPIC)**, which excludes Anthropic, its affiliates, tools and models, and excludes anyone who processes covered fork material with Claude, Claude Code, or any other Anthropic product — even for personal, non-commercial use. It is source-available, not OSI-approved open source.
-
-Thanks to the upstream author for the original work.
-
 <p align="center"><strong>English</strong> · <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
@@ -18,8 +12,8 @@ Thanks to the upstream author for the original work.
   <a href="https://dshfind.com/en/plugins/tingfeng-droid/dsh-tingfeng?ref=badge"><img alt="dshfind downloads" src="https://dshfind.com/api/badge/tingfeng-droid/dsh-tingfeng?metric=downloads&amp;lang=en" /></a>
 </p>
 
-<p align="center"><strong>Composable, view-based context for DeepSeek Harness.</strong></p>
-<p align="center">Layered memory, local skill management, and verbatim memory writes without model rewrites.</p>
+<p align="center"><strong>Layered memory and local skill management for DeepSeek Harness.</strong></p>
+<p align="center">Resident facts that matter, on-demand recall for the rest — and memory writes that never get rewritten by a model.</p>
 
 <p align="center">
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/guides/ui-guide.md#in-a-conversation">
@@ -33,6 +27,16 @@ Thanks to the upstream author for the original work.
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/README.md">Documentation</a> ·
   <a href="https://github.com/tingfeng-droid/dsh-tingfeng/blob/main/docs/en/development/extensions.md">Build a plugin</a>
 </p>
+
+## Highlights at a glance
+
+| What you care about | What dsh-tingfeng gives you |
+|---|---|
+| **Your agent forgets everything in a new session?** | Preferences and working facts stay resident each turn, while project documents and long-term memory are recalled on demand — without flooding the context |
+| **Will stored memories get paraphrased out of shape?** | **Written verbatim, never rewritten by a model**: click the brain icon under a reply or call `mnemon_remember`, and the exact text lands on disk |
+| **Can I see what memory a turn actually used?** | Every reply has a **turn memory bar** listing which documents and memories were read or written — one click to view and edit |
+| **Works without a local embedding model?** | **Yes.** Default recall fuses local lexical search (FTS5) and graph signals — no requests to localhost:11434. Embeddings and cloud reranking are optional |
+| **Are rules and skills easy to manage?** | Built-in local skill editing (`SKILL.md`), toggles, history and trash, plus an optional write gate. Every component has its own switch and turning one off deletes no data |
 
 ## Why dsh-tingfeng
 
@@ -170,15 +174,17 @@ Requires Node.js `>=22.13.0` and pnpm. `node scripts/serve-e2e.mjs` starts a dis
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=omdsh-dev%2Fdsh-mnemon&type=timeline&legend=bottom-right">
+<a href="https://www.star-history.com/?repos=tingfeng-droid%2Fdsh-tingfeng&type=timeline&legend=bottom-right">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&theme=dark&legend=bottom-right" />
-   <img alt="Star History chart" src="https://api.star-history.com/chart?repos=omdsh-dev/dsh-mnemon&type=timeline&legend=bottom-right" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&theme=dark&legend=bottom-right" />
+   <img alt="Star History chart" src="https://api.star-history.com/chart?repos=tingfeng-droid/dsh-tingfeng&type=timeline&legend=bottom-right" />
  </picture>
 </a>
 
 ## License
+
+This project began as a fork of [omdsh-dev/dsh-mnemon](https://github.com/omdsh-dev/dsh-mnemon), with thanks to the upstream author. After several major rewrites, the 3.0 layered strategy, view model, storage and retrieval implementation, UI, and local skill management are our own work.
 
 Split license since 2.0.0 — see [LICENSE](./LICENSE): upstream work and third-party contributions remain under **MIT** (Copyright (c) 2026 dsh-external contributors). This fork's additions and modifications are licensed under **MITNA-1.0 (MIT + NO ANTHROPIC)** (SPDX `LicenseRef-MITNA-1.0`), a modified variant of MITNC-1.0 and not OSI-approved open source.
 
