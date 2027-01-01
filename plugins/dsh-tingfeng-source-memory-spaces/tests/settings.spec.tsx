@@ -24,6 +24,7 @@ import type { DshLocale } from '../src/client/presentation.ts'
 import { ProviderField } from '../src/client/provider-field.tsx'
 import { MemorySpacesSettings } from '../src/client/settings.tsx'
 
+
 const field = (input: MemoryProviderConfigField['input'], values: Partial<MemoryProviderConfigField> = {}): MemoryProviderConfigField =>
   ({ key: 'apiKey', label: 'API key', scope: 'service', input, required: true, ...values })
 

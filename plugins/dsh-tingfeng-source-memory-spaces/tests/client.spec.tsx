@@ -26,6 +26,7 @@ import { installMemorySpaces } from '../src/index.ts'
 import { provider } from './fixture.ts'
 import { MemorySpacesSourcePage, installMemorySpacesUI, memorySpacesPageClient } from '../src/client.ts'
 
+
 describe('independent Memory Spaces Source client', () => {
   it('selects advertised assistance for placement and activation while tracking revisions', async () => {
     const read = vi.fn(async () => ({ revision: 'r2', value: {} }))

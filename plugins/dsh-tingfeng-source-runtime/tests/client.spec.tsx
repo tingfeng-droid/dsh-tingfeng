@@ -26,6 +26,7 @@ import { RuntimeSourcePage, installRuntimeMemoryUI } from '../src/client.ts'
 import { RuntimePage } from '../src/client/pages.tsx'
 import type { RuntimeMemorySnapshot } from '../src/contracts.ts'
 
+
 describe('independent Runtime Source client', () => {
   it('browses newest creations before pagination and keeps edits in their original position', async () => {
     const snapshot: RuntimeMemorySnapshot = {

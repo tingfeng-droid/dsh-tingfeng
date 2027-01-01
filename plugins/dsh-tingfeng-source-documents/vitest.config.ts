@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 import { existsSync } from 'node:fs'
 
 // DSH Client packages ship browser loader chunks (window.__ModuleLoader__) in lib/;
@@ -9,9 +9,23 @@ import { existsSync } from 'node:fs'
 // package is installed from npm, whose tarball carries no src/ — there the alias
 // must fall back to the shipped lib chunk, so the subpath loads at all.
 function clientAlias(source: string, lib: string): string {
-  const sourcePath = fileURLToPath(new URL(source, import.meta.url))
-  return existsSync(sourcePath) ? sourcePath : fileURLToPath(new URL(lib, import.meta.url))
+  const workspaceSource = fileURLToPath(new URL(source, import.meta.url))
+  if (existsSync(workspaceSource)) return workspaceSource
+  // The artifact check installs dependencies beside this package (its own
+  // node_modules), while the workspace hoists them two levels up.
+  for (const libBase of ['../../node_modules/', './node_modules/']) {
+    const libPath = fileURLToPath(new URL(libBase + lib.replace(/^(\.\.\/)+node_modules\//u, ''), import.meta.url))
+    if (existsSync(libPath)) return libPath
+  }
+  return workspaceSource
 }
+
+// Tell the browser-UI specs whether the primitives SOURCE tree is available (the
+// workspace hoists it two levels up; the artifact env only ships the browser chunk,
+// which Node cannot execute), so they can skip instead of failing to mock.
+process.env.MNEMON_CLIENT_SRC_ALIAS = existsSync(fileURLToPath(new URL('../../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', import.meta.url))) ? '1' : ''
+
+const clientUiSpecs = process.env.MNEMON_CLIENT_SRC_ALIAS === '1'
 
 export default defineConfig({
   // DSH Client sources use the automatic JSX runtime, as the root vitest config does.
@@ -27,5 +41,6 @@ export default defineConfig({
   // The independent-package check runs this real filesystem/UI suite beside
   // the 4096-document pressure fixture. Keep a bounded timeout without making
   // host scheduler contention look like a functional failure.
-  test: { testTimeout: 15_000, server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives', /dsh-tingfeng-source-/, /dsh-tingfeng-strategy-/, /dsh-tingfeng-provider-/] } } },
+  test: {
+    exclude: [...configDefaults.exclude, ...(clientUiSpecs ? [] : ['tests/client.spec.tsx', 'tests/*-page.spec.tsx', 'tests/settings.spec.tsx'])], testTimeout: 15_000, server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives', /dsh-tingfeng-source-/, /dsh-tingfeng-strategy-/, /dsh-tingfeng-provider-/] } } },
 })

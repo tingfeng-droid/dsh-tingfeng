@@ -25,6 +25,7 @@ configure({ asyncUtilTimeout: 5_000 })
 import { MemorySpacesSourcePage } from '../src/client.ts'
 import type { EntityMemoriesView, EntityRelatedView, EntityView, Insight } from '../src/contracts.ts'
 
+
 /** The Source's own copy first, then the Core's, as the page resolves it. */
 function t(key: string, params: Record<string, unknown> = {}): string {
   const own = (copy.en as Record<string, string>)[key]

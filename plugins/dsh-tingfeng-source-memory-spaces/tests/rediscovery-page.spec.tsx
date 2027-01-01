@@ -24,6 +24,7 @@ import { installMemorySpaces } from '../src/index.ts'
 import { defineMemorySpaceProvider, MEMORY_SPACE_PROVIDER_API_VERSION, NORMALIZED_RELEVANCE_SCORE } from '../src/provider-sdk.ts'
 import { MemorySpacesSourcePage } from '../src/client.ts'
 
+
 const directories: string[] = []
 afterEach(() => {
   cleanup()
