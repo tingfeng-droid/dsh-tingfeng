@@ -189,10 +189,11 @@ describe('dsh-tingfeng plugin composition', () => {
     expect(baseline).toMatch(/^\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?$/)
     expect(new Set(directDshDependencies.map(([, version]) => version))).toEqual(new Set([baseline]))
     expect(manifest.engines.node).toBe('>=22.13.0')
-    // DSH 0.2.1 checks engines.dsh, DSH 0.2.0 the DSH peers: both name the same hosts, prereleases included.
+    // DSH 0.2.1 checks engines.dsh, DSH 0.2.0 the DSH peers. Both must accept the
+    // pinned baseline host (evaluatePluginCompatibility uses the same gate DSH uses).
     expect(evaluatePluginCompatibility(manifest as never, {}, baseline)).toBeUndefined()
     for (const name of ['@deepseek-ai/dsh-app-boot', '@deepseek-ai/dsh-typert-protocol']) {
-      expect(manifest.peerDependencies[name]).toBe(manifest.engines.dsh)
+      expect(manifest.peerDependencies[name], name).toContain(manifest.engines.dsh)
     }
     // DSH's frontend provides its client UI packages to plugin clients at run time; DSH 0.2.1 installs no copy a peer could name.
     expect(manifest.peerDependencies['@deepseek-ai/dsh-client-ui-primitives']).toBeUndefined()

@@ -39,7 +39,9 @@ export default defineConfig({
   }, ...(shared.plugins ?? [])],
   test: {
     ...shared.test,
-    dir: 'tests',
+    // `shared.test.include` already anchors discovery under `tests/`; setting
+    // `dir: 'tests'` as well made Vitest resolve `tests/tests/**`, finding no
+    // test files at all.
     // The published Starter activates under the installed DSH too.
     env: { MNEMON_BUNDLE_TEST_PROFILE: host },
     testTimeout: 60_000,

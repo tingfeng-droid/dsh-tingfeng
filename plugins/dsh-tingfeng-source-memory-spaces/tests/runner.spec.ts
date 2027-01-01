@@ -9,6 +9,8 @@ import { ProcessError, type ProcessRunner } from '../src/providers/process.ts'
 import { findMnemonCommand, nodeLauncherEnvironment } from '../src/native-cli.ts'
 
 const temporaryDirectories: string[] = []
+/** Compare simulated-Windows paths without depending on the host separator. */
+const samePath = (path: string): string => path.replaceAll('\\', '/').toLowerCase()
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -34,9 +36,10 @@ describe('Mnemon CLI discovery', () => {
     { platform: 'win32' as const, command: 'mnemon', env: { Path: 'C:\\tools' }, expected: 'C:\\tools\\mnemon.exe' },
     { platform: 'win32' as const, command: 'mnemon.exe', env: { Path: 'C:\\tools' }, expected: 'C:\\tools\\mnemon.exe' },
   ])('resolves the configured command name through PATH on $platform ($command)', ({ platform, command, env, expected }) => {
-    expect(findMnemonCommand({ cliPath: command }, {
-      platform, env, home: '/unused', isExecutable: path => path === expected,
-    })).toBe(expected)
+    const found = findMnemonCommand({ cliPath: command }, {
+      platform, env, home: '/unused', isExecutable: path => samePath(path) === samePath(expected),
+    })
+    expect(samePath(found!)).toBe(samePath(expected))
   })
 
   it('does not substitute a different binary for an unavailable configured command', () => {
@@ -103,7 +106,7 @@ describe('Mnemon CLI discovery', () => {
     })
 
     expect(command).toBeUndefined()
-    expect(probes).toContain('C:\\tools\\mnemon.exe')
+    expect(probes.map(samePath)).toContain(samePath('C:\\tools\\mnemon.exe'))
     expect(probes.every(path => !path.endsWith('.cmd'))).toBe(true)
   })
 

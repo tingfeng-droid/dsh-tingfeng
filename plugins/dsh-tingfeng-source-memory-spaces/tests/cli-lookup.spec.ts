@@ -12,15 +12,21 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 function root(): string { const dir = mkdtempSync(join(tmpdir(), 'tf-cli-lookup-')); roots.push(dir); return dir }
 
 const WIN = 'win32' as NodeJS.Platform
+/**
+ * Compare simulated-Windows paths without depending on the host separator:
+ * a win32 lookup returns backslashes on Windows and host-spelled paths when
+ * the lookup is simulated on another platform.
+ */
+const samePath = (path: string): string => path.replaceAll('\\', '/').toLowerCase()
 /** Every path that "exists" for the lookup is listed here; no real Windows environment is modified. */
 function windowsFixture(present: string[], extraEnv: Record<string, string | undefined> = {}) {
   const home = root()
   const env: NodeJS.ProcessEnv = { PATH: '', USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming'), ...extraEnv }
   for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key]
-  const exists = new Set(present.map(p => p.toLowerCase()))
+  const exists = new Set(present.map(samePath))
   return {
     home, env,
-    isExecutable: (path: string) => exists.has(path.toLowerCase()),
+    isExecutable: (path: string) => exists.has(samePath(path)),
   }
 }
 
@@ -40,10 +46,10 @@ describe('Windows CLI lookup improvements (B8)', () => {
       'C:\\Users\\u\\AppData\\Local\\pnpm\\mnemon.exe',
     ], { PATH: `${nvmHome};${pathDir}`, NVM_HOME: nvmHome, PNPM_HOME: 'C:\\Users\\u\\AppData\\Local\\pnpm', USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData', 'Local') })
     // PATH is probed in order; the NVM shim directory is skipped and the real PATH entry is chosen.
-    expect(findMnemonCommand({}, { platform: WIN, env: f.env, home: f.home, isExecutable: f.isExecutable })).toBe(join(pathDir, 'mnemon.exe'))
+    expect(samePath(findMnemonCommand({}, { platform: WIN, env: f.env, home: f.home, isExecutable: f.isExecutable })!)).toBe(samePath(join(pathDir, 'mnemon.exe')))
     // Only the NVM shim exists: fall through to configured global directories instead.
     const onlyShim = windowsFixture([join(nvmHome, 'mnemon.exe'), 'C:\\Users\\u\\AppData\\Local\\pnpm\\mnemon.exe'], { PATH: nvmHome, NVM_HOME: nvmHome, PNPM_HOME: 'C:\\Users\\u\\AppData\\Local\\pnpm', USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData', 'Local') })
-    expect(findMnemonCommand({}, { platform: WIN, env: onlyShim.env, home: f.home, isExecutable: onlyShim.isExecutable })).toBe('C:\\Users\\u\\AppData\\Local\\pnpm\\mnemon.exe')
+    expect(samePath(findMnemonCommand({}, { platform: WIN, env: onlyShim.env, home: f.home, isExecutable: onlyShim.isExecutable })!)).toBe(samePath('C:\\Users\\u\\AppData\\Local\\pnpm\\mnemon.exe'))
     expect(isWindowsNvmShimExecutable(join(nvmHome, 'mnemon.exe'), WIN, { NVM_HOME: nvmHome })).toBe(true)
     expect(isWindowsNvmShimExecutable(nvmHome.replaceAll('/', '\\') + '\\mnemon.exe', WIN, { NVM_HOME: nvmHome.replaceAll('/', '\\') })).toBe(true)
     expect(isWindowsNvmShimExecutable(join(pathDir, 'mnemon.exe'), WIN, { NVM_HOME: nvmHome })).toBe(false)
@@ -80,14 +86,14 @@ describe('Windows CLI lookup improvements (B8)', () => {
     writeFileSync(join(pnpmHome, 'config.yaml'), 'globalBinDir: ' + join(home, 'custom-bin') + '\n')
     const base = { HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), PNPM_CONFIG_HOME: pnpmHome, PATH: '' }
     const look = (present: string[], env: NodeJS.ProcessEnv = base) => {
-      const exists = new Set(present.map(p => p.toLowerCase()))
-      return findMnemonCommand({}, { platform: WIN, env, home, isExecutable: (path: string) => exists.has(path.toLowerCase()) })
+      const exists = new Set(present.map(samePath))
+      return findMnemonCommand({}, { platform: WIN, env, home, isExecutable: (path: string) => exists.has(samePath(path)) })
     }
-    expect(look([join(home, 'custom-bin', 'mnemon.exe')])).toBe(join(home, 'custom-bin', 'mnemon.exe'))
-    expect(look([join(home, 'AppData', 'Roaming', 'npm', 'mnemon.exe')])).toBe(join(home, 'AppData', 'Roaming', 'npm', 'mnemon.exe'))
-    expect(look([join(home, 'AppData', 'Local', 'Yarn', 'bin', 'mnemon.exe')])).toBe(join(home, 'AppData', 'Local', 'Yarn', 'bin', 'mnemon.exe'))
-    expect(look([join(home, 'AppData', 'Local', 'pnpm', 'bin', 'mnemon.exe')])).toBe(join(home, 'AppData', 'Local', 'pnpm', 'bin', 'mnemon.exe'))
-    expect(look([join(home, 'npm-prefix', 'mnemon.exe')], { ...base, NPM_CONFIG_PREFIX: join(home, 'npm-prefix') })).toBe(join(home, 'npm-prefix', 'mnemon.exe'))
+    expect(samePath(look([join(home, 'custom-bin', 'mnemon.exe')])!)).toBe(samePath(join(home, 'custom-bin', 'mnemon.exe')))
+    expect(samePath(look([join(home, 'AppData', 'Roaming', 'npm', 'mnemon.exe')])!)).toBe(samePath(join(home, 'AppData', 'Roaming', 'npm', 'mnemon.exe')))
+    expect(samePath(look([join(home, 'AppData', 'Local', 'Yarn', 'bin', 'mnemon.exe')])!)).toBe(samePath(join(home, 'AppData', 'Local', 'Yarn', 'bin', 'mnemon.exe')))
+    expect(samePath(look([join(home, 'AppData', 'Local', 'pnpm', 'bin', 'mnemon.exe')])!)).toBe(samePath(join(home, 'AppData', 'Local', 'pnpm', 'bin', 'mnemon.exe')))
+    expect(samePath(look([join(home, 'npm-prefix', 'mnemon.exe')], { ...base, NPM_CONFIG_PREFIX: join(home, 'npm-prefix') })!)).toBe(samePath(join(home, 'npm-prefix', 'mnemon.exe')))
     // A bare mnemon.cmd in a configured directory is only accepted when its text names the official package launcher.
     expect(look([join(home, 'custom-bin', 'mnemon.cmd')])).toBeUndefined()
   })
@@ -139,15 +145,15 @@ describe('P1-1 bundled Mnemon CLI four-level resolution', () => {
     const envBin = 'C:\\Tools\\env\\mnemon.exe'
     const pathBin = 'C:\\Tools\\path\\mnemon.exe'
     const home = 'C:\\Users\\tester'
-    const isExecutable = (p: string) => [envBin, pathBin].some(x => x.toLowerCase() === p.toLowerCase())
+    const isExecutable = (p: string) => [envBin, pathBin].some(x => samePath(x) === samePath(p))
     expect(findMnemonCommand({}, {
       platform: WIN, home, isExecutable, resolveBundled: () => undefined,
       env: { PATH: 'C:\\Tools\\path', MNEMON_CLI_PATH: envBin },
     })).toBe(envBin)
-    expect(findMnemonCommand({}, {
+    expect(samePath(findMnemonCommand({}, {
       platform: WIN, home, isExecutable, resolveBundled: () => undefined,
       env: { PATH: 'C:\\Tools\\path' },
-    })).toBe(pathBin)
+    })!)).toBe(samePath(pathBin))
   })
 
   it('never overrides an explicit missing bare cliPath with bundled or env binaries', () => {
@@ -190,4 +196,3 @@ describe('P1-1 bundled Mnemon CLI four-level resolution', () => {
     expect(out).toContain('0.2.10')
   })
 })
-

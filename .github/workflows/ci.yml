@@ -89,6 +89,7 @@ jobs:
       - name: Build public plugin SDK entries
         run: >-
           pnpm --workspace-concurrency=2
+          --filter dsh-tingfeng-provider-mnemon-native
           --filter dsh-tingfeng-source-memory-spaces
           --filter dsh-tingfeng-source-documents
           --filter dsh-tingfeng-source-runtime
@@ -110,8 +111,9 @@ jobs:
       - name: Import every public entry on Node.js 20
         run: node scripts/verify-public-entries.mjs
 
-  # Keep the pinned development baseline and older supported DSH releases,
-  # and exercise the published 0.2.2 RC from npm. Alpha releases are not support targets.
+  # 3.0 supports DSH >=0.3.0 (0.3.x and 0.4.x, prereleases included); 0.2.x is no
+  # longer supported. Exercise the pinned development baseline plus one published
+  # release from each supported line. DSH 0.3/0.4 require Node ^24.22.3.
   verify-installed-dsh:
     name: Verify on installed DSH ${{ matrix.dsh }} (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
@@ -120,11 +122,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { dsh: '0.2.0-rc.2', node: '22.19.0' }
-          - { dsh: '0.2.1-rc.3', node: '22.19.0' }
-          - { dsh: '0.2.1-rc.5', node: '22.19.0' }
-          # DSH 0.2.2 requires >=24.9.0; keep Node 22 coverage for earlier Hosts.
-          - { dsh: '0.2.2-rc.1', node: '24.22.2' }
+          - { dsh: '0.3.0-rc.1', node: '24.22.3' }
+          - { dsh: '0.4.0-alpha.1', node: '24.22.3' }
+          - { dsh: '0.4.0-rc.2', node: '24.22.3' }
+          - { dsh: '0.4.1-alpha.1', node: '24.22.3' }
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -150,6 +151,7 @@ jobs:
         run: >-
           pnpm run build &&
           pnpm --workspace-concurrency=2
+          --filter dsh-tingfeng-provider-mnemon-native
           --filter dsh-tingfeng-source-memory-spaces
           --filter dsh-tingfeng-source-documents
           --filter dsh-tingfeng-source-runtime
@@ -162,7 +164,6 @@ jobs:
         run: pnpm run test:installed-dsh
 
       - name: Verify delayed first-party model discovery
-        if: matrix.dsh != '0.2.0-rc.2'
         run: node --experimental-transform-types scripts/verify-task-model-directory.mjs "$RUNNER_TEMP/dsh/lib/node_modules/@deepseek-ai/dsh/package.json"
 
   verify-artifacts:
@@ -172,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['baseline', '0.2.2-rc.1']
+        dsh: ['baseline', '0.4.0-rc.2']
     steps:
       - name: Check out repository
         uses: actions/checkout@v6

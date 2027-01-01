@@ -46,8 +46,20 @@ describe('3.0.1 package metadata and runtime gates', () => {
     for (const version of ['0.2.1-rc.1', '0.2.1', '0.5.0-alpha.1', '0.5.0']) {
       expect(satisfies(version, range, { includePrerelease: true }), version).toBe(false)
     }
-    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-app-boot']).toBe(range)
-    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-typert-protocol']).toBe(range)
+    // Peers are consumed by npm's strict semver at install time: `>=0.3.0-rc.1 <0.5.0-0`
+    // alone does not match 0.4 prereleases there because a prerelease is only admitted
+    // by a comparator on the same [major, minor, patch] tuple. The extra segments keep
+    // the same host set as engines.dsh (checked with includePrerelease) without
+    // excluding the 0.4 prerelease line from npm installs.
+    const peer = '>=0.3.0-rc.1 <0.5.0-0 || >=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0'
+    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-app-boot']).toBe(peer)
+    expect(rootManifest.peerDependencies['@deepseek-ai/dsh-typert-protocol']).toBe(peer)
+    for (const version of ['0.3.0-rc.2', '0.3.0', '0.4.0-alpha.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1']) {
+      expect(satisfies(version, peer), version).toBe(true)
+    }
+    for (const version of ['0.2.1', '0.5.0-alpha.1', '0.5.0']) {
+      expect(satisfies(version, peer), version).toBe(false)
+    }
     expect(rootManifest.engines.node).toBe('>=22.13.0')
   })
 
