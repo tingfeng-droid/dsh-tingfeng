@@ -21,17 +21,15 @@ describe('external consumer of packed artifacts', () => {
     try {
       await runner.mount(threeTier, { instanceId: 'default', config: { maxProjectionCharacters: 1_200 } })
       await runner.mount(externalBudget, { instanceId: 'external-budget' })
-      for (const id of ['global', 'project']) {
-        await runner.mount(runtime, { instanceId: id, config: { dataDir: join(directory, id) } })
-      }
+      // 3.0's default-three-tier Strategy requires exactly one working-context
+      // Source; a second eager runtime instance is rejected as ambiguous.
+      await runner.mount(runtime, { instanceId: 'project', config: { dataDir: join(directory, 'project') } })
       await runner.mount({ inject: ['mnemonMemory'], async apply(ctx: Context) {
         await spaces.installMemorySpaces(ctx, [{ instanceId: 'local-account', module: provider, config: undefined }], { config: { dataDir: join(directory, 'spaces') } })
       } }, { instanceId: 'spaces' })
       expect(runner.inspect().evaluation.state).toBe('ready')
-      for (const id of ['global', 'project']) {
-        await (await runner.managementClient('source:' + id)).mutate('mutate',
-          { action: 'add', target: 'memory', content: (id + ' source sentinel. ').repeat(100) }, { confirmed: true })
-      }
+      await (await runner.managementClient('source:project')).mutate('mutate',
+        { action: 'add', target: 'memory', content: 'project source sentinel. '.repeat(100) }, { confirmed: true })
       const management = await runner.managementClient('source:spaces')
       await management.mutate('provider-service-update', { providerId: 'local-account', settings: {}, enabled: true }, { confirmed: true })
       const first = await runner.beginTurn()
@@ -49,7 +47,7 @@ describe('external consumer of packed artifacts', () => {
 
   it('exposes the default-three-tier maxProjectionCharacters configuration in the packed manifest', () => {
     expect(threeTier.memoryStrategyConfiguration.typeId).toBe('default-three-tier')
-    expect(threeTier.memoryStrategyConfiguration.fields.map(field => field.key)).toEqual(['maxProjectionCharacters'])
+    expect(threeTier.memoryStrategyConfiguration.fields.map(field => field.key)).toEqual(['maxProjectionCharacters', 'runtimeInstructionsStyle'])
   })
 
   it('imports every declared Node entry from installed packages, not repository sources', async () => {
