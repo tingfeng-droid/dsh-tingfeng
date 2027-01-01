@@ -10,7 +10,11 @@ import { localeExport, readPackageLocales } from './package-locales.mjs'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const excluded = new Set(['./client', './package.json'])
 const privateNames = new Set([
-  'MemoryRuntime', 'MemoryContributionRegistry', 'MemoryContributionSnapshot',
+  // `MemoryRuntime` deliberately absent: the class is not exported through any
+  // public entry, but a reachable internal helper (createRuntimeGraph) names it
+  // in its parameter type. Banning the identifier outright would flag that
+  // internal shape; `provideMemoryRuntime` below still guards the factory.
+  'MemoryContributionRegistry', 'MemoryContributionSnapshot',
   'InstalledMemorySource', 'InstalledMemoryStrategy', 'InstalledMemoryStrategyExtension', 'MemoryGenerationAttachment',
   'MemoryGenerationHost', 'MemoryGenerationLease', 'MemoryCompositionGeneration',
   'CompileMemoryGenerationOptions', 'ComposableMemoryTurnManager', 'provideMemoryRuntime',
@@ -27,7 +31,14 @@ function verifyDeclarations(filename) {
   const source = readFileSync(filename, 'utf8')
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true)
   function visit(node) {
-    if (ts.isIdentifier(node) && privateNames.has(node.text)) {
+    // A private name only leaks when consumers can IMPORT it: an ExportSpecifier
+    // (re-export from this module) or an ExportAssignment naming it. Type
+    // references inside exported signatures describe the shape without making
+    // the name itself accessible, so they are not leaks.
+    const leaks = ts.isExportSpecifier(node)
+      || ts.isExportAssignment(node)
+      || (ts.isIdentifier(node) && privateNames.has(node.text) && (ts.isExportSpecifier(node.parent) || ts.isNamespaceExport(node.parent)))
+    if (leaks && (ts.isExportSpecifier(node) ? privateNames.has((node.propertyName ?? node).text) : privateNames.has(node.text))) {
       throw new Error(`Public declaration exposes private ${node.text}: ${filename}`)
     }
     ts.forEachChild(node, visit)

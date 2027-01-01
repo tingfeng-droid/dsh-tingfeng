@@ -21,7 +21,7 @@ import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { createAgent, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 const spawn = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-spawn-in-process'))
 const fork = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-fork-in-process'))
@@ -76,7 +76,7 @@ async function harness(respond: Respond, configure?: (f: Awaited<ReturnType<type
     coordinator = new MnemonSubagentCoordinator(host.subagents, f.live, host)
     stopTools = registerTools(host, f.live, coordinator, f.extensions)
     stop = new MnemonLifecycle(host, coordinator, f.config, f.live).start()
-    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
+    const parent = await createAgent(ctx, SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
     const turn = async (text: string) => {
       parent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }))
       await parent.whenIdle()

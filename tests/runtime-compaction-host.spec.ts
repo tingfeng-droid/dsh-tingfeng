@@ -17,7 +17,7 @@ import { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
-import { loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { createAgent, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 const spawn = await import(requireDsh.resolve('@deepseek-ai/dsh-subagent-spawn-in-process'))
 
@@ -100,7 +100,7 @@ it('compacts a full USER.md through a memory subagent and keeps the parent conve
     const lifecycle = new MnemonLifecycle(host, coordinator, f.config, f.live)
     registerTools(host, f.live, coordinator, f.extensions)
     stop = lifecycle.start()
-    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
+    const parent = await createAgent(ctx, SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
     parent.followup(createUserMessage({ content: [{ type: 'text', text: 'Remember how I like answers.' }], source: { kind: 'user' } }))
     await parent.whenIdle()
 

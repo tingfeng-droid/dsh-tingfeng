@@ -12,6 +12,10 @@ const host = createRequire(realpathSync(process.argv[2]))
 const { Context } = await import(host.resolve('@deepseek-ai/cordis'))
 const { default: LlmRuntime } = await import(host.resolve('@deepseek-ai/dsh-llm'))
 const ApiKey = await import(host.resolve('@deepseek-ai/dsh-llm-deepseek-api-key'))
+// DSH 0.4's api-key provider injects `deepseekAuth` (dsh-deepseek-auth); the
+// provider stays pending — and registers no `deepseek-official` route — until
+// that service exists, exactly as the shipped base composition mounts it.
+const { default: DeepSeekAuth } = await import(host.resolve('@deepseek-ai/dsh-deepseek-auth'))
 const ctx = new Context()
 const originalFetch = globalThis.fetch
 const calls = []
@@ -25,6 +29,7 @@ globalThis.fetch = async input => {
 process.env.DSH_COMPAT_AUDIT_KEY = 'synthetic-no-network-key'
 try {
   await ctx.plugin(LlmRuntime)
+  await ctx.plugin(DeepSeekAuth)
   await ctx.plugin(ApiKey, { apiKeyEnv: 'DSH_COMPAT_AUDIT_KEY' })
   const llm = ctx.get('llm')
   assert(llm.listProviders().some(provider => provider.id === 'deepseek-official'))

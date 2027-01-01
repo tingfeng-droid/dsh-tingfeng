@@ -7,6 +7,7 @@ import type { HostContextShape, HostSettingsService } from '../src/host/dsh.ts'
 import { type SettingsOperation } from '../src/host/protocol.ts'
 import { ProfileMnemonSettings } from '../src/host/settings-service.ts'
 import { legacySchema, schema as ViewSchema } from '../src/host/view-preferences.ts'
+import { mountPlugin } from './helpers/plugin-fiber.ts'
 
 type Descriptor = ReturnType<HostSettingsService['describe']>[number]
 type Entry = { id: string; options: { id: string; config: Record<string, unknown> } }
@@ -38,7 +39,7 @@ function fixture(options: { editor?: boolean } = {}) {
     state.entries.push(entry)
     let ctx!: Context
     let settings!: ProfileMnemonSettings
-    const fiber = await root.plugin({
+    const fiber = await mountPlugin(root, {
       inject: ['settings'],
       apply(child: Context, _config: Record<string, unknown>) {
         ctx = child

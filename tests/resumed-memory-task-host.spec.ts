@@ -16,7 +16,7 @@ import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { dsh021, dsh030, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { createAgent, dsh021, dsh030, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 // DSH 0.2.1 lists every local child among its conversation's subagents and resumes a finished one
 // from its saved state when a message reaches it, with the conversation's tools and instructions
@@ -113,7 +113,7 @@ it.skipIf(!dsh021)('refuses memory tools to a USER.md compaction child its conve
     const lifecycle = new MnemonLifecycle(host, coordinator, f.config, f.live)
     registerTools(host, f.live, coordinator, f.extensions)
     stop = lifecycle.start()
-    const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
+    const parent = await createAgent(ctx, SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: f.workspace })
     parent.followup(createUserMessage({ content: [{ type: 'text', text: 'Remember how I like answers.' }], source: { kind: 'user' } }))
     await parent.whenIdle()
     // The third write found USER.md full; its compaction child ran as Mnemon's task and settled.

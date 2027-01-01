@@ -4,6 +4,7 @@ import z from '@deepseek-ai/schemastery'
 import { describe, expect, it, vi } from 'vitest'
 import { Config as PlainConfig } from '../src/host/config.ts'
 import { LiveConfig, plainHostConfig } from '../src/host/live-config.ts'
+import { mountPlugin } from './helpers/plugin-fiber.ts'
 
 describe('live Host configuration', () => {
   it('keeps form fields inspectable and leaves transport authority outside live edits', () => {
@@ -22,7 +23,7 @@ describe('live Host configuration', () => {
     const root = new Context()
     let received: unknown
     try {
-      const fiber = await root.plugin({
+      const fiber = await mountPlugin(root, {
         Config: LiveConfig,
         apply(_ctx: Context, config: unknown) { received = config },
       }, { displayMode: 'builtin', remoteAccess: 'trusted-host' })

@@ -21,7 +21,7 @@ import { MnemonLifecycle } from '../src/host/lifecycle.ts'
 import { LiveMnemonRuntime } from '../src/host/runtime.ts'
 import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { registerTools } from '../src/host/tools.ts'
-import { loadTools, loadWorkingDirectory } from './helpers/installed-dsh.ts'
+import { createAgent, loadTools, loadWorkingDirectory } from './helpers/installed-dsh.ts'
 import { memoryGraphFixture } from './helpers/memory-graph.ts'
 
 type Response = string | { name: string; args: Record<string, unknown> }
@@ -158,7 +158,7 @@ async function harness(respond: (options: GenerateOptions) => Response | Promise
       return { childId: activation.childId, messageId: activation.messageId }
     },
   })
-  const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: root })
+  const parent = await createAgent(ctx, SessionId('parent'), { provider: 'mock', model: 'mock' }, { cwd: root })
   const runParent = async () => {
     parent.followup(createUserMessage({ content: [{ type: 'text', text: 'Continue.' }], source: { kind: 'user' } }))
     await parent.whenIdle()

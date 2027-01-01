@@ -15,6 +15,7 @@ import type { MnemonMemoryService } from 'dsh-tingfeng/extension-sdk'
 import { compositionFixture } from './fixtures/composition.ts'
 import { agentScope } from '../src/host/runtime.ts'
 import { sessionLog } from './fixtures/session-log.ts'
+import { mountPlugin } from './helpers/plugin-fiber.ts'
 
 const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   dsh: { client: { inject: string[]; platform: string } }
@@ -162,9 +163,9 @@ describe('dsh-tingfeng plugin composition', () => {
     // the service by hand therefore throws "cannot get property
     // connection.authentication without inject"; mounting the plugin composes the
     // same pair the shipped Web profile does.
-    await root.plugin({ inject: ['webRuntime'], apply: ctx => { new ConnectionAuthentication(ctx) } })
-    await root.plugin({ inject: ['connection.authentication'], apply: ctx => { new HostConnectionService(ctx, []) } })
-    const host = await root.plugin({ inject, apply: ctx => apply(ctx, { dataDir: dataDir() }) })
+    await mountPlugin(root, { inject: ['webRuntime'], apply: ctx => { new ConnectionAuthentication(ctx) } })
+    await mountPlugin(root, { inject: ['connection.authentication'], apply: ctx => { new HostConnectionService(ctx, []) } })
+    const host = await mountPlugin(root, { inject, apply: ctx => apply(ctx, { dataDir: dataDir() }) })
     const connectionFiber = [...root.registry.values()].flatMap(runtime => [...runtime.fibers])
       .find(fiber => fiber.parent === host.ctx && Object.hasOwn(fiber.inject, 'connection'))
     expect(connectionFiber).toBeDefined()

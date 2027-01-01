@@ -9,6 +9,7 @@ import type { HostContextShape, HostSettingsService } from '../src/host/dsh.ts'
 import { plainHostConfig } from '../src/host/live-config.ts'
 import { ProfileMnemonSettings } from '../src/host/settings-service.ts'
 import { legacyPreferences, legacySchema, preferences, schema as ViewSchema } from '../src/host/view-preferences.ts'
+import { mountPlugin } from './helpers/plugin-fiber.ts'
 
 const viewNamespace = 'mnemon-view-0123456789abcdef'
 const legacyNamespace = 'mnemon-plugins-0123456789abcdef'
@@ -115,7 +116,7 @@ function host(disk: Files) {
     state.entries.push(entry)
     let ctx!: Context
     let settings!: ProfileMnemonSettings
-    const fiber = await root.plugin({ inject: ['settings'], apply(child: Context) {
+    const fiber = await mountPlugin(root, { inject: ['settings'], apply(child: Context) {
       ctx = child
       Object.assign(child.fiber, { entry })
       child.fiber.config = Config(raw)

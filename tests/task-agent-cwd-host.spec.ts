@@ -18,7 +18,7 @@ import { startSubagent } from '../src/host/subagent-start.ts'
 import { registerTools } from '../src/host/tools.ts'
 import { compositionFixture } from './fixtures/composition.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { dsh021, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { createAgent, dsh021, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 
 // A task Agent runs background memory work, such as Runtime maintenance, outside any conversation,
 // and Mnemon reads from its cwd which workspace's memory it works on. DSH 0.2.1 checks an Agent's
@@ -86,7 +86,7 @@ async function host(registry?: (fixture: { root: string; workspace: string }) =>
   registerTools(dsh, f.live, coordinator, f.extensions)
   stop = lifecycle.start()
   // An ordinary conversation supplies the task Agent's model route.
-  const parent = await ctx.agentLoop.create(SessionId('parent'), { provider: 'scripted', model: 'fixture' }, { cwd: f.workspace })
+  const parent = await createAgent(ctx, SessionId('parent'), { provider: 'scripted', model: 'fixture' }, { cwd: f.workspace })
   parent.followup(createUserMessage({ content: [{ type: 'text', text: 'Hello.' }], source: { kind: 'user' } }))
   await parent.whenIdle()
   const workingDirectory = dsh.get('workingDirectory') as { get(session: unknown): string }

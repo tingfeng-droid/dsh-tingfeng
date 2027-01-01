@@ -1,5 +1,25 @@
 import type { MemoryJsonValue, MemorySourceManagementInstance, MemorySourceManagementResult, TaskAgentModelCatalog } from 'dsh-tingfeng/contracts'
 
+/**
+ * The browser-safe face of the DSH Connection this package's pages use: the
+ * generic logical RPC channel and the loopback gate. Declared structurally here
+ * (rather than imported from the Host protocol) so a plugin's client may name
+ * it without reaching Host-side declarations, which would pull a second cordis
+ * `Context` into its standalone typecheck. The Host's `ClientConnectionHandle`
+ * is assignable to this shape; one wire contract, no Host import.
+ */
+export interface MnemonClientConnection {
+  readonly isLoopback: boolean
+  readonly rpc: {
+    call(channel: string, endpoint: string, payload: unknown, signal?: AbortSignal): Promise<MnemonClientRpcResult>
+  }
+}
+
+/** Carrier-neutral result of one logical RPC endpoint (mirrors the Connection wire contract). */
+export type MnemonClientRpcResult =
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly error: { readonly code: string; readonly message: string; readonly details: object } }
+
 /** Instance- and scope-bound capability; never the Host's raw transport. */
 export interface MnemonSourceManagementClient {
   readonly sourceInstanceKey: string
@@ -33,7 +53,7 @@ export interface MemorySourcePageProps {
   /** Presentation hint only; the Host still authenticates every mutation. */
   writable?: boolean
   /** Authenticated connection for management-only Tools pages that have no memory Source instance. */
-  connection?: import('../host/protocol.ts').ClientConnectionHandle
+  connection?: MnemonClientConnection
   /** False while a retained panel is hidden; pause polling and focus refreshes. Defaults to true. */
   active?: boolean
   sessionId?: string

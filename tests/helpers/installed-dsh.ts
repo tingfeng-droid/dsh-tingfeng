@@ -46,6 +46,27 @@ export function isDsh030(version: string): boolean {
 export const dsh030 = isDsh030(dshVersion)
 
 /**
+ * Create a real DSH Agent through whichever creation surface the composed
+ * host exposes.
+ *
+ * DSH 0.4.0-alpha.1..0.4.0-rc.1 exposed `ctx.agentLoop.create(id, options, meta)`
+ * and returned the Agent; 0.4.0-rc.2 and 0.4.1-alpha.1 removed that wrapper.
+ * `ctx.agents.create({ sessionId, agentOptions, meta })` exists on every
+ * supported host and returns an `AgentHandle` ({ agent, dispose() }) — the
+ * older `agentLoop.create` was literally this call unwrapped. Use this helper
+ * from real-host specs so they compose whichever DSH they run against.
+ */
+export async function createAgent(ctx: Context, id: unknown, options: Record<string, unknown> = {}, meta: Record<string, unknown> = {}) {
+  const loop = (ctx as unknown as { agentLoop?: { create?: (id: unknown, options?: Record<string, unknown>, meta?: Record<string, unknown>) => Promise<unknown> } }).agentLoop
+  if (typeof loop?.create === 'function') {
+    return loop.create(id, options, meta) as Promise<{ id: string; [key: string]: unknown }>
+  }
+  const agents = (ctx as unknown as { agents: { create: (input: Record<string, unknown>) => Promise<{ agent: { id: string; [key: string]: unknown } }> } }).agents
+  const handle = await agents.create({ sessionId: id, agentOptions: options, meta })
+  return handle.agent
+}
+
+/**
  * Compose the published tool stack, including the separate executor plugins introduced in
  * DSH 0.2.2-alpha.2, and their 0.3.0 successors: the executor plugins became root tool
  * registries (`dsh-tool-registry-native` / `-ptc`) that `ctx.tools` routes to, and

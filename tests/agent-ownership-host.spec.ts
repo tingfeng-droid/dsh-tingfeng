@@ -19,7 +19,7 @@ import { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { startSubagent } from '../src/host/subagent-start.ts'
 import { startWithContinuationTurns } from '../src/host/continuation-turn.ts'
 import { JsonlSessionPersistence } from './helpers/dsh-plugins.ts'
-import { loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
+import { createAgent, loadTools, loadWorkingDirectory, requireDsh } from './helpers/installed-dsh.ts'
 import { memoryGraphFixture } from './helpers/memory-graph.ts'
 
 async function fixture(provider: 'spawn' | 'fork', hold: boolean | ((options: GenerateOptions) => boolean) = false, answer = false) {
@@ -75,7 +75,7 @@ async function fixture(provider: 'spawn' | 'fork', hold: boolean | ((options: Ge
     return {}
   } })
   const host = ctx as unknown as HostContextShape
-  const parent = await ctx.agentLoop.create(SessionId('ownership-parent'), { provider: 'fixture', model: 'synthetic' }, { cwd: directory })
+  const parent = await createAgent(ctx, SessionId('ownership-parent'), { provider: 'fixture', model: 'synthetic' }, { cwd: directory })
   const coordinator = new MnemonSubagentCoordinator(host.subagents, runtime, host)
   const lifecycle = new MnemonLifecycle(host, coordinator, memory.graph.config, runtime)
   let stop: (() => void) | undefined
@@ -97,7 +97,7 @@ it.each(['spawn', 'fork'] as const)('adopts roots and runs an isolated %s child 
   try {
     f.begin()
     expect(f.lifecycle.snapshot().activeAgents).toBe(1)
-    const fresh = await f.ctx.agentLoop.create(SessionId('ownership-new-root'), { provider: 'fixture', model: 'synthetic' })
+    const fresh = await createAgent(f.ctx, SessionId('ownership-new-root'), { provider: 'fixture', model: 'synthetic' })
     expect(f.lifecycle.snapshot().activeAgents).toBe(2)
     const run = await f.start()
     const result = await run.result

@@ -10,6 +10,17 @@ import { MemoryExecutions } from '../src/host/memory-executions.ts'
 import type { MnemonSubagentCoordinator } from '../src/host/subagent.ts'
 import { sessionLog } from './fixtures/session-log.ts'
 
+/**
+ * Whether the running DSH SystemPrompt declares `toolOrder` as a volatile config
+ * reference. DSH 0.4 added the `.volatile()` marker to its schema; 0.3.0 keeps
+ * that field a plain array. Read from the schema itself so the spec composes
+ * whichever host it is actually running against.
+ */
+function toolOrderVolatile(): boolean {
+  const schema = (SystemPrompt as unknown as { Config?: { dict?: Record<string, { meta?: { volatile?: boolean } }> } }).Config
+  return schema?.dict?.toolOrder?.meta?.volatile === true
+}
+
 function setup() {
   const agentContext = new Context()
   // DSH 0.3.0's Config makes both persona templates required `Volatile<string>`
@@ -23,7 +34,12 @@ function setup() {
     includeRuntimeContext: volatile(true),
     personaPrefix: persona(''),
     personaSuffix: persona(''),
-    toolOrder: volatile(undefined),
+    // DSH 0.4 made `toolOrder` a required `Volatile`; its schema wraps a plain
+    // array and its defaults mirror SystemPrompt's own schema. A 0.3.0
+    // SystemPrompt keeps it a plain `string[] | undefined` (schema `meta.volatile`
+    // absent) and its `validateToolOrder` would throw "toolOrder is not iterable"
+    // on a Volatile wrapper — so only wrap it when the running schema says so.
+    ...(toolOrderVolatile() ? { toolOrder: volatile(undefined) } : {}),
   })
   const events: HostSessionEvent[] = [{ type: 'turn/start', data: { turn: 1 } }]
   const agent = {
